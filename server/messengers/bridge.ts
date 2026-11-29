@@ -482,11 +482,14 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
     /** Messages from one bot's account are handled one at a time, in order. */
     receive(message: InboundMessage): Promise<void> {
       const lane = generationKey(message.botId, message.platform);
-      const task = (inbound.get(lane) ?? Promise.resolve()).then(() => handle(message));
+      const task = (inbound.get(lane) ?? Promise.resolve()).then(() => handle(message)).catch((error: unknown) => {
+        seen.delete(messengerSendId(message.platform, message.botId, message.chatId, message.messageId));
+        throw error;
+      });
       const tail = task.catch(() => log("A chat app message could not be handled."));
       inbound.set(lane, tail);
       void tail.then(() => { if (inbound.get(lane) === tail) inbound.delete(lane); });
-      return tail;
+      return task;
     },
     /** A tap on a card's button; only the paired owner's answer reaches the card. */
     choose(choice: InboundChoice): Promise<void> {

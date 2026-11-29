@@ -440,7 +440,8 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     let update: Record<string, unknown>;
     try { update = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>; }
     catch { hookAnswer(res, 400); return true; }
-    try { await telegramUpdate(match[1]!, update); } catch { log("A Telegram update could not be handled."); }
+    try { await telegramUpdate(match[1]!, update); }
+    catch { log("A Telegram update could not be handled."); hookAnswer(res, 500); return true; }
     hookAnswer(res, 200);
     return true;
   }
