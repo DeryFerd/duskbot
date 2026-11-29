@@ -7,6 +7,7 @@ import { initialState, type AppState, type Bot } from "@/state/store";
 import type { MobileConnectionRecord } from "../../shared/mobile-link";
 import type { MobilePlatform } from "./platform";
 import { getDraft } from "@/lib/drafts";
+import { installSystemDialogs } from "@/lib/system-dialog";
 import { useOfferedComposerFiles } from "@/lib/composer-offers";
 import { shareBot, shortcutAction, useShortcuts, type ShortcutAction, type ShortcutsBridge } from "./shortcuts";
 
@@ -23,7 +24,7 @@ beforeEach(() => {
   setBots = vi.fn<ShortcutsBridge["setBots"]>(); forget = vi.fn<ShortcutsBridge["forget"]>();
   bridge = { setBots, forget, onAction: (listener) => { fire = listener; return () => {}; } };
 });
-afterEach(() => { act(() => root.unmount()); });
+afterEach(() => { act(() => root.unmount()); installSystemDialogs(null); });
 
 function mount(state: Partial<AppState>, connections = linked) {
   const dispatch = vi.fn(), switchTo = vi.fn(async () => {}), openChat = vi.fn();
@@ -116,6 +117,45 @@ describe("a share from another app", () => {
     act(() => fire({ kind: "share", place: "env-cloud", botId: "nova", text: "Hi", images: [] }));
     expect(app.switchTo).toHaveBeenCalledWith("cloud");
     expect(app.openChat).not.toHaveBeenCalled();
+  });
+
+  it("keeps this place open and explains when an image-only share cannot be retained", () => {
+    const alert = vi.fn(async () => "confirm" as const);
+    installSystemDialogs({ alert, form: vi.fn() });
+    const app = mount({});
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => null,
+      setItem: () => { throw new DOMException("Quota exceeded", "QuotaExceededError"); },
+      removeItem: () => {},
+    });
+    try {
+      act(() => fire({ kind: "share", place: "env-cloud", botId: "nova", text: "", images: [PIXEL] }));
+      expect(app.switchTo).not.toHaveBeenCalled();
+      expect(app.dispatch).toHaveBeenCalledWith({ type: "error", message: "Couldn't carry that action to the other place. Open the place first, then try again." });
+      expect(alert).toHaveBeenCalledWith({ title: "Couldn't carry that action to the other place. Open the place first, then try again.", confirmLabel: "OK", singleAction: true, tone: "neutral" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not carry only the text when a shared image exceeds storage", () => {
+    const app = mount({});
+    const saved: string[] = [];
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => null,
+      setItem: (_key: string, value: string) => {
+        if (JSON.parse(value).images.length) throw new DOMException("Quota exceeded", "QuotaExceededError");
+        saved.push(value);
+      },
+      removeItem: () => {},
+    });
+    try {
+      act(() => fire({ kind: "share", place: "env-cloud", botId: "nova", text: "See this", images: [PIXEL] }));
+      expect(app.switchTo).not.toHaveBeenCalled();
+      expect(saved).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

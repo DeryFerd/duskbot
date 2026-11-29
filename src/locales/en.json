@@ -8467,6 +8467,7 @@
   "mobile.select.hint": "Touch and hold to select, then drag the handles",
   "mobile.select.copyAll": "Copy all",
   "mobile.message.share": "Share",
+  "mobile.shortcut.handoffFailed": "Couldn't carry that action to the other place. Open the place first, then try again.",
   "mobile.link.open": "Open link",
   "mobile.link.copy": "Copy link",
   "mobile.link.share": "Share link",
