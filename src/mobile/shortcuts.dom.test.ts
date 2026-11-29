@@ -7,6 +7,7 @@ import { initialState, type AppState, type Bot } from "@/state/store";
 import type { MobileConnectionRecord } from "../../shared/mobile-link";
 import type { MobilePlatform } from "./platform";
 import { getDraft } from "@/lib/drafts";
+import { installSystemDialogs } from "@/lib/system-dialog";
 import { useOfferedComposerFiles } from "@/lib/composer-offers";
 import { shareBot, shortcutAction, useShortcuts, type ShortcutAction, type ShortcutsBridge } from "./shortcuts";
 
@@ -23,7 +24,7 @@ beforeEach(() => {
   setBots = vi.fn<ShortcutsBridge["setBots"]>(); forget = vi.fn<ShortcutsBridge["forget"]>();
   bridge = { setBots, forget, onAction: (listener) => { fire = listener; return () => {}; } };
 });
-afterEach(() => { act(() => root.unmount()); });
+afterEach(() => { act(() => root.unmount()); installSystemDialogs(null); });
 
 function mount(state: Partial<AppState>, connections = linked) {
   const dispatch = vi.fn(), switchTo = vi.fn(async () => {}), openChat = vi.fn();
@@ -87,7 +88,7 @@ describe("a share from another app", () => {
     expect(shortcutAction({ kind: "share", text: " https://example.com ", images: [] })).toEqual({ kind: "share", text: "https://example.com", images: [] });
     expect(shortcutAction({ kind: "share", place: "env-home", botId: "kiln", text: "", images: [PIXEL, "not base64!", 3] }))
       .toEqual({ kind: "share", place: "env-home", botId: "kiln", text: "", images: [PIXEL] });
-    expect(shortcutAction({ kind: "share", place: "env-home", botId: "../x", text: "hi", images: [] })).toEqual({ kind: "share", text: "hi", images: [] });
+    expect(shortcutAction({ kind: "share", place: "env-home", botId: "../x", text: "hi", images: [] })).toBeNull();
     expect(shortcutAction({ kind: "share", text: "  ", images: [] })).toBeNull();
   });
 
@@ -116,6 +117,17 @@ describe("a share from another app", () => {
     act(() => fire({ kind: "share", place: "env-cloud", botId: "nova", text: "Hi", images: [] }));
     expect(app.switchTo).toHaveBeenCalledWith("cloud");
     expect(app.openChat).not.toHaveBeenCalled();
+  });
+
+  it("does not open another bot when the picked bot is no longer in this place", () => {
+    const alert = vi.fn(async () => "confirm" as const);
+    installSystemDialogs({ alert, form: vi.fn() });
+    const app = mount({ bots: [kiln] });
+    act(() => fire({ kind: "share", place: "env-home", botId: "removed", text: "private note", images: [] }));
+    expect(app.openChat).not.toHaveBeenCalled();
+    expect(app.dispatch).toHaveBeenCalledWith({ type: "error", message: "That bot is no longer available. Share again after opening the right bot." });
+    expect(alert).toHaveBeenCalledWith({ title: "That bot is no longer available. Share again after opening the right bot.", confirmLabel: "OK", singleAction: true, tone: "neutral" });
+    expect(getDraft(localStorage, "bot:kiln:t-kiln")).toBe("");
   });
 });
 
