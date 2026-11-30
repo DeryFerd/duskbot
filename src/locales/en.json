@@ -10243,6 +10243,7 @@
   "palette.also.theme": "appearance dark mode light mode skin colors",
   "palette.also.general": "preferences options",
   "palette.also.voice": "dictation microphone speech talk calls",
+  "palette.also.artifacts": "apps pages docs documents shared made by bots versions",
   "palette.also.texting": "mobile texting messages pair qr",
   "palette.also.computer": "desktop remote screen server transfer",
   "palette.also.permissions": "access approvals allow security privacy auto-review automatic review",

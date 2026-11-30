@@ -77,7 +77,7 @@ export function ArtifactRow({ a, index = 0, now = Date.now() }: { a: ListedArtif
     >
       <ArtifactKindTile format={a.format} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span dir="auto" className="truncate text-[13.5px] font-medium leading-[18px] text-ink">{a.title}</span>
+        <span dir="auto" className="truncate text-[13px] font-medium leading-[18px] text-ink">{a.title}</span>
         <span className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-tertiary">
           <span className="truncate">{madeByLine(a)}</span>
           <span aria-hidden="true">·</span>
@@ -96,7 +96,7 @@ export function ArtifactRow({ a, index = 0, now = Date.now() }: { a: ListedArtif
 function Notice({ title, body, action, onAction }: { title: string; body: string; action: string; onAction: () => void }) {
   return (
     <div data-artifacts-notice="" className="flex flex-col items-start gap-1 rounded-[12px] bg-ink/[0.035] px-4 py-3.5">
-      <p className="text-[13.5px] font-medium leading-[18px] text-ink">{title}</p>
+      <p className="text-[13px] font-medium leading-[18px] text-ink">{title}</p>
       <p className="text-pretty text-[13px] leading-[18px] text-ink-secondary">{body}</p>
       <button type="button" onClick={onAction} className="ui-button ui-button-primary mt-2">{action}</button>
     </div>
