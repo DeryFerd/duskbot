@@ -173,7 +173,7 @@ describe("CI concurrency", () => {
     const steps = release.jobs.mac.steps as { name?: string; run?: string }[];
     const xcode = steps.findIndex((step) => step.name === "Use Xcode 26");
     expect(xcode).toBeGreaterThan(-1);
-    expect(xcode).toBeLessThan(steps.findIndex((step) => step.run === "pnpm package:mac"));
+    expect(xcode).toBeLessThan(steps.findIndex((step) => /\bpnpm package:mac\b/.test(step.run ?? "")));
     expect(steps[xcode].run).toContain("xcode-select -s");
     expect(steps.some((step) => step.run?.includes("Speech0A11TranscriberC"))).toBe(true);
   });
@@ -183,8 +183,8 @@ describe("CI concurrency", () => {
     const release = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
     const { NATIVE_CLIENT_ENVS } = await import("../shared/native-connectors.ts");
     const packaging = Object.values(release.jobs as Record<string, { steps?: Array<{ run?: string; env?: Record<string, string> }> }>)
-      .flatMap((job) => job.steps ?? []).filter((step) => /^pnpm package:(mac|win|linux)$/.test(step.run ?? ""));
-    expect(packaging.map((step) => step.run).sort()).toEqual(["pnpm package:linux", "pnpm package:mac", "pnpm package:win"]);
+      .flatMap((job) => job.steps ?? []).filter((step) => /\bpnpm package:(mac|win|linux)\b/.test(step.run ?? ""));
+    expect(packaging.map((step) => /pnpm package:(mac|win|linux)/.exec(step.run ?? "")![0]).sort()).toEqual(["pnpm package:linux", "pnpm package:mac", "pnpm package:win"]);
     for (const step of packaging) {
       for (const name of NATIVE_CLIENT_ENVS) expect(step.env?.[name], `${step.run} ${name}`).toBe(`\${{ secrets.${name} }}`);
     }
