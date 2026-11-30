@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { ARTIFACT_ID, ARTIFACT_LIMITS, accessRole, type ArtifactFormat, type ArtifactKind, type ArtifactMeta, type ArtifactState, type ArtifactVersionMeta, type Role, type ShareLevel } from "../../../../shared/artifacts.ts";
+import { ARTIFACT_ID, ARTIFACT_LIMITS, accessRole, type ArtifactLookupResult, type ArtifactFormat, type ArtifactKind, type ArtifactMeta, type ArtifactState, type ArtifactVersionMeta, type Role, type ShareLevel } from "../../../../shared/artifacts.ts";
 import type { ObjectStore } from "../../../dashboard/server/pages/object-store.ts";
 import { compileJsxPage } from "../../../../server/jsx-compile.ts";
 import type { AccountRecord, Actor, ArtifactRecord, ArtifactsRepo, MemberRecord, MemberRole, VersionRecord } from "../db/types.ts";
@@ -9,6 +9,9 @@ import { docPeek, markdownToDoc } from "../../../../shared/artifacts-doc-markdow
 import { DocTooLargeError, type DocStore, type DocVersionInput } from "../doc-store.ts";
 import { fail } from "../http.ts";
 import type { Limiter, RateAction } from "../rate.ts";
+import type { AccountClient, AccountProfile } from "../auth/account-client.ts";
+import { accountRecord } from "../auth/session.ts";
+import { cleanEmail } from "../../../../shared/email-address.ts";
 
 const DAY_MS = 86_400_000;
 /** storage per owner across every version kept; the artifact counts per plan are ARTIFACT_LIMITS */
@@ -16,6 +19,8 @@ export const STORAGE_LIMITS = { free: 200 * 1024 * 1024, paid: 5 * 1024 * 1024 *
 export const SHARE_GATE_ACCOUNT_AGE_MS = DAY_MS;
 export const TAKEDOWN_KEEP_DAYS = 90;
 export const AUTO_HOLD = { reports: 3, windowMs: DAY_MS } as const;
+/** a waiting address gets the sign-up invite for one artifact at most this often */
+export const SIGNUP_MAIL_EVERY_MS = 7 * DAY_MS;
 const LIVE_STATES: ArtifactState[] = ["active", "under_review"];
 const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -45,6 +50,8 @@ export interface ServiceOptions {
   publicViewing: boolean;
   live?: LiveHooks;
   mail?: Mail | null;
+  /** the account service: who has a dusk bot account, and the sign-up invite for who has not */
+  accounts?: AccountClient | null;
   reportEmails?: string[];
   now?: () => number;
   log?: (line: string) => void;
@@ -110,6 +117,64 @@ export function createArtifactService(options: ServiceOptions) {
   const actorOf = (viewer: Viewer): Actor => viewer.kind === "bot"
     ? { kind: "bot", accountId: viewer.accountId!, ...(viewer.botName ? { botName: viewer.botName } : {}) }
     : { kind: "person", accountId: viewer.accountId! };
+
+  /** The dusk bot account an address belongs to, from the account service; without one (local development) only the
+   * accounts that signed in here count. Security: callers check the asker's role first and count it as a lookup. */
+  async function accountFor(email: string, asker: string): Promise<AccountRecord | null> {
+    rate("lookups", asker);
+    rate("lookupsDaily", asker);
+    if (!options.accounts) {
+      const found = await repo.accountByEmail(email);
+      return found && !found.deletedAt ? found : null;
+    }
+    let profile: AccountProfile | null;
+    try {
+      profile = await options.accounts.findByEmail(email);
+    } catch (error) {
+      log(`share: looking up an address failed (${(error as Error).message})`);
+      return fail(503, "unavailable", "Couldn't check that address right now. Try again in a moment.");
+    }
+    if (!profile) return null;
+    const at = new Date(now()), account = accountRecord(profile, at);
+    await repo.upsertAccount(account);
+    await repo.matchInvites(account.email, account._id, at);
+    return account;
+  }
+
+  function cleanAddress(value: unknown): string {
+    return cleanEmail(value) ?? fail(400, "invalid", "Enter an email address.");
+  }
+  function cleanRole(value: unknown): MemberRole {
+    const role = (value ?? "viewer") as MemberRole;
+    return ["viewer", "commenter", "editor"].includes(role) ? role : fail(400, "invalid", "Pick viewer, commenter or editor.");
+  }
+
+  /** the owner, signed in on the web, about to change who has access to an active artifact */
+  async function openForSharing(id: string, viewer: Viewer) {
+    if (viewer.kind !== "person") return fail(403, "forbidden", "Only people can change sharing.");
+    const { record } = await open(id, viewer, "owner");
+    if (record.state !== "active") fail(409, "not_editable", "Sharing cannot change while this artifact is in this state.");
+    return record;
+  }
+
+  async function addMember(record: ArtifactRecord, member: MemberRecord, existing: MemberRecord | null) {
+    await repo.upsertMember(member);
+    if (record.share.level === "private") await repo.updateArtifact(record._id, { share: { ...record.share, level: "invited" }, updatedAt: new Date(now()) });
+    if (existing && existing.role !== member.role) closeLive(record._id);
+    return member;
+  }
+
+  /** gives an address its role: a dusk bot account (`account`), or a place already held (`existing`) */
+  async function grant(record: ArtifactRecord, viewer: Viewer, email: string, role: MemberRole, existing: MemberRecord | null, account: AccountRecord | null) {
+    if (!existing) rate("invites", viewer.accountId!);
+    const at = new Date(now());
+    const member: MemberRecord = existing
+      ? { ...existing, role, ...(account ? { accountId: account._id, acceptedAt: existing.acceptedAt ?? at } : {}) }
+      : { _id: `${record._id}:${email}`, artifactId: record._id, email, accountId: account?._id ?? null, role, invitedBy: viewer.accountId!, invitedAt: at, acceptedAt: account ? at : null };
+    await addMember(record, member, existing);
+    await audit(viewer.accountId!, existing ? "member_role" : "invite", record._id, { role });
+    return member;
+  }
 
   async function memberOf(record: ArtifactRecord, viewer: Viewer): Promise<MemberRecord | null> {
     if (!viewer.email || record.share.level === "private") return null;
@@ -509,8 +574,9 @@ export function createArtifactService(options: ServiceOptions) {
       if (record.state !== "active") fail(409, "not_editable", "Sharing cannot change while this artifact is in this state.");
       const level = (input.level ?? record.share.level) as ShareLevel;
       if (!["private", "invited", "link", "public"].includes(level)) fail(400, "invalid", "Pick private, invited, link or public.");
-      const linkRole = (input.linkRole ?? record.share.linkRole) as "view" | "comment";
-      if (linkRole !== "view" && linkRole !== "comment") fail(400, "invalid", "The link role is view or comment.");
+      // anyone a link reaches only reads; an old "comment" link falls back to view on its next change
+      const linkRole = (input.linkRole ?? "view") as "view";
+      if (linkRole !== "view") fail(400, "invalid", "People with the link can only view. Invite people to let them comment or edit.");
       let pinnedVersion = input.pinnedVersion === undefined ? record.share.pinnedVersion : input.pinnedVersion === null ? null : Number(input.pinnedVersion);
       if (pinnedVersion !== null) {
         if (record.kind !== "app") pinnedVersion = null;
@@ -544,36 +610,71 @@ export function createArtifactService(options: ServiceOptions) {
         invitedAt: row.invitedAt.getTime() }));
     },
 
-    async invite(id: string, viewer: Viewer, input: { email?: unknown; role?: unknown }) {
+    /** Whether an address can be added as is. The owner and editors may ask, rate-limited, since the answer says who
+     * has a dusk bot account. */
+    async lookup(id: string, viewer: Viewer, input: { email?: unknown }): Promise<ArtifactLookupResult> {
       if (viewer.kind !== "person") return fail(403, "forbidden", "Only people can change sharing.");
-      const { record } = await open(id, viewer, "owner");
-      if (record.state !== "active") fail(409, "not_editable", "Sharing cannot change while this artifact is in this state.");
-      const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
-      if (!/^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/.test(email)) fail(400, "invalid", "Enter an email address.");
-      const role = (input.role ?? "viewer") as MemberRole;
-      if (!["viewer", "commenter", "editor"].includes(role)) fail(400, "invalid", "Pick viewer, commenter or editor.");
+      const { role } = await open(id, viewer);
+      if (role !== "owner" && role !== "editor") fail(403, "forbidden", "Only the owner and editors can see who has access.");
+      const account = await accountFor(cleanAddress(input.email), viewer.accountId!);
+      return account ? { status: "user", name: account.name, ...(account.avatarUrl ? { avatarUrl: account.avatarUrl } : {}) } : { status: "not_a_user" };
+    },
+
+    /** Adds a dusk bot account by its address with a role; an address with no account changes nothing ("not_a_user"). */
+    async invite(id: string, viewer: Viewer, input: { email?: unknown; role?: unknown }): Promise<{ status: "added"; member: MemberRecord } | { status: "not_a_user"; email: string }> {
+      const record = await openForSharing(id, viewer);
+      const email = cleanAddress(input.email), role = cleanRole(input.role);
       if (email === viewer.email) fail(400, "invalid", "You already own this artifact.");
       const key = `${id}:${email}`;
       const existing = await repo.getMember(key);
-      if (!existing) {
-        if (await repo.countMembers(id) >= ARTIFACT_LIMITS.membersPerArtifact) fail(403, "quota_exceeded", `An artifact can have ${ARTIFACT_LIMITS.membersPerArtifact} people at most.`);
-        rate("invites", viewer.accountId!);
-      }
-      const account = await repo.accountByEmail(email);
+      if (existing) return { status: "added", member: await grant(record, viewer, email, role, existing, null) };
+      if (await repo.countMembers(id) >= ARTIFACT_LIMITS.membersPerArtifact) fail(403, "quota_exceeded", `An artifact can have ${ARTIFACT_LIMITS.membersPerArtifact} people at most.`);
+      const account = await accountFor(email, viewer.accountId!);
+      if (!account) return { status: "not_a_user", email };
+      return { status: "added", member: await grant(record, viewer, email, role, null, account) };
+    },
+
+    /** The dusk bot sign-up invite to an address with no account: it waits with the role and is given when they sign up
+     * with that address. One email per address and artifact a week, recorded before the send. */
+    async signupInvite(id: string, viewer: Viewer, input: { email?: unknown; role?: unknown }): Promise<{ status: "added"; member: MemberRecord } | { status: "invited"; mailed: boolean; member: MemberRecord }> {
+      const record = await openForSharing(id, viewer);
+      const email = cleanAddress(input.email), role = cleanRole(input.role);
+      if (email === viewer.email) fail(400, "invalid", "You already own this artifact.");
+      const key = `${id}:${email}`;
+      const existing = await repo.getMember(key);
+      if (existing?.accountId) return { status: "added", member: await grant(record, viewer, email, role, existing, null) };
+      if (!existing && await repo.countMembers(id) >= ARTIFACT_LIMITS.membersPerArtifact) fail(403, "quota_exceeded", `An artifact can have ${ARTIFACT_LIMITS.membersPerArtifact} people at most.`);
+      const account = await accountFor(email, viewer.accountId!);
+      if (account) return { status: "added", member: await grant(record, viewer, email, role, existing, account) };
+      if (!existing) rate("invites", viewer.accountId!);
       const at = new Date(now());
-      const member: MemberRecord = { _id: key, artifactId: id, email, accountId: account?._id ?? existing?.accountId ?? null, role, invitedBy: viewer.accountId!,
-        invitedAt: existing?.invitedAt ?? at, acceptedAt: existing?.acceptedAt ?? (account ? at : null) };
-      await repo.upsertMember(member);
-      if (record.share.level === "private") await repo.updateArtifact(id, { share: { ...record.share, level: "invited" }, updatedAt: at });
-      if (existing && existing.role !== role) closeLive(id);
-      await audit(viewer.accountId!, existing ? "member_role" : "invite", id, { role });
-      return member;
+      const lastMailed = existing?.signupMailedAt ?? null;
+      const mailNow = !!options.accounts && (lastMailed === null || now() - lastMailed.getTime() >= SIGNUP_MAIL_EVERY_MS);
+      const member: MemberRecord = { _id: key, artifactId: id, email, accountId: null, role, invitedBy: existing?.invitedBy ?? viewer.accountId!, invitedAt: existing?.invitedAt ?? at,
+        acceptedAt: null, signupMailedAt: mailNow ? at : lastMailed };
+      await addMember(record, member, existing);
+      await audit(viewer.accountId!, existing ? "member_role" : "signup_invite", id, { role, mailed: mailNow });
+      if (!mailNow) return { status: "invited", mailed: false, member };
+      let sent: Awaited<ReturnType<AccountClient["sendInvite"]>>;
+      try {
+        sent = await options.accounts!.sendInvite({ email, from: viewer.account?.name || viewer.email || "A dusk bot user", title: record.title, artifactId: id });
+      } catch (error) {
+        log(`share: the sign-up invite did not go out (${(error as Error).message})`);
+        await repo.upsertMember({ ...member, signupMailedAt: lastMailed });
+        return fail(503, "unavailable", "The invite email didn't go out. Try again in a moment.");
+      }
+      if (sent === "user") {
+        const joined = await accountFor(email, viewer.accountId!);
+        if (joined) return { status: "added", member: await grant(record, viewer, email, role, member, joined) };
+      }
+      return { status: "invited", mailed: sent === "sent", member };
     },
 
     async changeRole(id: string, viewer: Viewer, email: string, role: unknown) {
-      await open(id, viewer, "owner");
-      if (!(await repo.getMember(`${id}:${email.toLowerCase()}`))) fail(404, "not_found", "That person does not have access.");
-      return this.invite(id, viewer, { email, role });
+      const record = await openForSharing(id, viewer);
+      const existing = await repo.getMember(`${id}:${email.toLowerCase()}`);
+      if (!existing) return fail(404, "not_found", "That person does not have access.");
+      return grant(record, viewer, existing.email, cleanRole(role), existing, null);
     },
 
     async removeMember(id: string, viewer: Viewer, email: string) {

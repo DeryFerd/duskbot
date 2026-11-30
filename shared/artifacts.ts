@@ -76,6 +76,8 @@ export const ARTIFACT_ROUTES = {
   share: "/v1/artifacts/:id/share",
   members: "/v1/artifacts/:id/members",
   member: "/v1/artifacts/:id/members/:memberId",
+  memberLookup: "/v1/artifacts/:id/members/lookup",
+  signupInvite: "/v1/artifacts/:id/members/invite",
   liveToken: "/v1/artifacts/:id/live-token",
   live: "/v1/live",
   exportFile: "/v1/artifacts/:id/export",
@@ -87,12 +89,47 @@ export const ARTIFACT_ROUTES = {
   takedown: "/v1/admin/artifacts/:id/takedown",
 } as const;
 
+/** The account service's internal routes the artifacts service calls with `Authorization: Bearer $DUSK_ARTIFACTS_INTERNAL_SECRET`. */
+export const ARTIFACT_ACCOUNT_ROUTES = {
+  redeem: "/v1/internal/artifacts/redeem",
+  /** POST `{ email }`: `{ status: "user", account }` or `{ status: "not_a_user" }` */
+  lookup: "/v1/internal/artifacts/lookup",
+  /** POST `{ email, from, title, artifactId }`: `{ status: "sent" | "user" | "limited" }` */
+  invites: "/v1/internal/artifacts/invites",
+} as const;
+
+/** Someone with access, keyed by email (the member routes take it as `:memberId`). `accepted` is false while a sign-up invite waits. */
+export interface ArtifactMember { id: string; email: string; name?: string; avatarUrl?: string; role: Exclude<Role, "none" | "owner">; accepted: boolean; invitedAt?: number }
+
+/**
+ * Sharing reaches dusk bot accounts only.
+ * POST members `{ email, role }` (owner): "added" when the address is a dusk bot account, which now has the role and sees
+ * the artifact in its app; "not_a_user" when it is not, and nothing changed (offer the sign-up invite).
+ */
+export type ArtifactInviteResult =
+  | { status: "added"; member: ArtifactMember; members: ArtifactMember[] }
+  | { status: "not_a_user"; email: string };
+
+/** POST members/lookup `{ email }` (owner or editor, rate-limited): whether the address can be added as is. */
+export type ArtifactLookupResult = { status: "user"; name: string; avatarUrl?: string } | { status: "not_a_user" };
+
+/**
+ * POST members/invite `{ email, role }` (owner): the dusk bot sign-up invite to someone without an account. "invited"
+ * keeps a waiting place with the role, given when they sign up with that address; `mailed` is false when no email went
+ * out this time (one already went for this artifact in the last week, the address had its invites for the day, or mail
+ * is off here). "added" when the address has an account by now. Too many invites from the owner answer 429 rate_limited.
+ */
+export type ArtifactSignupInviteResult =
+  | { status: "invited"; mailed: boolean; member: ArtifactMember; members: ArtifactMember[] }
+  | { status: "added"; member: ArtifactMember; members: ArtifactMember[] };
+
 export const ARTIFACT_TOKEN = /^dusk_ar_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/;
 
 /**
  * The role a viewer has on an artifact. The owner keeps owner when the artifact is trashed or taken down (the UI shows
  * a notice); everyone else gets none then. Under review, only members keep their role. Otherwise a member gets their
- * role, and a link or public share gives viewer, or commenter when the link role is comment and the viewer is signed in.
+ * role, and a link or public share gives viewer only: anyone reached by a link reads, never writes or comments, and
+ * `linkRole` stays "view" (the service refuses "comment").
  */
 export function accessRole(
   a: { ownerId: string; state: ArtifactState; share: ArtifactMeta["share"] },
@@ -102,8 +139,5 @@ export function accessRole(
   if (a.state === "taken_down" || a.state === "trashed") return "none";
   if (viewer.accountId !== null && viewer.memberRole) return viewer.memberRole;
   if (a.state === "under_review") return "none";
-  if (a.share.level === "link" || a.share.level === "public") {
-    return a.share.linkRole === "comment" && viewer.accountId !== null ? "commenter" : "viewer";
-  }
-  return "none";
+  return a.share.level === "link" || a.share.level === "public" ? "viewer" : "none";
 }

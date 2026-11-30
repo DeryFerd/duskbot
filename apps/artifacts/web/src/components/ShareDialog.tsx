@@ -3,7 +3,7 @@ import { Globe, Link2, Lock, Trash2 } from "lucide-react";
 
 import { ApiError } from "../lib/api";
 import { api } from "../lib/client";
-import type { ArtifactMeta, ArtifactShare, LinkRole, Member, MemberRole } from "../lib/contract";
+import type { ArtifactMeta, ArtifactShare, Member, MemberRole } from "../lib/contract";
 import { absoluteUrl, copyText } from "../lib/copy";
 import { hoursUntil } from "../lib/format";
 import { toast } from "../lib/toast";
@@ -15,10 +15,6 @@ const ROLE_OPTIONS: Array<{ value: MemberRole; label: string }> = [
   { value: "viewer", label: "Can view" },
   { value: "commenter", label: "Can comment" },
   { value: "editor", label: "Can edit" },
-];
-const LINK_ROLES: Array<{ value: LinkRole; label: string }> = [
-  { value: "view", label: "Can view" },
-  { value: "comment", label: "Can comment" },
 ];
 
 const ACCESS_ICON = { restricted: Lock, link: Link2, public: Globe } as const;
@@ -33,9 +29,12 @@ export function levelFor(access: Access, members: number): ArtifactShare["level"
 
 const ACCESS_NOTE: Record<Access, string> = {
   restricted: "Only you and the people above can open it.",
-  link: "Anyone with the link can see this. Content you share is public to them.",
+  link: "Anyone with the link can view this. Content you share is public to them.",
   public: "Anyone can open this, signed in or not. It stays out of search results.",
 };
+
+const inviteMessage = (err: unknown) =>
+  err instanceof ApiError && err.status < 500 && err.message && !err.message.startsWith("request failed") ? err.message : "The invite didn't go through. Try again.";
 
 export interface ShareDialogProps {
   open: boolean;
@@ -69,8 +68,8 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
   useEffect(() => { if (open) { load(); setInviteError(""); setShareError(""); setOutsider(null); } }, [open, artifact.id]);
   useEffect(() => { setGate(shareGate ?? null); }, [shareGate]);
 
-  const applyShare = async (next: ArtifactShare) => {
-    const before = share;
+  const applyShare = async (change: ArtifactShare) => {
+    const before = share, next: ArtifactShare = { ...change, linkRole: "view" };
     setShareError("");
     onShareChange(next);
     try {
@@ -92,12 +91,12 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
     setOutsider(null);
     try {
       const r = await api.invite(artifact.id, address, inviteRole);
+      if (r.status === "not_a_user") { setOutsider(r.email); return; }
       setMembers(r.members);
       setEmail("");
       if (share.level === "private") onShareChange({ ...share, level: "invited" });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "not_on_dusk") { setOutsider(address); return; }
-      setInviteError(err instanceof ApiError && err.status < 500 && err.message && !err.message.startsWith("request failed") ? err.message : "The invite didn't go through. Try again.");
+      setInviteError(inviteMessage(err));
     } finally {
       setInviting(false);
     }
@@ -141,8 +140,20 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
       }
       return;
     }
-    const done = await copyText(absoluteUrl(artifact.url));
-    toast(done ? "Link copied. Send it to them with a note to join dusk bot." : "Couldn't copy. Select the address bar instead.");
+    setInviting(true);
+    setInviteError("");
+    try {
+      const r = await api.signupInvite(artifact.id, address, inviteRole);
+      setMembers(r.members);
+      setOutsider(null);
+      setEmail("");
+      if (share.level === "private") onShareChange({ ...share, level: "invited" });
+      toast(r.status === "added" ? `${r.member.name ?? r.member.email} can open it now` : r.mailed ? `Invite sent to ${r.member.email}` : `${r.member.email} gets access when they join dusk bot`);
+    } catch (err) {
+      setInviteError(inviteMessage(err));
+    } finally {
+      setInviting(false);
+    }
   };
 
   const copyLink = async () => {
@@ -186,9 +197,9 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
           </form>
           {inviteError && <p id="share-email-error" role="alert" className="mt-1.5 text-[13px] text-danger">{inviteError}</p>}
           {outsider && (
-            <div data-share-outsider role="status" className="mt-2 flex items-center gap-3 rounded-[12px] bg-ink/[0.04] py-1.5 pe-1.5 ps-3 animate-pop-in">
-              <p className="min-w-0 flex-1 text-[13px] leading-5 text-ink-secondary">This person isn't on dusk bot.</p>
-              <Button size="sm" tone="quiet" onClick={() => void inviteOutsider()}>Invite them</Button>
+            <div data-share-outsider data-share-state="not_a_user" role="status" className="mt-2 flex items-center gap-3 rounded-[12px] bg-ink/[0.04] py-1.5 pe-1.5 ps-3 animate-pop-in">
+              <p className="min-w-0 flex-1 text-[13px] leading-5 text-ink-secondary">This person isn't on dusk bot yet.</p>
+              <Button size="sm" tone="quiet" disabled={inviting} aria-busy={inviting} onClick={() => void inviteOutsider()}>Invite them</Button>
             </div>
           )}
 
@@ -219,7 +230,7 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
                 <Avatar name={m.name ?? m.email} src={m.avatarUrl} size={28} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13.5px] leading-5">{m.name ?? m.email}</div>
-                  <div className="truncate text-[12px] leading-4 text-ink-tertiary">{m.name ? m.email : "Invited · joins when they sign in"}</div>
+                  <div className="truncate text-[12px] leading-4 text-ink-tertiary">{m.name || m.accepted ? m.email : "Invited · gets access when they join dusk bot"}</div>
                 </div>
                 <Select
                   label={`Access for ${m.name ?? m.email}`}
@@ -251,9 +262,6 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
                     void applyShare({ ...share, level: levelFor(a, members?.length ?? 0) });
                   }}
                 />
-                {access !== "restricted" && (
-                  <Select label="People with the link" value={share.linkRole} options={LINK_ROLES} onChange={(linkRole) => void applyShare({ ...share, linkRole })} />
-                )}
               </div>
               <p className="text-[13px] leading-5 text-ink-secondary" aria-live="polite">{ACCESS_NOTE[access]}</p>
               {gated && (

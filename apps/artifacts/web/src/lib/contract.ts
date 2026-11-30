@@ -2,6 +2,7 @@
 export {
   ARTIFACT_ID, ARTIFACT_LIMITS, ARTIFACT_ROUTES,
   type ArtifactFormat, type ArtifactKind, type ArtifactMeta, type ArtifactState, type ArtifactVersionMeta, type Role, type ShareLevel,
+  type ArtifactInviteResult, type ArtifactLookupResult, type ArtifactSignupInviteResult,
 } from "../../../../../shared/artifacts";
 import type { ArtifactMeta, Role } from "../../../../../shared/artifacts";
 
@@ -17,8 +18,7 @@ export interface ArtifactListItem extends ArtifactMeta {
   lines?: string[];
 }
 
-/** `id` is the member's email, which the member routes take as `:memberId`. */
-export interface Member { id: string; email: string; name?: string; avatarUrl?: string; role: MemberRole; accepted: boolean; invitedAt?: number }
+export type { ArtifactMember as Member } from "../../../../../shared/artifacts";
 
 export interface Account { id: string; name: string; email: string; avatarUrl?: string }
 

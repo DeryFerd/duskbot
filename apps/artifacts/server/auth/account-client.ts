@@ -1,3 +1,5 @@
+import { ARTIFACT_ACCOUNT_ROUTES } from "../../../../shared/artifacts.ts";
+
 /** An account as the account service describes it to this service. */
 export interface AccountProfile { id: string; name: string; email: string; avatarUrl?: string; createdAt: number | null; plan: "free" | "paid" }
 
@@ -9,6 +11,10 @@ export interface AccountClient {
   redeem(code: string): Promise<AccountProfile | null>;
   /** null when the account no longer exists */
   account(id: string): Promise<AccountProfile | null>;
+  /** the account an address belongs to, or null when it has none */
+  findByEmail(email: string): Promise<AccountProfile | null>;
+  /** the dusk bot sign-up invite: "user" when the address has an account by now, "limited" when it had its invites today */
+  sendInvite(input: { email: string; from: string; title: string; artifactId: string }): Promise<"sent" | "user" | "limited">;
 }
 
 export function parseProfile(value: unknown): AccountProfile | null {
@@ -26,20 +32,42 @@ export function parseProfile(value: unknown): AccountProfile | null {
 
 export function createAccountClient(options: { accountUrl: string; secret: string; fetch?: typeof fetch; timeoutMs?: number }): AccountClient {
   const http = options.fetch ?? fetch;
-  async function call(path: string, init: { method: string; body?: unknown }) {
-    let res: Response;
+  async function request(path: string, init: { method: string; body?: unknown }) {
     try {
-      res = await http(`${options.accountUrl}${path}`, { method: init.method, headers: { authorization: `Bearer ${options.secret}`, ...(init.body ? { "content-type": "application/json" } : {}) },
+      return await http(`${options.accountUrl}${path}`, { method: init.method, headers: { authorization: `Bearer ${options.secret}`, ...(init.body ? { "content-type": "application/json" } : {}) },
         body: init.body ? JSON.stringify(init.body) : undefined, signal: AbortSignal.timeout(options.timeoutMs ?? 8_000), redirect: "error" });
     } catch (error) { throw new AccountServiceError(`account service unreachable (${(error as Error).name})`); }
+  }
+  async function call(path: string, init: { method: string; body?: unknown }) {
+    const res = await request(path, init);
     if (res.status === 404 || res.status === 400 || res.status === 410) return null;
     if (!res.ok) throw new AccountServiceError(`account service answered ${res.status}`);
     const profile = parseProfile(await res.json().catch(() => null));
     if (!profile) throw new AccountServiceError("account service answered an unreadable account");
     return profile;
   }
+  /** a status answer; a 404 means an account service without the route, never "no account" */
+  async function status(path: string, body: unknown): Promise<{ status?: unknown; account?: unknown }> {
+    const res = await request(path, { method: "POST", body });
+    if (!res.ok) throw new AccountServiceError(`account service answered ${res.status} on ${path}`);
+    const answer = await res.json().catch(() => null) as { status?: unknown; account?: unknown } | null;
+    if (!answer || typeof answer !== "object") throw new AccountServiceError(`account service answered unreadably on ${path}`);
+    return answer;
+  }
   return {
-    redeem: code => call("/v1/internal/artifacts/redeem", { method: "POST", body: { code } }),
+    redeem: code => call(ARTIFACT_ACCOUNT_ROUTES.redeem, { method: "POST", body: { code } }),
     account: id => call(`/v1/internal/artifacts/accounts/${encodeURIComponent(id)}`, { method: "GET" }),
+    async findByEmail(email) {
+      const answer = await status(ARTIFACT_ACCOUNT_ROUTES.lookup, { email });
+      if (answer.status === "not_a_user") return null;
+      const profile = answer.status === "user" ? parseProfile(answer) : null;
+      if (!profile) throw new AccountServiceError("account service answered an unreadable lookup");
+      return profile;
+    },
+    async sendInvite(input) {
+      const answer = await status(ARTIFACT_ACCOUNT_ROUTES.invites, input);
+      if (answer.status === "sent" || answer.status === "user" || answer.status === "limited") return answer.status;
+      throw new AccountServiceError("account service answered an unreadable invite");
+    },
   };
 }

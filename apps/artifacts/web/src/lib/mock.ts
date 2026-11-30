@@ -299,14 +299,18 @@ export const mockTransport: Transport = async (method, rawPath, body) => {
   }
   if (sub === "members") {
     if (!parts[3] && method === "GET") return ok({ members: s.members });
-    if (!parts[3] && method === "POST") {
+    // an address at a domain starting "new" stands for someone with no dusk bot account
+    const notAUser = (email: string) => /@new[^@]*$/.test(email);
+    if ((!parts[3] || parts[3] === "invite" || parts[3] === "lookup") && method === "POST") {
       const email = String(b.email).trim().toLowerCase();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(400, "invalid", { message: "That email address doesn't look right." });
-      if (s.members.some((m) => m.email === email)) return fail(409, "exists", { message: "They already have access." });
-      const member: Member = { id: email, email, role: b.role as MemberRole, accepted: false };
-      s.members = [...s.members, member];
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(400, "invalid", { message: "Enter an email address." });
+      if (parts[3] === "lookup") return ok(notAUser(email) ? { status: "not_a_user" } : { status: "user", name: email.split("@")[0] });
+      if (!parts[3] && notAUser(email)) return ok({ status: "not_a_user", email });
+      const accepted = !notAUser(email);
+      const member: Member = { id: email, email, role: b.role as MemberRole, accepted, ...(accepted ? { name: email.split("@")[0] } : {}) };
+      s.members = [...s.members.filter((m) => m.email !== email), member];
       if (s.meta.share.level === "private") s.meta = { ...s.meta, share: { ...s.meta.share, level: "invited" } };
-      return ok({ member, members: s.members }, 201);
+      return ok(accepted ? { status: "added", member, members: s.members } : { status: "invited", mailed: true, member, members: s.members }, 201);
     }
     const m = s.members.find((x) => x.id === parts[3]);
     if (!m) return fail(404, "not_found");

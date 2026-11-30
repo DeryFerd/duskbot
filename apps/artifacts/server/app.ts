@@ -61,8 +61,21 @@ export function createArtifactsApp(options: AppOptions) {
   const sessions = createSessions({ repo, secret: config.sessionSecret, secure: config.publicUrl.startsWith("https:"), accounts: options.accounts, now, log });
   const liveTokens = createLiveTokens(config.sessionSecret, now);
   const service = createArtifactService({ repo, objects: options.objects, docs: options.docs({ cutDocVersion: (id, version) => service.cutDocVersion(id, version) }), limiter, publicUrl: config.publicUrl, secret: config.sessionSecret,
-    publicViewing: config.publicViewing, live: options.live, mail: options.mail, reportEmails: config.reportEmails, now, log });
+    publicViewing: config.publicViewing, live: options.live, mail: options.mail, accounts: options.accounts, reportEmails: config.reportEmails, now, log });
   const deps: Deps = { config, repo, service, sessions, liveTokens, limiter, accounts: options.accounts, log };
+  /** an account whose bot reaches this service before its person ever signed in here: what was shared with its address waits for it */
+  async function firstSeen(accountId: string) {
+    if (!options.accounts) return null;
+    try {
+      const profile = await options.accounts.account(accountId);
+      if (!profile) return null;
+      await sessions.remember(profile);
+      return repo.getAccount(accountId);
+    } catch (error) {
+      log(`bot: reading a new account failed (${(error as Error).message})`);
+      return null;
+    }
+  }
   const routes: Route<Ctx>[] = [...authRoutes(deps), ...artifactRoutes(deps), ...shareRoutes(deps), ...reportRoutes(deps), ...adminRoutes(deps), ...botRoutes(deps)];
   const csp = shellCsp({ publicUrl: config.publicUrl, usercontentOrigin: config.usercontentOrigin });
   const shellHost = new URL(config.publicUrl).host;
@@ -103,7 +116,7 @@ export function createArtifactsApp(options: AppOptions) {
         const header = req.headers.authorization ?? "";
         const check = header.startsWith("Bearer ") ? verifyBotToken(header.slice(7).trim(), config.verifyKeys, now()) : { ok: false as const, reason: "format" as const };
         if (!check.ok) { if (header) log(`bot: token refused (${check.reason})`); return fail(401, "invalid_token", "The artifacts token is missing or expired. Get a new one."); }
-        const account = await repo.getAccount(check.payload.sub);
+        const account = await repo.getAccount(check.payload.sub) ?? await firstSeen(check.payload.sub);
         if (account?.deletedAt) fail(401, "invalid_token", "This account was deleted.");
         let botName: string | undefined;
         if (req.method === "POST" || req.method === "PUT") {

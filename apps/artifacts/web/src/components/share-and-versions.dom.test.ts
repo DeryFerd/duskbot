@@ -20,6 +20,11 @@ const respond = (method: string, ...args: unknown[]) => {
   calls.push([method, ...args]);
   if (failNext?.method === method) { const e = failNext.error; failNext = null; return Promise.reject(e); }
   if (method === "members") return Promise.resolve({ members });
+  if (method === "invite") return Promise.resolve({ status: "not_a_user", email: args[1] });
+  if (method === "signupInvite") {
+    const member: Member = { id: String(args[1]), email: String(args[1]), role: args[2] as Member["role"], accepted: false };
+    return Promise.resolve({ status: "invited", mailed: true, member, members: [...members, member] });
+  }
   return Promise.resolve({});
 };
 
@@ -123,6 +128,34 @@ describe("the share dialog", () => {
     expect(calls).toContainEqual(["share", artifact.id, { ...artifact.share, level: "link" }]);
   });
 
+  it("says when an address isn't on dusk bot, adds nobody, and sends the sign-up invite on Invite them", async () => {
+    const { host } = share();
+    await flush();
+    const input = host.querySelector<HTMLInputElement>("#share-email")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "new@qa.dusk.test");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => input.form!.requestSubmit());
+    await flush();
+    expect(calls).toContainEqual(["invite", artifact.id, "new@qa.dusk.test", "viewer"]);
+    const state = host.querySelector("[data-share-state=not_a_user]")!;
+    expect(state.textContent).toContain("This person isn't on dusk bot yet.");
+    expect(host.querySelectorAll("[data-member]")).toHaveLength(2);
+    act(() => button(state, (b) => b.textContent === "Invite them").click());
+    await flush();
+    expect(calls).toContainEqual(["signupInvite", artifact.id, "new@qa.dusk.test", "viewer"]);
+    expect(host.querySelector("[data-share-state=not_a_user]")).toBeNull();
+    expect(host.querySelector("[data-member='new@qa.dusk.test']")?.textContent).toContain("Invited · gets access when they join dusk bot");
+  });
+
+  it("offers no comment role for people with the link", async () => {
+    const { host } = share({ artifact: { ...artifact, share: { level: "link", linkRole: "comment", pinnedVersion: null } } });
+    await flush();
+    expect(host.querySelector("[aria-label^='People with the link']")).toBeNull();
+    expect(host.textContent).toContain("Anyone with the link can view this.");
+  });
+
   it("explains a new account's wait instead of opening the link, and keeps the old level", async () => {
     const { host, onShareChange } = share();
     await flush();
@@ -141,10 +174,9 @@ describe("the share dialog", () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "new@example.test");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    failNext = { method: "invite", error: new FakeApiError(404, { error: "not_on_dusk" }) };
     act(() => host.querySelector("form")!.requestSubmit());
     await flush();
-    expect(host.querySelector("[data-share-outsider]")?.textContent).toContain("This person isn't on dusk bot.");
+    expect(host.querySelector("[data-share-outsider]")?.textContent).toContain("This person isn't on dusk bot yet.");
     act(() => button(host, (b) => b.textContent === "Invite them").click());
     await flush();
     expect(onInviteToDusk).toHaveBeenCalledWith("new@example.test", "viewer");

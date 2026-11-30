@@ -1,6 +1,7 @@
 import {
   ARTIFACT_ROUTES, type ArtifactFormat, type ArtifactKind, type ArtifactListItem, type ArtifactMeta, type ArtifactShare,
   type ArtifactVersionMeta, type ListTab, type MeResponse, type Member, type MemberRole, type ReportReason,
+  type ArtifactInviteResult, type ArtifactLookupResult, type ArtifactSignupInviteResult,
 } from "./contract";
 
 export interface Reply { status: number; data: unknown }
@@ -71,7 +72,12 @@ export function createApi(transport: Transport) {
     /** 403 with `{error: "share_gate", until}` when the account is too new for link or public sharing. */
     share: (id: string, share: ArtifactShare) => call<{ artifact: ArtifactMeta; share: ArtifactShare }>("PUT", route(ARTIFACT_ROUTES.share, { id }), share),
     members: (id: string) => call<{ members: Member[] }>("GET", route(ARTIFACT_ROUTES.members, { id })),
-    invite: (id: string, email: string, role: MemberRole) => call<{ member: Member; members: Member[] }>("POST", route(ARTIFACT_ROUTES.members, { id }), { email, role }),
+    /** "added" for a dusk bot account; "not_a_user" changes nothing, so offer `signupInvite`. */
+    invite: (id: string, email: string, role: MemberRole) => call<ArtifactInviteResult>("POST", route(ARTIFACT_ROUTES.members, { id }), { email, role }),
+    /** Owner or editor, rate-limited: whether an address can be added as is. */
+    lookup: (id: string, email: string) => call<ArtifactLookupResult>("POST", route(ARTIFACT_ROUTES.memberLookup, { id }), { email }),
+    /** The dusk bot sign-up invite for an address with no account; 429 `rate_limited` after too many. */
+    signupInvite: (id: string, email: string, role: MemberRole) => call<ArtifactSignupInviteResult>("POST", route(ARTIFACT_ROUTES.signupInvite, { id }), { email, role }),
     setRole: (id: string, memberId: string, role: MemberRole) =>
       call<{ member: Member; members: Member[] }>("PATCH", route(ARTIFACT_ROUTES.member, { id, memberId }), { role }),
     removeMember: (id: string, memberId: string) => call<{ ok: true }>("DELETE", route(ARTIFACT_ROUTES.member, { id, memberId })),

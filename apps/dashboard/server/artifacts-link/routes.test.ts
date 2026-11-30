@@ -9,9 +9,10 @@ import { artifactsHomeHeaders } from "../../../../server/artifacts/access.ts";
 import { ARTIFACT_TOKEN } from "../../../../shared/artifacts.ts";
 import { generateEntitlementSigner, parseEntitlementSigner } from "../../../../shared/entitlement.ts";
 import type { StoredCloud } from "../clouds/types.ts";
+import { artifactInviteEmail, emailConfig } from "../email/templates.ts";
 import { verifyBotToken } from "../../../artifacts/server/auth/tokens.ts";
 import { createArtifactsLinkRoutes } from "./routes.ts";
-import { artifactsLinkFromEnv, createArtifactsLink } from "./service.ts";
+import { INVITE_MAILS_PER_ADDRESS, artifactsLinkFromEnv, createArtifactsLink, type ArtifactsInviteMail } from "./service.ts";
 
 const SECRET = "i".repeat(40), HOME_SECRET = "h".repeat(43), ART = "https://artifacts.test", ID = `a${"b".repeat(21)}`;
 const signerEnv = generateEntitlementSigner("art-test").env;
@@ -29,8 +30,10 @@ afterEach(async () => {
 async function setup(options: { off?: boolean; clouds?: Record<string, StoredCloud>; fetch?: typeof fetch; now?: () => number; dataDir?: string } = {}) {
   let clock = Date.now();
   const now = options.now ?? (() => clock);
+  const mailed: ArtifactsInviteMail[] = [];
   const link = options.off ? null : createArtifactsLink({ url: ART, internalSecret: SECRET, signer, dataDir: options.dataDir ?? dataDir(), timer: false, clouds: { get: (id) => (options.clouds ?? { cl_1: cloud() })[id] ?? null },
     unseal: (v) => v.slice(6), account: (id) => id === "acct-1" ? { id, email: "sid@example.test", name: "Sid", avatarUrl: null, createdAt: 1_700_000_000_000 } : null, plan: () => "paid", now,
+    accountByEmail: (email) => email === "sid@example.test" ? { id: "acct-1", email, name: "Sid", createdAt: 1_700_000_000_000 } : null, inviteMail: (message) => { mailed.push(message); },
     ...(options.fetch ? { fetch: options.fetch } : {}), log: () => {} });
   const routes = createArtifactsLinkRoutes(link, { pageBase: "/dashboard", pagesUrl: "https://dusk.test/dashboard",
     fromBearer: (req: IncomingMessage) => req.headers.authorization === `Bearer omc_${"o".repeat(43)}` ? { id: "acct-1" } as never : null,
@@ -39,7 +42,7 @@ async function setup(options: { off?: boolean; clouds?: Record<string, StoredClo
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
   const go = (path: string, init: RequestInit = {}) => fetch(`${base}${path}`, { redirect: "manual", ...init });
-  return { go, link: link!, tick: (ms: number) => { clock += ms; } };
+  return { go, link: link!, mailed, tick: (ms: number) => { clock += ms; } };
 }
 
 const payloadOf = (token: string) => JSON.parse(Buffer.from(token.slice(8, token.indexOf(".")), "base64url").toString("utf8"));
@@ -151,6 +154,47 @@ describe("artifacts link: web sign-in handoff", () => {
     expect((await f.go("/v1/internal/artifacts/accounts/acct-1", { headers: { authorization: `Bearer ${SECRET}` } })).status).toBe(200);
     expect((await f.go("/v1/internal/artifacts/accounts/acct-2", { headers: { authorization: `Bearer ${SECRET}` } })).status).toBe(404);
     expect((await f.go("/v1/internal/artifacts/accounts/acct-1")).status).toBe(401);
+  });
+});
+
+describe("artifacts link: sharing with dusk bot accounts", () => {
+  const post = (f: Awaited<ReturnType<typeof setup>>, path: string, body: unknown, auth = `Bearer ${SECRET}`) =>
+    f.go(path, { method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  it("says whether an address is an account, to the secret's holder only", async () => {
+    const f = await setup();
+    const user = await post(f, "/v1/internal/artifacts/lookup", { email: " Sid@Example.TEST " });
+    expect(await user.json()).toEqual({ status: "user", account: { id: "acct-1", email: "sid@example.test", name: "Sid", createdAt: 1_700_000_000_000, plan: "paid" } });
+    expect(await (await post(f, "/v1/internal/artifacts/lookup", { email: "new@example.test" })).json()).toEqual({ status: "not_a_user" });
+    expect((await post(f, "/v1/internal/artifacts/lookup", { email: "not an address" })).status).toBe(400);
+    expect((await post(f, "/v1/internal/artifacts/lookup", { email: "sid@example.test" }, "Bearer wrong")).status).toBe(401);
+    expect((await f.go("/v1/internal/artifacts/lookup", { method: "POST", headers: { authorization: `Bearer ${SECRET}` }, body: "{" })).status).toBe(400);
+  });
+
+  it("sends the sign-up invite to an address without an account, a few a day at most, and none to an account", async () => {
+    const f = await setup();
+    const invite = (email: string, auth?: string) => post(f, "/v1/internal/artifacts/invites", { email, from: "Sid **R**", title: "Plan", artifactId: ID }, auth);
+    expect((await invite("new@qa.dusk.test", "Bearer wrong")).status).toBe(401);
+    expect(f.mailed).toEqual([]);
+    expect(await (await invite("New@QA.dusk.test")).json()).toEqual({ status: "sent" });
+    expect(f.mailed).toEqual([{ to: "new@qa.dusk.test", from: "Sid **R**", title: "Plan", artifactId: ID }]);
+    for (let i = 1; i < INVITE_MAILS_PER_ADDRESS; i++) await invite("new@qa.dusk.test");
+    expect(await (await invite("new@qa.dusk.test")).json()).toEqual({ status: "limited" });
+    expect(f.mailed).toHaveLength(INVITE_MAILS_PER_ADDRESS);
+    f.tick(86_400_001);
+    expect(await (await invite("new@qa.dusk.test")).json()).toEqual({ status: "sent" });
+    expect(await (await invite("sid@example.test")).json()).toEqual({ status: "user" });
+    expect((await post(f, "/v1/internal/artifacts/invites", { email: "x@qa.dusk.test", from: "Sid", title: "Plan", artifactId: "../x" })).status).toBe(400);
+    expect(f.mailed).toHaveLength(INVITE_MAILS_PER_ADDRESS + 1);
+  });
+
+  it("renders the invite email with the owner's words as plain text and the sign-up link", () => {
+    const email = artifactInviteEmail(emailConfig({}, { publicUrl: "https://preview.dusk.bot", pageBase: "/dashboard" }),
+      { from: "Sid **<b>R</b>**", title: "Launch [plan](https://evil.test)", link: "https://preview.dusk.bot/dashboard/sign-in?next=%2Fartifacts%3Fartifact%3Dabc" });
+    expect(email.subject).toBe('Sid bR/b shared "Launch plan(https://evil.test)" with you on dusk bot');
+    expect(email.html).toContain('href="https://preview.dusk.bot/dashboard/sign-in?next=%2Fartifacts%3Fartifact%3Dabc"');
+    expect(email.html).not.toContain("<b>R</b>");
+    expect(email.transactional).toBe(true);
   });
 });
 

@@ -1,8 +1,9 @@
-import { ARTIFACT_ROUTES as R } from "../../../../shared/artifacts.ts";
+import { ARTIFACT_ROUTES as R, type ArtifactInviteResult, type ArtifactLookupResult, type ArtifactSignupInviteResult } from "../../../../shared/artifacts.ts";
 import type { Ctx, Deps } from "../context.ts";
 import { route, send, type Route } from "../http.ts";
 
-/** Sharing and membership: the owner only, and only a person signed in on the web; invites are matched at sign-in. */
+/** Sharing and membership: the owner only, and only a person signed in on the web. Sharing reaches dusk bot accounts;
+ * an address without one gets the sign-up invite, and its place is matched at sign-in. */
 export function shareRoutes(deps: Deps): Route<Ctx>[] {
   const { service } = deps;
   return [
@@ -17,9 +18,21 @@ export function shareRoutes(deps: Deps): Route<Ctx>[] {
     }),
     route<Ctx>("POST", R.members, async (ctx, { id }) => {
       const { viewer } = await ctx.mutation();
-      const member = await service.invite(id!, viewer, await ctx.body());
+      const result = await service.invite(id!, viewer, await ctx.body());
+      if (result.status === "not_a_user") return send(ctx.res, 200, result satisfies ArtifactInviteResult);
       const members = await service.members(id!, viewer);
-      send(ctx.res, 201, { member: members.find(item => item.email === member.email), members });
+      send(ctx.res, 201, { status: "added", member: members.find(item => item.email === result.member.email)!, members } satisfies ArtifactInviteResult);
+    }),
+    route<Ctx>("POST", R.memberLookup, async (ctx, { id }) => {
+      const { viewer } = await ctx.mutation();
+      send(ctx.res, 200, await service.lookup(id!, viewer, await ctx.body()) satisfies ArtifactLookupResult);
+    }),
+    route<Ctx>("POST", R.signupInvite, async (ctx, { id }) => {
+      const { viewer } = await ctx.mutation();
+      const result = await service.signupInvite(id!, viewer, await ctx.body());
+      const members = await service.members(id!, viewer);
+      const member = members.find(item => item.email === result.member.email)!;
+      send(ctx.res, 201, (result.status === "invited" ? { status: "invited", mailed: result.mailed, member, members } : { status: "added", member, members }) satisfies ArtifactSignupInviteResult);
     }),
     route<Ctx>("PATCH", R.member, async (ctx, { id, memberId }) => {
       const { viewer } = await ctx.mutation();

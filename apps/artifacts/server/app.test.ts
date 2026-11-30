@@ -147,13 +147,18 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect(bot.status).toBe(401);
   });
 
-  it("matches an invite when the invitee signs in, and lists it under shared", async () => {
+  const known = (id: string, name = id, email = `${id.replace(/^acct_/, "")}@qa.dusk.test`) => f.accounts.set(id, { id, name, email, createdAt: Date.now() - 7 * DAY, plan: "free" });
+
+  it("adds a dusk bot account by email at once, and it opens the artifact under shared", async () => {
+    known("acct_friend", "Friend");
     const person = await owner();
     const id = await makeApp(person);
     const invited = await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "Friend@qa.dusk.test", role: "editor" } });
     expect(invited.status).toBe(201);
-    expect(invited.body.members).toEqual([expect.objectContaining({ email: "friend@qa.dusk.test", role: "editor", accepted: false })]);
+    expect(invited.body).toMatchObject({ status: "added", member: { email: "friend@qa.dusk.test", role: "editor", accepted: true, name: "Friend" } });
+    expect(invited.body.members).toEqual([expect.objectContaining({ email: "friend@qa.dusk.test", role: "editor", accepted: true })]);
     expect((await person.call("GET", `/v1/artifacts/${id}`)).body.artifact.share.level).toBe("invited");
+    expect(f.invites).toEqual([]);
     const friend = client(f);
     await friend.signIn("acct_friend", { email: "friend@qa.dusk.test", name: "Friend" });
     expect((await person.call("GET", `/v1/artifacts/${id}/members`)).body.members[0]).toMatchObject({ accepted: true, name: "Friend" });
@@ -167,6 +172,83 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect((await friend.call("POST", `/v1/artifacts/${id}/versions`, { body: { content: "<p>no</p>", baseVersion: 2 } })).status).toBe(403);
     await person.call("DELETE", `/v1/artifacts/${id}/members/${encodeURIComponent("friend@qa.dusk.test")}`);
     expect((await friend.call("GET", `/v1/artifacts/${id}`)).status).toBe(404);
+  });
+
+  it("adds nobody for an address with no dusk bot account, and the sign-up invite keeps a place its sign-up claims", async () => {
+    const person = await owner();
+    const id = await makeApp(person);
+    const refused = await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "Stranger@qa.dusk.test", role: "commenter" } });
+    expect(refused.status).toBe(200);
+    expect(refused.body).toEqual({ status: "not_a_user", email: "stranger@qa.dusk.test" });
+    expect(await f.repo.listMembers(id)).toEqual([]);
+    expect((await person.call("GET", `/v1/artifacts/${id}`)).body.artifact.share.level).toBe("private");
+
+    const invited = await person.call("POST", `/v1/artifacts/${id}/members/invite`, { body: { email: "stranger@qa.dusk.test", role: "commenter" } });
+    expect(invited.status).toBe(201);
+    expect(invited.body).toMatchObject({ status: "invited", mailed: true, member: { email: "stranger@qa.dusk.test", role: "commenter", accepted: false } });
+    expect(f.invites).toEqual([{ email: "stranger@qa.dusk.test", from: "acct_owner", title: "Site", artifactId: id }]);
+    // a second press within the week keeps the place and sends nothing
+    const again = await person.call("POST", `/v1/artifacts/${id}/members/invite`, { body: { email: "stranger@qa.dusk.test", role: "viewer" } });
+    expect(again.body).toMatchObject({ status: "invited", mailed: false, member: { role: "viewer" } });
+    expect(f.invites).toHaveLength(1);
+    const stranger = client(f);
+    expect((await stranger.call("GET", `/v1/artifacts/${id}`)).status).toBe(404);
+
+    known("acct_stranger", "Stranger");
+    await stranger.signIn("acct_stranger", { email: "stranger@qa.dusk.test", name: "Stranger" });
+    expect((await stranger.call("GET", "/v1/artifacts?tab=shared")).body.artifacts.map((item: { id: string }) => item.id)).toEqual([id]);
+    expect((await stranger.call("GET", `/v1/artifacts/${id}`)).body.artifact.role).toBe("viewer");
+    // once they have an account, the invite route adds them like any account
+    const later = await person.call("POST", `/v1/artifacts/${id}/members/invite`, { body: { email: "stranger@qa.dusk.test", role: "editor" } });
+    expect(later.body).toMatchObject({ status: "added", member: { role: "editor", accepted: true } });
+    expect(f.invites).toHaveLength(1);
+  });
+
+  it("lets only the owner and editors look an address up, rate-limited, and only the owner invite", async () => {
+    known("acct_friend", "Friend");
+    known("acct_ed", "Ed");
+    known("acct_vee", "Vee");
+    const person = await owner();
+    const id = await makeApp(person);
+    const look = (who: ReturnType<typeof client>, email: string) => who.call("POST", `/v1/artifacts/${id}/members/lookup`, { body: { email } });
+    expect((await look(person, "friend@qa.dusk.test")).body).toEqual({ status: "user", name: "Friend" });
+    expect((await look(person, "nobody@qa.dusk.test")).body).toEqual({ status: "not_a_user" });
+    expect((await look(person, "not an address")).status).toBe(400);
+    await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "ed@qa.dusk.test", role: "editor" } });
+    await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "vee@qa.dusk.test", role: "viewer" } });
+    const ed = await owner("acct_ed", { email: "ed@qa.dusk.test" }), vee = await owner("acct_vee", { email: "vee@qa.dusk.test" }), outsider = await owner("acct_out");
+    expect((await look(ed, "friend@qa.dusk.test")).body.status).toBe("user");
+    expect((await look(vee, "friend@qa.dusk.test")).status).toBe(403);
+    expect((await look(outsider, "friend@qa.dusk.test")).status).toBe(404);
+    expect((await client(f).call("POST", `/v1/artifacts/${id}/members/lookup`, { body: { email: "friend@qa.dusk.test" } })).status).toBeGreaterThanOrEqual(401);
+    expect((await ed.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "friend@qa.dusk.test" } })).status).toBe(403);
+    expect((await ed.call("POST", `/v1/artifacts/${id}/members/invite`, { body: { email: "x@qa.dusk.test" } })).status).toBe(403);
+    // inviting looks up too, so it shares the limit
+    let last = 0;
+    for (let i = 0; i < 60; i++) last = (await look(person, `n${i}@qa.dusk.test`)).status;
+    expect(last).toBe(429);
+    expect((await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "friend@qa.dusk.test" } })).status).toBe(429);
+  });
+
+  it("adds nobody and says so plainly while the account service cannot answer", async () => {
+    known("acct_friend", "Friend");
+    const person = await owner();
+    const id = await makeApp(person);
+    f.accountsDown.value = true;
+    const down = await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "friend@qa.dusk.test" } });
+    expect(down.status).toBe(503);
+    expect(down.body.message).toBe("Couldn't check that address right now. Try again in a moment.");
+    expect(await f.repo.listMembers(id)).toEqual([]);
+  });
+
+  it("keeps link and public sharing read-only", async () => {
+    const person = await owner();
+    const id = await makeApp(person);
+    expect((await person.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "link", linkRole: "comment" } })).status).toBe(400);
+    expect((await person.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "link" } })).body.share).toMatchObject({ level: "link", linkRole: "view" });
+    const visitor = await owner("acct_visitor");
+    expect((await visitor.call("GET", `/v1/artifacts/${id}`)).body.artifact.role).toBe("viewer");
+    expect((await visitor.call("POST", `/v1/artifacts/${id}/versions`, { body: { content: "<p>x</p>", baseVersion: 1 } })).status).toBe(403);
   });
 
   it("moves to the trash, comes back, and is purged with its content after 30 days", async () => {
@@ -254,6 +336,7 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     const id = await makeApp(person);
     const other = await owner("acct_other");
     const theirs = await makeApp(other);
+    known("acct_owner", "acct_owner", "acct_owner@qa.dusk.test");
     await other.call("POST", `/v1/artifacts/${theirs}/members`, { body: { email: "acct_owner@qa.dusk.test", role: "viewer" } });
     const hook = (auth: string) => client(f).call("POST", "/v1/internal/accounts/acct_owner/deleted", { headers: { authorization: auth }, origin: null });
     expect((await hook("Bearer wrong")).status).toBe(401);
@@ -412,6 +495,7 @@ describe("docs through the live documents service", () => {
     const made = await sid.call("POST", "/v1/artifacts", { body: { title: "Plan", kind: "doc", format: "pm", content: "# Plan\n\nDraft.\n" } });
     expect(made.status).toBe(201);
     const id = made.body.artifact.id;
+    f.accounts.set("acct_maya", { id: "acct_maya", name: "Maya Rao", email: "maya@qa.dusk.test", createdAt: Date.now() - 7 * DAY, plan: "free" });
     expect((await sid.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "maya@qa.dusk.test", role: "editor" } })).status).toBe(201);
     expect((await sid.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "link" } })).status).toBe(200);
     const maya = client(f);

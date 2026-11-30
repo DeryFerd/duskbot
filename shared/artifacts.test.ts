@@ -50,11 +50,11 @@ describe("accessRole", () => {
     }
   });
 
-  it("gives viewer on link and public, commenter for signed-in viewers when the link role is comment", () => {
+  it("gives viewer only on link and public, even to a signed-in viewer of an old comment link", () => {
     for (const l of ["link", "public"] as const) {
       expect(accessRole(art("active", l), { accountId: "s" })).toBe("viewer");
       expect(accessRole(art("active", l), { accountId: null })).toBe("viewer");
-      expect(accessRole(art("active", l, "comment"), { accountId: "s" })).toBe("commenter");
+      expect(accessRole(art("active", l, "comment"), { accountId: "s" })).toBe("viewer");
       expect(accessRole(art("active", l, "comment"), { accountId: null })).toBe("viewer");
     }
   });

@@ -1,21 +1,26 @@
 // The account service's side of dusk Artifacts: it stays the source of truth for who someone is. It signs the bots'
 // short-lived `dusk_ar_` tokens (Ed25519, verified offline by the artifacts service), runs the web sign-in handoff
-// (a single-use code redeemed over the internal secret), answers account re-checks and tells the artifacts service when
-// an account is deleted.
+// (a single-use code redeemed over the internal secret), answers account re-checks and address lookups for sharing,
+// sends the sign-up invite to people sharing reaches who have no account, and tells the artifacts service when an
+// account is deleted.
 import { createHash, randomBytes, sign, timingSafeEqual } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import { join } from "node:path";
 import { artifactsHomeSignature } from "../../../../server/artifacts/access.ts";
-import { ARTIFACT_ROUTES } from "../../../../shared/artifacts.ts";
+import { ARTIFACT_ID, ARTIFACT_ROUTES } from "../../../../shared/artifacts.ts";
+import { cleanEmail } from "../../../../shared/email-address.ts";
 import { parseEntitlementSigner, type EntitlementSigner } from "../../../../shared/entitlement.ts";
 import { createJsonStore } from "../billing/json-store.ts";
 import type { StoredCloud } from "../clouds/types.ts";
 
 export const ARTIFACT_TOKEN_TTL_S = 3600;
 export const HANDOFF_CODE_TTL_MS = 60_000;
+/** sign-up invites one address may get a day, whoever sends them; the artifacts service also limits each sender */
+export const INVITE_MAILS_PER_ADDRESS = 3;
 const loopback = (hostname: string) => ["127.0.0.1", "localhost", "[::1]"].includes(hostname) || hostname.endsWith(".localhost");
 const HOME_SKEW_MS = 300_000, MAX_CODES = 10_000, MAX_NONCES = 10_000;
 const RETRY_EVERY_MS = 60_000, RETRY_MAX_MS = 6 * 3_600_000, NOTICE_KEPT_MS = 30 * 86_400_000;
+const INVITE_WINDOW_MS = 86_400_000, MAX_INVITE_ADDRESSES = 10_000;
 
 /** A deletion the artifacts service has not confirmed yet: kept until it does, so a restart never loses one. */
 interface DeletionNotice { accountId: string; at: number; tries: number; nextAt: number }
@@ -25,6 +30,7 @@ const validOutbox = (value: unknown): value is { deletions: DeletionNotice[] } =
 };
 
 export interface ArtifactsAccount { id: string; name?: string | null; email: string; avatarUrl?: string | null; createdAt: number }
+export interface ArtifactsInviteMail { to: string; from: string; title: string; artifactId: string }
 export interface ArtifactsTokenAnswer { cloudContractVersion: 1; url: string; token: string; expiresAt: number }
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -60,6 +66,9 @@ export function createArtifactsLink(options: {
   clouds: { get(id: string): StoredCloud | null };
   unseal(value: string): string;
   account(id: string): ArtifactsAccount | null;
+  accountByEmail?(email: string): ArtifactsAccount | null;
+  /** sends the dusk bot sign-up invite for an artifact; delivery failures are the mailer's to log */
+  inviteMail?(message: ArtifactsInviteMail): void;
   /** "paid" raises the account's artifacts limits. */
   plan?(accountId: string): "paid" | "free";
   now?: () => number; random?: (size: number) => Buffer; fetch?: typeof fetch;
@@ -70,12 +79,13 @@ export function createArtifactsLink(options: {
   const now = options.now ?? Date.now, random = options.random ?? randomBytes, http = options.fetch ?? fetch, log = options.log ?? console.warn;
   let retrying = false;
   const outbox = createJsonStore(join(options.dataDir, "artifacts-link.json"), () => ({ deletions: [] as DeletionNotice[] }), validOutbox);
-  const codes = new Map<string, { accountId: string; state: string; expiresAt: number }>(), nonces = new Map<string, number>();
+  const codes = new Map<string, { accountId: string; state: string; expiresAt: number }>(), nonces = new Map<string, number>(), mailed = new Map<string, number[]>();
 
   const cleanup = () => {
     const at = now();
     for (const [key, item] of codes) if (item.expiresAt <= at) codes.delete(key);
     for (const [key, expiry] of nonces) if (expiry <= at) nonces.delete(key);
+    for (const [key, times] of mailed) if (times.every(time => time <= at - INVITE_WINDOW_MS)) mailed.delete(key);
   };
   const issue = (accountId: string, src: string): ArtifactsTokenAnswer => {
     const minted = signArtifactToken(options.signer, { accountId, src, now: now(), jti: random(16).toString("base64url") });
@@ -88,6 +98,11 @@ export function createArtifactsLink(options: {
     try { plan = options.plan?.(found.id) ?? "free"; } catch { log("artifacts: reading an account's plan failed"); }
     return { id: found.id, email: found.email, ...(found.name ? { name: found.name } : {}), ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}), createdAt: found.createdAt, plan };
   };
+  const byEmail = (email: string | null) => {
+    const found = email ? options.accountByEmail?.(email) ?? null : null;
+    return found ? profile(found.id) : null;
+  };
+  const text = (value: unknown, max: number) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
 
   const timer = options.timer === false ? null : setInterval(() => { void retryDue(); }, RETRY_EVERY_MS);
   timer?.unref?.();
@@ -132,6 +147,31 @@ export function createArtifactsLink(options: {
     },
     lookup(secret: string, accountId: string): ReturnType<typeof profile> | "forbidden" {
       return sameSecret(secret, options.internalSecret) ? profile(accountId) : "forbidden";
+    },
+    /** Whether an address belongs to a dusk bot account. Security: this tells who has an account, so only the internal
+     * secret's holder may ask, and the artifacts service asks only for an artifact's owner or editors, rate-limited.
+     * null when the value is not an address. */
+    lookupEmail(secret: string, value: unknown): { status: "user"; account: NonNullable<ReturnType<typeof profile>> } | { status: "not_a_user" } | "forbidden" | null {
+      if (!sameSecret(secret, options.internalSecret)) return "forbidden";
+      const email = cleanEmail(value);
+      if (!email) return null;
+      const account = byEmail(email);
+      return account ? { status: "user", account } : { status: "not_a_user" };
+    },
+    /** The dusk bot sign-up invite to someone without an account: "user" when the address has one by now (nothing is
+     * sent), "limited" once the address had its invites for the day. null when the request is not good. */
+    sendInvite(secret: string, input: { email?: unknown; from?: unknown; title?: unknown; artifactId?: unknown }): { status: "sent" | "user" | "limited" } | "forbidden" | null {
+      if (!sameSecret(secret, options.internalSecret)) return "forbidden";
+      const to = cleanEmail(input.email), from = text(input.from, 120), title = text(input.title, 120);
+      if (!to || !from || !title || typeof input.artifactId !== "string" || !ARTIFACT_ID.test(input.artifactId) || !options.inviteMail) return null;
+      if (byEmail(to)) return { status: "user" };
+      cleanup();
+      const key = digest(to), at = now(), recent = (mailed.get(key) ?? []).filter(time => time > at - INVITE_WINDOW_MS);
+      if (recent.length >= INVITE_MAILS_PER_ADDRESS || (!mailed.has(key) && mailed.size >= MAX_INVITE_ADDRESSES)) return { status: "limited" };
+      // counted before the send, so a send that dies part way never earns the address an extra mail
+      mailed.set(key, [...recent, at]);
+      options.inviteMail({ to, from, title, artifactId: input.artifactId });
+      return { status: "sent" };
     },
     /** Tells the artifacts service an account is gone, so it deletes that account's artifacts, sessions and memberships.
      * The call is idempotent there, so a retry is safe. */

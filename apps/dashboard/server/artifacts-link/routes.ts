@@ -1,15 +1,15 @@
 // POST /api/cloud/desktop/services/artifacts (a signed-in app's bot token), POST /api/cloud/artifacts/token (a Cloud
 // home's, signed), GET /v1/artifacts/handoff (the web sign-in), GET {pageBase}/artifacts (where an app's web handoff
-// lands), and the internal redeem and account routes the artifacts service calls with DUSK_ARTIFACTS_INTERNAL_SECRET.
-// All 404 while artifacts are off.
+// lands), and the internal redeem, account, address lookup and invite routes the artifacts service calls with
+// DUSK_ARTIFACTS_INTERNAL_SECRET. All 404 while artifacts are off.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ARTIFACTS_DESKTOP_PATH, ARTIFACTS_TOKEN_PATH } from "../../../../server/artifacts/access.ts";
-import { ARTIFACT_ID } from "../../../../shared/artifacts.ts";
+import { ARTIFACT_ID, ARTIFACT_ACCOUNT_ROUTES } from "../../../../shared/artifacts.ts";
 import type { AccountRef } from "../billing/types.ts";
 import type { ArtifactsLink } from "./service.ts";
 
 export const ARTIFACTS_HANDOFF_PATH = "/v1/artifacts/handoff";
-export const ARTIFACTS_REDEEM_PATH = "/v1/internal/artifacts/redeem";
+export const ARTIFACTS_REDEEM_PATH = ARTIFACT_ACCOUNT_ROUTES.redeem;
 const ACCOUNT_PATH = /^\/v1\/internal\/artifacts\/accounts\/([A-Za-z0-9_-]{1,128})$/;
 const STATE = /^[A-Za-z0-9_-]{16,128}$/;
 
@@ -44,7 +44,7 @@ export function createArtifactsLinkRoutes(link: ArtifactsLink | null, deps: {
   fromCookie: (req: IncomingMessage) => AccountRef | null;
 }) {
   const landing = `${deps.pageBase}/artifacts`;
-  const paths = new Set([ARTIFACTS_DESKTOP_PATH, ARTIFACTS_TOKEN_PATH, ARTIFACTS_HANDOFF_PATH, ARTIFACTS_REDEEM_PATH, landing]);
+  const paths = new Set([ARTIFACTS_DESKTOP_PATH, ARTIFACTS_TOKEN_PATH, ARTIFACTS_HANDOFF_PATH, ARTIFACTS_REDEEM_PATH, ARTIFACT_ACCOUNT_ROUTES.lookup, ARTIFACT_ACCOUNT_ROUTES.invites, landing]);
   return {
     async handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
       const method = req.method ?? "GET";
@@ -98,6 +98,16 @@ export function createArtifactsLinkRoutes(link: ArtifactsLink | null, deps: {
           const found = link.lookup(bearer(req), accountMatch[1]!);
           if (found === "forbidden") { send(res, 401, { error: "invalid_token" }); return true; }
           send(res, found ? 200 : 404, found ? { account: found } : { error: "not_found" });
+          return true;
+        }
+        if ((url.pathname === ARTIFACT_ACCOUNT_ROUTES.lookup || url.pathname === ARTIFACT_ACCOUNT_ROUTES.invites) && method === "POST") {
+          const raw = await readBody(req, 4096);
+          let body: Record<string, unknown> = {};
+          try { body = raw ? JSON.parse(raw) as typeof body : {}; } catch { send(res, 400, { error: "invalid_request" }); return true; }
+          if (!body || typeof body !== "object") { send(res, 400, { error: "invalid_request" }); return true; }
+          const answer = url.pathname === ARTIFACT_ACCOUNT_ROUTES.lookup ? link.lookupEmail(bearer(req), body.email) : link.sendInvite(bearer(req), body);
+          if (answer === "forbidden") { send(res, 401, { error: "invalid_token" }); return true; }
+          send(res, answer ? 200 : 400, answer ?? { error: "invalid_request" });
           return true;
         }
         send(res, 405, { error: "method_not_allowed" });

@@ -8,6 +8,9 @@ export const RATE_LIMITS = {
   botWrites: { max: 120, windowMs: HOUR },
   shareChanges: { max: 60, windowMs: HOUR },
   invites: { max: 50, windowMs: DAY },
+  /** Security: each answer says whether an address has a dusk bot account, so asking is capped per account */
+  lookups: { max: 60, windowMs: HOUR },
+  lookupsDaily: { max: 200, windowMs: DAY },
   reportsIp: { max: 10, windowMs: HOUR },
   reportsAccount: { max: 30, windowMs: DAY },
   liveTokens: { max: 120, windowMs: HOUR },

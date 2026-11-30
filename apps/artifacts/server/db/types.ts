@@ -35,6 +35,8 @@ export interface MemberRecord {
   invitedBy: string;
   invitedAt: Date;
   acceptedAt?: Date | null;
+  /** when the sign-up invite email went to this address for this artifact; set before the send, so a retry never mails twice */
+  signupMailedAt?: Date | null;
 }
 
 export interface VersionRecord {
