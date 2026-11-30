@@ -252,6 +252,28 @@ describe("AppTriggerManager", () => {
     expect(restored?.remote.state).toBe("active");
     expect(broker.harness.composio.instances.size).toBe(1);
   });
+
+  it("keeps a restored active automation enabled on the service and leaves a paused one disabled", async () => {
+    const triggers = manager();
+    const client = brokerClient(() => ({ url: broker.url, token: owner.token }));
+
+    const activeTrigger = await gmailTrigger(triggers);
+    await triggers.remove(activeTrigger.id);
+    const restoredActive = await triggers.restore(activeTrigger.id);
+    expect(restoredActive?.remote.state).toBe("active");
+    expect((await client.inventory()).triggers.find((binding) => binding.triggerId === restoredActive!.remote.triggerId)?.enabled).toBe(true);
+    expect(broker.harness.composio.instances.get(restoredActive!.remote.triggerId!)?.disabled_at).toBeNull();
+    await broker.deliver(restoredActive!.remote.triggerId!, { subject: "Order #99", sender: "j@acme.com" }, "msg_restored");
+    await drain(triggers);
+    expect(runsOf(activeTrigger.id)).toHaveLength(1);
+
+    const pausedTrigger = await triggers.create({ botId: "bot-2", name: "Paused", prompt: "Log it.", app: "gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", filter: { from: "globex.com" }, enabled: false });
+    await triggers.remove(pausedTrigger.id);
+    const restoredPaused = await triggers.restore(pausedTrigger.id);
+    expect(restoredPaused?.remote.state).toBe("active");
+    expect((await client.inventory()).triggers.find((binding) => binding.triggerId === restoredPaused!.remote.triggerId)?.enabled).toBe(false);
+    expect(broker.harness.composio.instances.get(restoredPaused!.remote.triggerId!)?.disabled_at).not.toBeNull();
+  });
 });
 
 describe("appEventCatalog", () => {
