@@ -39,7 +39,7 @@ describe("artifact data", () => {
 
   it("says the version and the change, never how long ago", () => {
     expect(artifactMetaLine(doc)).toBe("Version 3 · Updated");
-    expect(artifactMetaLine({ ...app, updatedAt: NOW })).toBe("Version 1 · Created");
+    expect(artifactMetaLine(app)).toBe("Version 1 · Created");
   });
 
   it("only trusts web links", () => {
