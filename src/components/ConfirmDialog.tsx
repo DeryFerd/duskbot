@@ -281,7 +281,7 @@ export function askConfirm(request: ConfirmRequest): Promise<boolean> {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
-    const closed = () => window.setTimeout(() => { root.unmount(); host.remove(); });
+    const closed = () => queueMicrotask(() => { root.unmount(); host.remove(); });
     const answer = (value: boolean) => {
       resolve(value);
       root.render(<ConfirmDialog open={false} {...request} onCancel={() => {}} onConfirm={() => {}} onClosed={closed} />);
