@@ -365,7 +365,7 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
       </header>
 
       <div ref={stage} data-stage className={cn("relative min-h-0 flex-1 bg-app", isApp && !full && "px-3 pb-3 max-sm:px-2 max-sm:pb-2")}>
-        <div className={cn("grid size-full overflow-hidden", isApp && !full && "rounded-[14px] bg-panel", split ? "grid-cols-2 gap-px" : "grid-cols-1")}>
+        <div className={cn("grid size-full overflow-hidden", isApp && !full && "rounded-[14px] bg-panel", split ? "grid-cols-2" : "grid-cols-1")}>
           {showCode && (
             <div className="min-h-0 min-w-0">
               <CodeView

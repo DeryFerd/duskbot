@@ -39,13 +39,13 @@ function highlight(theme: Theme): Extension {
 }
 
 const chrome = EditorView.theme({
-  "&": { height: "100%", backgroundColor: "var(--color-app)", color: "var(--color-ink)", fontSize: "13px" },
+  "&": { height: "100%", backgroundColor: "var(--color-panel)", color: "var(--color-ink)", fontSize: "13px" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "20px", paddingBlock: "16px 64px" },
   ".cm-content": { caretColor: "var(--color-ink)", paddingInlineEnd: "24px" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--color-ink)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "color-mix(in srgb, var(--color-accent) 22%, transparent) !important" },
-  ".cm-gutters": { backgroundColor: "var(--color-app)", color: "color-mix(in srgb, var(--color-ink) 32%, transparent)", border: "none", fontSize: "12px", paddingInlineStart: "12px" },
+  ".cm-gutters": { backgroundColor: "var(--color-panel)", color: "color-mix(in srgb, var(--color-ink) 32%, transparent)", border: "none", fontSize: "12px", paddingInlineStart: "12px" },
   ".cm-lineNumbers .cm-gutterElement": { paddingInline: "8px 12px", fontVariantNumeric: "tabular-nums" },
   ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--color-ink) 3%, transparent)" },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--color-ink-secondary)" },
@@ -103,5 +103,5 @@ export function CodeView({ value, language, onChange, onSave, readOnly, label }:
   }, [readOnly]);
   useEffect(() => { view.current?.dispatch({ effects: parts.current.name.reconfigure(EditorView.contentAttributes.of({ "aria-label": label })) }); }, [label]);
 
-  return <div ref={host} data-code-view className="h-full overflow-hidden bg-app" />;
+  return <div ref={host} data-code-view className="h-full overflow-hidden bg-panel" />;
 }
