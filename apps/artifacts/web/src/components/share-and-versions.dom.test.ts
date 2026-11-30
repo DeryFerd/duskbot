@@ -131,6 +131,25 @@ describe("the share dialog", () => {
     expect(onShareChange).toHaveBeenLastCalledWith(artifact.share);
     expect(host.querySelector("[data-share-gate]")?.textContent).toContain("in about 5 hours");
   });
+
+  it("offers to invite someone who isn't on dusk bot yet", async () => {
+    const onInviteToDusk = vi.fn();
+    const { host } = share({ onInviteToDusk });
+    await flush();
+    const input = host.querySelector<HTMLInputElement>("#share-email")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "new@example.test");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    failNext = { method: "invite", error: new FakeApiError(404, { error: "not_on_dusk" }) };
+    act(() => host.querySelector("form")!.requestSubmit());
+    await flush();
+    expect(host.querySelector("[data-share-outsider]")?.textContent).toContain("This person isn't on dusk bot.");
+    act(() => button(host, (b) => b.textContent === "Invite them").click());
+    await flush();
+    expect(onInviteToDusk).toHaveBeenCalledWith("new@example.test", "viewer");
+    expect(host.querySelector("[data-share-outsider]")).toBeNull();
+  });
 });
 
 const versions: ArtifactVersionMeta[] = [12, 11, 10].map((n) => ({
@@ -154,15 +173,29 @@ describe("the version switcher", () => {
     expect(label.getAttribute("aria-label")).toContain("Version 11 of 12, by Nova");
   });
 
-  it("steps to the older and newer versions, and stops at the ends", () => {
+  it("steps to the older and newer versions on its run, and stops at the ends", () => {
+    const key = (host: HTMLElement, k: string) => act(() => { host.querySelector("[data-version-scrubber]")!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); });
     const { host, onView } = switcher(11);
-    act(() => byLabel(host, "Older version").click());
-    act(() => byLabel(host, "Newer version").click());
+    const run = host.querySelector("[data-version-scrubber]")!;
+    expect(run.getAttribute("role")).toBe("slider");
+    expect(run.getAttribute("aria-valuenow")).toBe("11");
+    expect([...run.querySelectorAll("[data-mark]")].map((m) => m.getAttribute("data-mark"))).toEqual(["10", "11", "12"]);
+    key(host, "ArrowLeft");
+    key(host, "ArrowRight");
     expect(onView.mock.calls).toEqual([[10], [12]]);
     act(() => root?.unmount());
     const atHead = switcher(12);
-    expect(byLabel(atHead.host, "Newer version").disabled).toBe(true);
-    expect(byLabel(atHead.host, "Older version").disabled).toBe(false);
+    key(atHead.host, "ArrowRight");
+    expect(atHead.onView).not.toHaveBeenCalled();
+    key(atHead.host, "Home");
+    expect(atHead.onView).toHaveBeenCalledWith(10);
+  });
+
+  it("draws a bot's saves taller than a person's", () => {
+    const { host } = switcher(12);
+    const height = (n: number) => (host.querySelector(`[data-mark='${n}']`) as HTMLElement).style.height;
+    expect(height(11)).toBe("16px");
+    expect(height(12)).toBe("8px");
   });
 
   it("lists every version with its note, and restores any but the latest", async () => {

@@ -48,6 +48,10 @@
   --dur-quick: 150ms;
   --dur-fast: 250ms;
   --dur-medium: 350ms;
+  /* the in-place change numbers: a label rolls in 220ms, old content leaves in 120ms, a pop overshoots on the small part only */
+  --dur-roll: 220ms; /* taste-ok: label roll from the motion table (10px in 220ms) */
+  --dur-leave: 120ms; /* taste-ok: old content out 0.09 to 0.16s before the new comes in */
+  --ease-pop: cubic-bezier(0.24, 1.34, 0.38, 1); /* taste-ok: the small-pop fallback curve for a part that can swell */
 }
 
 [data-theme="dark"] {
@@ -99,8 +103,8 @@ body {
   .de-doc ul { list-style: disc; }
   .de-doc ol { list-style: decimal; }
 }
-h1, h2, h3 { text-wrap: balance; }
-p { text-wrap: pretty; }
+h1, h2, h3 { text-wrap-style: balance; }
+p { text-wrap-style: pretty; }
 
 /* overlays: they grow from what opened them and leave faster than they came */
 .pop-surface {
@@ -124,9 +128,19 @@ p { text-wrap: pretty; }
 .animate-fade-in { animation: fade-in var(--dur-fast) var(--ease-out-soft) both; }
 .animate-fade-out { animation: fade-out var(--dur-fast) var(--ease-out-soft) both; }
 .animate-rise-in { animation: rise-in var(--dur-medium) var(--ease-out-soft) both; }
+/* a row arrives 6px low and settles; a label rolls 10px up into its line; a new save's mark pops up from the baseline */
+@keyframes row-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes roll-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes mark-pop { from { transform: scaleY(0.4); } }
+.animate-row-in { animation: row-in var(--dur-fast) var(--ease-out-soft) both; }
+.animate-roll-in { animation: roll-in var(--dur-roll) var(--ease-out-soft) both; }
+.animate-mark-pop { animation: mark-pop var(--dur-fast) var(--ease-pop) both; }
+.animate-list-in { animation: fade-in var(--dur-roll) var(--ease-out-soft) 60ms both; } /* taste-ok: new content waits 60ms for the old to leave */
+.list-stale { opacity: 0; transition: opacity var(--dur-leave) var(--ease-out-soft); }
 @media (prefers-reduced-motion: reduce) {
-  .animate-pop-in, .animate-rise-in, .animate-modal-in { animation-name: fade-in; }
+  .animate-pop-in, .animate-rise-in, .animate-modal-in, .animate-row-in, .animate-roll-in { animation-name: fade-in; }
   .animate-pop-out, .animate-modal-out { animation-name: fade-out; }
+  .animate-mark-pop { animation: none; }
 }
 
 dialog::backdrop { background: var(--color-scrim); animation: fade-in var(--dur-fast) var(--ease-out-soft) both; }

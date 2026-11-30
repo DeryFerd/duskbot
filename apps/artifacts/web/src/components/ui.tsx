@@ -16,7 +16,7 @@ const TONES: Record<Tone, string> = {
 
 export function buttonClass(tone: Tone = "quiet", size: "sm" | "md" = "md", className?: string) {
   return cn(
-    "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-[background-color,color,transform] duration-(--dur-quick) ease-out active:scale-[0.97] disabled:active:scale-100",
+    "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-[background-color,color,transform] duration-(--dur-quick) ease-out active:scale-[0.96] disabled:active:scale-100",
     size === "sm" ? "h-8 px-3 text-[13px]" : "h-9 px-4 text-[14px]",
     TONES[tone],
     className,
@@ -35,7 +35,7 @@ export function IconButton({ label, className, children, active, ...rest }: Comp
       title={label}
       {...rest}
       className={cn(
-        "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-[background-color,color,transform] duration-(--dur-quick) ease-out hover:bg-ink/[0.06] hover:text-ink active:scale-[0.95] disabled:opacity-40",
+        "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-[background-color,color,transform] duration-(--dur-quick) ease-out hover:bg-ink/[0.06] hover:text-ink active:scale-[0.96] disabled:opacity-40",
         "touch:after:absolute touch:after:inset-[-6px] touch:after:content-['']",
         active && "bg-ink/[0.06] text-ink",
         className,
@@ -239,6 +239,7 @@ export function Dialog({ open, onClose, label, children, width = 460, className 
     const el = ref.current;
     if (!el || !mounted) return;
     if (!el.open) el.showModal?.();
+    el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, [mounted]);
   if (!mounted) return null;
   return (
