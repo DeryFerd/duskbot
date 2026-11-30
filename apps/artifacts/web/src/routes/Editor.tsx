@@ -73,11 +73,12 @@ function EditorSkeleton() {
     <div aria-busy="true" className="flex h-[100dvh] flex-col">
       <div className="flex h-14 items-center gap-3 px-3">
         <span className="size-8 rounded-full bg-ink/[0.05]" />
-        <span className="h-3.5 w-44 rounded-full bg-ink/[0.06]" />
-        <span className="ms-auto h-8 w-40 rounded-full bg-ink/[0.05]" />
-        <span className="h-9 w-20 rounded-full bg-ink/[0.08]" />
+        <span className="h-3 w-40 rounded-full bg-ink/[0.06]" />
+        <span className="h-3 w-24 rounded-full bg-ink/[0.04] max-sm:hidden" />
+        <span className="ms-auto h-8 w-32 rounded-full bg-ink/[0.05] max-sm:hidden" />
+        <span className="h-8 w-16 rounded-full bg-ink/[0.08]" />
       </div>
-      <div className="flex-1 bg-panel" />
+      <div className="flex-1 px-3 pb-3"><div className="size-full rounded-[14px] bg-panel" /></div>
     </div>
   );
 }
@@ -105,7 +106,7 @@ function TitleField({ value, onSave, readOnly }: { value: string; onSave: (title
     if (next !== value) onSave(next);
   };
   return (
-    <span className="relative inline-grid min-w-0 max-w-[min(420px,40vw)] max-sm:max-w-[42vw]">
+    <span className="relative inline-grid min-w-0 max-w-[min(360px,30vw)] max-sm:max-w-[42vw]">
       <span aria-hidden="true" className="invisible col-start-1 row-start-1 truncate whitespace-pre px-1.5 text-[14.5px] font-medium">{draft || " "}</span>
       <input
         aria-label="Title"
@@ -125,7 +126,6 @@ function TitleField({ value, onSave, readOnly }: { value: string; onSave: (title
   );
 }
 
-const KIND_LABEL = { pm: "Doc", html: "HTML", jsx: "React" } as const;
 
 type Mode = "preview" | "code";
 
@@ -324,15 +324,22 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
 
   return (
     <div className="flex h-[100dvh] flex-col">
-      <header className="no-print relative z-30 grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2 max-sm:flex max-sm:gap-1 sm:px-3">
-        <div className="flex min-w-0 items-center gap-1 max-sm:flex-1">
+      <header className="no-print relative z-30 flex h-14 shrink-0 items-center gap-1 px-2 sm:px-3">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
           <IconButton label="Back to artifacts" onClick={() => navigate("/")}><ArrowLeft size={17} aria-hidden="true" /></IconButton>
           <TitleField value={artifact.title} onSave={(t) => void rename(t)} />
-          <span className="hidden shrink-0 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[12px] leading-4 text-ink-secondary min-[860px]:inline">{KIND_LABEL[artifact.format]}</span>
-          {dirty && <span className="hidden shrink-0 ps-1 text-[12.5px] text-ink-tertiary min-[860px]:inline" aria-live="polite">Unsaved</span>}
+          <span aria-hidden="true" className="mx-1 hidden h-4 w-px shrink-0 bg-ink/10 sm:block" />
+          <VersionSwitcher versions={versions} head={artifact.head} viewing={viewing} onView={setViewing} onRestore={(n) => void restore(n)} openSignal={historySignal} compact={phone} />
+          {dirty && <span className="hidden shrink-0 ps-1 text-[12.5px] text-ink-tertiary animate-fade-in min-[860px]:inline" aria-live="polite">Unsaved</span>}
         </div>
 
-        <div className="flex justify-center">
+        <div className="flex shrink-0 items-center justify-end gap-1.5 max-sm:gap-1">
+          <Presence id={artifact.id} className="me-1 max-md:hidden" />
+          {owner && shared && artifact.viewCount > 0 && (
+            <span className="hidden items-center gap-1 pe-1 text-[12.5px] tabular-nums text-ink-tertiary xl:inline-flex" title="Views by different people, counted once a day">
+              <Eye size={13} aria-hidden="true" />{countLabel(artifact.viewCount, "view")}
+            </span>
+          )}
           {isApp && (phone ? (
             <IconButton label={mode === "code" ? "Show preview" : "Show code"} onClick={() => setMode(mode === "code" ? "preview" : "code")}>
               {mode === "code" ? <Eye size={16} aria-hidden="true" /> : <Code2 size={16} aria-hidden="true" />}
@@ -340,18 +347,8 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
           ) : (
             <Segmented label="View" value={mode} onChange={setMode} options={[{ value: "preview", label: "Preview" }, { value: "code", label: "Code" }]} />
           ))}
-        </div>
-
-        <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 max-sm:gap-1">
-          <Presence id={artifact.id} className="me-1 max-md:hidden" />
-          {owner && shared && artifact.viewCount > 0 && (
-            <span className="hidden items-center gap-1 pe-1 text-[12.5px] tabular-nums text-ink-tertiary lg:inline-flex" title="Views by different people, counted once a day">
-              <Eye size={13} aria-hidden="true" />{countLabel(artifact.viewCount, "view")}
-            </span>
-          )}
-          <VersionSwitcher versions={versions} head={artifact.head} viewing={viewing} onView={setViewing} onRestore={(n) => void restore(n)} openSignal={historySignal} compact={phone} />
           {dirty && (
-            <Button tone="quiet" size="sm" onClick={() => void save()} disabled={saving} aria-busy={saving} title="Save (⌘S)">
+            <Button tone="quiet" size="sm" onClick={() => void save()} disabled={saving} aria-busy={saving} title="Save (⌘S)" className="animate-pop-in">
               {saving && <Spinner size={12} />}Save
             </Button>
           )}
@@ -367,10 +364,10 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
         </div>
       </header>
 
-      <div ref={stage} data-stage className={cn("relative min-h-0 flex-1", full || !isApp ? "bg-app" : "bg-panel")}>
-        <div className={cn("grid size-full", split ? "grid-cols-2" : "grid-cols-1")}>
+      <div ref={stage} data-stage className={cn("relative min-h-0 flex-1 bg-app", isApp && !full && "px-3 pb-3 max-sm:px-2 max-sm:pb-2")}>
+        <div className={cn("grid size-full overflow-hidden", isApp && !full && "rounded-[14px] bg-panel", split ? "grid-cols-2 gap-px" : "grid-cols-1")}>
           {showCode && (
-            <div className={cn("min-h-0 min-w-0", split && "shadow-[1px_0_0_var(--color-edge)]")}>
+            <div className="min-h-0 min-w-0">
               <CodeView
                 label={`${artifact.title} source`}
                 value={shown ?? ""}

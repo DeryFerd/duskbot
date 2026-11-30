@@ -14,7 +14,7 @@ const CSS = String.raw`
   --de-accent: var(--color-accent, #1084fe);
   --de-menu: #ffffff;
   --de-menu-edge: 0 0 0 1px rgb(0 0 0 / 0.06), 0 2px 4px -1px rgb(0 0 0 / 0.06), 0 16px 40px -12px rgb(0 0 0 / 0.16);
-  --de-dock-edge: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.04);
+  --de-dock: color-mix(in oklab, var(--color-app, #ffffff), black 3.5%);
   --de-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --de-quick: 150ms;
   --de-fast: 250ms;
@@ -45,7 +45,7 @@ const CSS = String.raw`
     --de-rule: rgb(255 255 255 / 0.1); --de-fill: rgb(255 255 255 / 0.06); --de-fill-2: rgb(255 255 255 / 0.1);
     --de-code: #1b1b1b; --de-menu: #1f1f1f;
     --de-menu-edge: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 40px -12px rgb(0 0 0 / 0.6);
-    --de-dock-edge: 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.18);
+    --de-dock: color-mix(in oklab, var(--color-app, #141414), white 6%);
     --de-tone-note: rgb(255 255 255 / 0.06); --de-tone-tip: #15291d; --de-tone-important: color-mix(in oklab, var(--de-accent) 18%, #141414);
     --de-tone-warning: #2c2414; --de-tone-caution: #2e1818; --de-ground: var(--color-app, #141414);
   }
@@ -55,7 +55,7 @@ const CSS = String.raw`
   --de-rule: rgb(255 255 255 / 0.1); --de-fill: rgb(255 255 255 / 0.06); --de-fill-2: rgb(255 255 255 / 0.1);
   --de-code: #1b1b1b; --de-menu: #1f1f1f;
   --de-menu-edge: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 40px -12px rgb(0 0 0 / 0.6);
-  --de-dock-edge: 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.18);
+  --de-dock: color-mix(in oklab, var(--color-app, #141414), white 6%);
   --de-tone-note: rgb(255 255 255 / 0.06); --de-tone-tip: #15291d; --de-tone-important: color-mix(in oklab, var(--de-accent) 18%, #141414);
   --de-tone-warning: #2c2414; --de-tone-caution: #2e1818; --de-ground: var(--color-app, #141414);
 }
@@ -76,7 +76,7 @@ const CSS = String.raw`
   display: flex; align-items: center; gap: 2px;
   width: max-content; max-width: min(calc(100vw - 32px), 1040px); margin: 12px 0 0 50%; translate: -50% 0;
   padding: 4px; border-radius: 14px;
-  background: var(--de-menu); box-shadow: var(--de-dock-edge);
+  background: var(--de-dock);
   overflow-x: auto; scrollbar-width: none;
 }
 .de-dock::-webkit-scrollbar { display: none; }
@@ -88,9 +88,9 @@ const CSS = String.raw`
   cursor: pointer; transition: background-color var(--de-quick) var(--de-ease), color var(--de-quick) var(--de-ease), scale var(--de-press) var(--de-ease);
 }
 .de-btn svg { width: 16px; height: 16px; stroke-width: 1.75; }
-@media (hover: hover) { .de-btn:hover { background: var(--de-fill); color: var(--de-ink); } }
+@media (hover: hover) { .de-btn:hover { background: var(--de-fill-2); color: var(--de-ink); } }
 .de-btn:active { scale: 0.96; }
-.de-btn[aria-pressed="true"] { background: var(--de-fill-2); color: var(--de-ink); }
+.de-btn[aria-pressed="true"] { background: var(--de-menu); color: var(--de-ink); }
 .de-btn:disabled { opacity: 0.4; cursor: default; }
 .de-btn:focus-visible { outline: 2px solid var(--color-focus, #767676); outline-offset: 1px; }
 .de-btn-wide { padding: 0 8px 0 10px; min-width: 104px; justify-content: space-between; }
@@ -126,7 +126,7 @@ const CSS = String.raw`
 }
 .de-link-input:focus { box-shadow: 0 0 0 1px var(--de-accent), 0 0 0 3px color-mix(in oklab, var(--de-accent) 20%, transparent); }
 
-.de-page { padding: 56px 0 120px; opacity: 0; transition: opacity var(--de-fast) var(--de-ease); }
+.de-page { padding: 48px 0 120px; opacity: 0; transition: opacity var(--de-fast) var(--de-ease); }
 .de-page[data-ready="true"] { opacity: 1; }
 
 .de-doc { outline: none; font: 400 16.5px/1.7 var(--de-read); color: var(--de-ink); font-feature-settings: "cv11", "ss01"; caret-color: var(--de-accent); }
@@ -134,9 +134,9 @@ const CSS = String.raw`
 .de-doc p { margin: 0; }
 .de-doc p + p { margin-top: 0.7em; }
 .de-doc h1, .de-doc h2, .de-doc h3 { scroll-margin-top: 88px; font-family: var(--de-sans); font-weight: 500; color: var(--de-ink); margin: 0; text-wrap: balance; }
-.de-doc h1 { font-size: 34px; line-height: 1.15; letter-spacing: -0.03em; }
-.de-doc h2 { font-size: 24px; line-height: 1.25; letter-spacing: -0.02em; margin-top: 1.6em; }
-.de-doc h3 { font-size: 19px; line-height: 1.35; letter-spacing: -0.012em; margin-top: 1.4em; }
+.de-doc h1 { font-size: 30px; line-height: 36px; letter-spacing: -0.025em; }
+.de-doc h2 { font-size: 21px; line-height: 28px; letter-spacing: -0.015em; margin-top: 1.6em; }
+.de-doc h3 { font-size: 17px; line-height: 24px; letter-spacing: -0.01em; margin-top: 1.4em; }
 .de-doc > h1:first-child, .de-doc > h2:first-child, .de-doc > h3:first-child { margin-top: 0; }
 .de-doc h1 + *, .de-doc h2 + *, .de-doc h3 + * { margin-top: 0.5em; }
 .de-doc a { color: var(--de-accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in oklab, var(--de-accent) 45%, transparent); }
@@ -210,7 +210,7 @@ const CSS = String.raw`
 @keyframes de-bar-out { to { opacity: 0; } }
 @media (max-width: 640px) { .de-doc > [data-changed]::before { left: -10px; } }
 
-.de-outline { position: sticky; top: 96px; padding-top: 56px; max-width: 220px; }
+.de-outline { position: sticky; top: 96px; padding-top: 48px; max-width: 220px; }
 .de-outline-title { font: 500 12px/16px var(--de-sans); color: var(--de-ink-3); margin: 0 0 8px 10px; }
 .de-outline button {
   display: block; width: 100%; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer;

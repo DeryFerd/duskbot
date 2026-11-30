@@ -44,15 +44,18 @@ export interface ShareDialogProps {
   owner: { name: string; email: string; avatarUrl?: string };
   shareGate?: { until: number | null } | null;
   onShareChange: (share: ArtifactShare) => void;
+  /** Asks dusk bot to invite someone who has no dusk bot account yet, then share this with them. */
+  onInviteToDusk?: (email: string, role: MemberRole) => Promise<void> | void;
 }
 
-export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShareChange }: ShareDialogProps) {
+export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShareChange, onInviteToDusk }: ShareDialogProps) {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<MemberRole>("viewer");
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState("");
+  const [outsider, setOutsider] = useState<string | null>(null);
   const [gate, setGate] = useState(shareGate ?? null);
   const [shareError, setShareError] = useState("");
   const share = artifact.share;
@@ -63,7 +66,7 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
     setLoadFailed(false);
     api.members(artifact.id).then((r) => setMembers(r.members)).catch(() => setLoadFailed(true));
   };
-  useEffect(() => { if (open) { load(); setInviteError(""); setShareError(""); } }, [open, artifact.id]);
+  useEffect(() => { if (open) { load(); setInviteError(""); setShareError(""); setOutsider(null); } }, [open, artifact.id]);
   useEffect(() => { setGate(shareGate ?? null); }, [shareGate]);
 
   const applyShare = async (next: ArtifactShare) => {
@@ -86,12 +89,14 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
     if (!address) return;
     setInviting(true);
     setInviteError("");
+    setOutsider(null);
     try {
       const r = await api.invite(artifact.id, address, inviteRole);
       setMembers(r.members);
       setEmail("");
       if (share.level === "private") onShareChange({ ...share, level: "invited" });
     } catch (err) {
+      if (err instanceof ApiError && err.code === "not_on_dusk") { setOutsider(address); return; }
       setInviteError(err instanceof ApiError && err.status < 500 && err.message && !err.message.startsWith("request failed") ? err.message : "The invite didn't go through. Try again.");
     } finally {
       setInviting(false);
@@ -122,6 +127,24 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
     }
   };
 
+  const inviteOutsider = async () => {
+    const address = outsider;
+    if (!address) return;
+    if (onInviteToDusk) {
+      try {
+        await onInviteToDusk(address, inviteRole);
+        setOutsider(null);
+        setEmail("");
+        toast(`Invited ${address} to dusk bot`);
+      } catch {
+        toast("The invite didn't go through. Try again.");
+      }
+      return;
+    }
+    const done = await copyText(absoluteUrl(artifact.url));
+    toast(done ? "Link copied. Send it to them with a note to join dusk bot." : "Couldn't copy. Select the address bar instead.");
+  };
+
   const copyLink = async () => {
     const done = await copyText(absoluteUrl(artifact.url));
     toast(done ? "Link copied" : "Couldn't copy. Select the address bar instead.");
@@ -136,9 +159,9 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
 
   return (
     <Dialog open={open} onClose={onClose} label={`Share ${artifact.title}`} width={480}>
-      <div data-share-dialog className="rounded-[22px] bg-panel p-1">
+      <div data-share-dialog data-autofocus tabIndex={-1} className="rounded-[22px] bg-panel p-1 outline-none">
         <div className="rounded-[18px] bg-sheet px-5 pb-5 pt-5">
-          <h2 className="truncate text-[16px] font-medium leading-6">Share “{artifact.title}”</h2>
+          <h2 className="truncate text-[15px] font-medium leading-[22px]">Share “{artifact.title}”</h2>
 
           <form onSubmit={invite} className="mt-4 flex items-center gap-2">
             <div className="flex h-10 min-w-0 flex-1 items-center rounded-[12px] bg-ink/[0.05] pe-1 focus-within:bg-ink/[0.07] focus-within:outline-2 focus-within:outline-focus">
@@ -150,10 +173,10 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
                 autoComplete="off"
                 placeholder="Add people by email"
                 value={email}
-                onChange={(e) => { setEmail(e.target.value); setInviteError(""); }}
+                onChange={(e) => { setEmail(e.target.value); setInviteError(""); setOutsider(null); }}
                 aria-invalid={!!inviteError || undefined}
                 aria-describedby={inviteError ? "share-email-error" : undefined}
-                className="h-full min-w-0 flex-1 bg-transparent ps-3 text-[14px] outline-none placeholder:text-ink-tertiary"
+                className="h-full min-w-0 flex-1 bg-transparent ps-3 text-[13.5px] outline-none placeholder:text-ink-tertiary"
               />
               <Select label="Role for new people" value={inviteRole} options={ROLE_OPTIONS} onChange={setInviteRole} />
             </div>
@@ -162,14 +185,20 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
             </Button>
           </form>
           {inviteError && <p id="share-email-error" role="alert" className="mt-1.5 text-[13px] text-danger">{inviteError}</p>}
+          {outsider && (
+            <div data-share-outsider role="status" className="mt-2 flex items-center gap-3 rounded-[12px] bg-ink/[0.04] py-1.5 pe-1.5 ps-3 animate-pop-in">
+              <p className="min-w-0 flex-1 text-[13px] leading-5 text-ink-secondary">This person isn't on dusk bot.</p>
+              <Button size="sm" tone="quiet" onClick={() => void inviteOutsider()}>Invite them</Button>
+            </div>
+          )}
 
-          <h3 className="mt-5 text-[12.5px] font-medium text-ink-tertiary">People with access</h3>
+          <h3 className="mt-5 text-[12px] leading-4 text-ink/50">People with access</h3>
           <ul className="mt-1 flex flex-col" aria-busy={members === null}>
             <li className="flex h-12 items-center gap-3">
               <Avatar name={owner.name} src={owner.avatarUrl} size={28} />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[14px] leading-5">{owner.name} <span className="text-ink-tertiary">(you)</span></div>
-                <div className="truncate text-[12.5px] leading-[18px] text-ink-tertiary">{owner.email}</div>
+                <div className="truncate text-[13.5px] leading-5">{owner.name} <span className="text-ink-tertiary">(you)</span></div>
+                <div className="truncate text-[12px] leading-4 text-ink-tertiary">{owner.email}</div>
               </div>
               <span className="pe-2 text-[13px] text-ink-tertiary">Owner</span>
             </li>
@@ -189,8 +218,8 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
               <li key={m.id} data-member={m.email} className="flex h-12 items-center gap-3">
                 <Avatar name={m.name ?? m.email} src={m.avatarUrl} size={28} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[14px] leading-5">{m.name ?? m.email}</div>
-                  <div className="truncate text-[12.5px] leading-[18px] text-ink-tertiary">{m.name ? m.email : "Invited · joins when they sign in"}</div>
+                  <div className="truncate text-[13.5px] leading-5">{m.name ?? m.email}</div>
+                  <div className="truncate text-[12px] leading-4 text-ink-tertiary">{m.name ? m.email : "Invited · joins when they sign in"}</div>
                 </div>
                 <Select
                   label={`Access for ${m.name ?? m.email}`}
@@ -203,7 +232,7 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
             ))}
           </ul>
 
-          <h3 className="mt-4 text-[12.5px] font-medium text-ink-tertiary">General access</h3>
+          <h3 className="mt-4 text-[12px] leading-4 text-ink/50">General access</h3>
           <div className="mt-2 flex items-start gap-3">
             <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-(--dur-fast)", access === "restricted" ? "bg-ink/[0.06] text-ink-secondary" : "bg-ink text-app")}>
               <AccessIcon size={15} aria-hidden="true" />

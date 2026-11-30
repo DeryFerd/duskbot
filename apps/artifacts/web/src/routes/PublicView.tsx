@@ -4,7 +4,7 @@ import { Code2, Eye, Flag, Link2, Maximize2 } from "lucide-react";
 import { CodeView } from "../components/CodeView";
 import { ReportDialog } from "../components/ReportDialog";
 import { UserContentBanner } from "../components/UserContentBanner";
-import { DuskMark, IconButton, Segmented, buttonClass } from "../components/ui";
+import { DuskMark, IconButton, Segmented, buttonClass, cn } from "../components/ui";
 import { api } from "../lib/client";
 import type { ArtifactMeta, ArtifactVersionMeta } from "../lib/contract";
 import { absoluteUrl, copyText } from "../lib/copy";
@@ -52,12 +52,12 @@ function Viewer({ load, signedIn, bare }: { load: Ready; signedIn: boolean; bare
 
   return (
     <div className="flex h-[100dvh] flex-col">
-      <header className="no-print flex h-12 shrink-0 items-center gap-2 px-3">
+      <header className="no-print flex h-14 shrink-0 items-center gap-2 px-3">
         <a href={signedIn ? "/" : "https://dusk.bot"} onClick={(e) => { if (signedIn) { e.preventDefault(); navigate("/"); } }} aria-label={signedIn ? "Your artifacts" : "dusk bot"} className="rounded-[6px]">
-          <DuskMark size={22} />
+          <DuskMark size={20} />
         </a>
-        <h1 className="min-w-0 truncate ps-1 text-[14.5px] font-medium">{artifact.title}</h1>
-        <div className="ms-auto flex items-center gap-1">
+        <h1 dir="auto" className="min-w-0 flex-1 truncate ps-1 text-[14px] font-medium leading-[18px]">{artifact.title}</h1>
+        <div className="flex shrink-0 items-center gap-1">
           {owner && artifact.viewCount > 0 && (
             <span className="inline-flex items-center gap-1 pe-2 text-[12.5px] tabular-nums text-ink-tertiary" title="Views by different people, counted once a day">
               <Eye size={13} aria-hidden="true" />{countLabel(artifact.viewCount, "view")}
@@ -77,13 +77,13 @@ function Viewer({ load, signedIn, bare }: { load: Ready; signedIn: boolean; bare
         </div>
       </header>
       {!owner && <UserContentBanner author={artifact.owner?.name ?? null} onReport={() => setReportOpen(true)} />}
-      <div className="relative min-h-0 flex-1 bg-panel">
-        {isApp ? (
+      <div className={cn("relative min-h-0 flex-1", isApp && "px-3 pb-3 max-sm:px-2 max-sm:pb-2")}>
+        {isApp ? (<div className="size-full overflow-hidden rounded-[14px] bg-panel">{
           mode === "code"
             ? <CodeView label={`${artifact.title} source`} value={content} language={artifact.format === "jsx" ? "tsx" : "html"} readOnly />
             : <PreviewFrame ref={frame} source={content} format={artifact.format === "jsx" ? "jsx" : "html"} title={artifact.title} theme={theme} user={null}
                 confirmDownload={asks.confirmDownload} confirmLink={asks.confirmLink} notice={asks.notice} />
-        ) : (
+        }</div>) : (
           <div className="h-full overflow-y-auto bg-app"><DocEditor id={artifact.id} role={artifact.role} title={artifact.title} /></div>
         )}
       </div>
