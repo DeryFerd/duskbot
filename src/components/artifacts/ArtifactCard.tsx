@@ -4,23 +4,16 @@ import { t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import { AppWindow, Check, Copy, Globe, Link, Lock, Users } from "../../icons";
 import { FileKindIcon } from "../bot-panel/FileKindIcon";
+import { VersionRun } from "./VersionRun";
 import { artifactMetaParts, openArtifact, safeArtifactUrl, shareLabel, type ChatArtifactCard, type ShareLevel } from "./artifact-data";
 
 const SHARE_ICON: Record<ShareLevel, typeof Lock> = { private: Lock, invited: Users, link: Link, public: Globe };
 
-const PEEK = "pointer-events-none mx-1 mb-1 overflow-hidden rounded-[12px] bg-ink/[0.035]";
-
+/** A doc's first lines, the way it opens; an app has no picture worth drawing here, so it shows none. */
 function Peek({ card }: { card: ChatArtifactCard }) {
-  if (card.kind === "app") {
-    return (
-      <span aria-hidden="true" data-artifact-peek="app" className={cn(PEEK, "flex h-[84px] items-center justify-center")}>
-        <span className="flex size-10 items-center justify-center rounded-[10px] bg-(--chat-card) text-ink-secondary"><AppWindow size={18} /></span>
-      </span>
-    );
-  }
-  if (!card.lines?.length) return null;
+  if (card.kind !== "doc" || !card.lines?.length) return null;
   return (
-    <span aria-hidden="true" data-artifact-peek="doc" className={cn(PEEK, "block max-h-[108px] px-3 py-2 text-[13px] leading-5 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]")}>
+    <span aria-hidden="true" data-artifact-peek="doc" className="pointer-events-none mx-1 mb-1 block max-h-[108px] overflow-hidden rounded-[12px] bg-ink/[0.035] px-3 py-2 text-[13px] leading-5 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]">
       {card.lines.map((line, index) => (
         <span key={index} dir="auto" className={cn("block truncate", index === 0 ? "text-ink" : "text-ink-secondary")}>{line}</span>
       ))}
@@ -54,7 +47,7 @@ function CopyLinkButton({ card, url }: { card: ChatArtifactCard; url: string }) 
   );
 }
 
-/** An app or doc the bot made, in the chat: its name, version, who can see it, a peek, Open and Copy link. Neither starts a turn. */
+/** An app or doc the bot made, in the chat: its name, its run of versions, who can see it, a doc's first lines, Open and Copy link. Neither starts a turn. */
 export function ArtifactCard({ message }: { message: Message }) {
   const card = message.artifact;
   if (!card) return null;
@@ -75,6 +68,7 @@ export function ArtifactCard({ message }: { message: Message }) {
           <span className="flex min-w-0 flex-1 flex-col">
             <span dir="auto" className="truncate text-[14px] font-medium leading-5 text-ink">{card.title}</span>
             <span data-artifact-meta className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <VersionRun count={card.version} max={12} className="me-0.5 @max-[25rem]:hidden" />
               <span className="min-w-0 truncate text-[12px] leading-[18px] text-ink-tertiary">{artifactMetaParts(card).map((part, index) => (
                 <span key={index} data-artifact-meta-spare={part.spare ? "" : undefined} className={part.spare ? "@max-[25rem]:hidden" : undefined}>{index > 0 && " · "}{part.text}</span>
               ))}</span>

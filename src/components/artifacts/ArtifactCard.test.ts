@@ -37,9 +37,9 @@ describe("artifact data", () => {
     expect(["private", "invited", "link", "public"].map((level) => shareLabel(level as never))).toEqual(["Private", "Shared", "Link", "Public"]);
   });
 
-  it("says the version and change with how long ago", () => {
-    expect(artifactMetaLine(doc, NOW)).toBe("Version 3 · Updated · 2 min ago");
-    expect(artifactMetaLine({ ...app, updatedAt: NOW }, NOW)).toBe("Created · Just now");
+  it("says the version and the change, never how long ago", () => {
+    expect(artifactMetaLine(doc)).toBe("Version 3 · Updated");
+    expect(artifactMetaLine({ ...app, updatedAt: NOW })).toBe("Version 1 · Created");
   });
 
   it("only trusts web links", () => {
@@ -80,6 +80,8 @@ describe("the chat's artifact card", () => {
     const card = host.querySelector<HTMLButtonElement>("button[data-artifact-card]")!;
     expect(card.getAttribute("aria-label")).toBe("Open Launch plan");
     expect(card.textContent).toContain("Version 3 · Updated");
+    expect(card.textContent).not.toMatch(/ago|just now/i);
+    expect(host.querySelector("[data-version-run]")!.getAttribute("data-version-run")).toBe("3");
     expect(host.querySelector("[data-artifact-share=link]")!.textContent).toBe("Link");
     expect(host.querySelector("[data-artifact-peek=doc]")!.textContent).toContain("Ship the beta on Friday");
     act(() => card.click());
@@ -87,9 +89,9 @@ describe("the chat's artifact card", () => {
     expect(external).toHaveBeenCalledWith(doc.url);
   });
 
-  it("shows an app as a tile with Copy link", () => {
+  it("shows an app with no peek, keeps Private on its chip, and has Copy link", () => {
     const host = mount(app);
-    expect(host.querySelector("[data-artifact-peek=app]")).not.toBeNull();
+    expect(host.querySelector("[data-artifact-peek]")).toBeNull();
     expect(host.querySelector("[data-artifact-share=private]")!.textContent).toBe("Private");
     expect(host.querySelector("button[data-artifact-copy]")!.getAttribute("aria-label")).toBe("Copy link to Tip calculator");
   });
@@ -99,13 +101,14 @@ describe("the chat's artifact card", () => {
     expect(host.querySelector("button[data-artifact-copy]")).toBeNull();
   });
 
-  it("lets the share chip wrap under the meta line on a narrow screen instead of cutting the time off", () => {
+  it("lets the share chip wrap under the meta line on a narrow screen, where the run and the change word drop", () => {
     const meta = mount(doc).querySelector("[data-artifact-meta]")!;
     expect(meta.className.split(" ")).toContain("flex-wrap");
     const spare = meta.querySelector("[data-artifact-meta-spare]")!;
     expect(spare.textContent).toBe(" · Updated");
     expect(spare.className).toBe("@max-[25rem]:hidden");
-    expect(meta.firstElementChild!.textContent).toContain("Version 3 · Updated · ");
+    expect(meta.querySelector("[data-version-run]")!.getAttribute("class")).toContain("@max-[25rem]:hidden");
+    expect(spare.parentElement!.textContent).toBe("Version 3 · Updated");
   });
 
   it("takes every transition from the motion tokens", () => {

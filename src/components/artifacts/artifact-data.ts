@@ -2,7 +2,6 @@ import type { ChatArtifactCard, ShareLevel } from "../../../shared/artifacts";
 import type { CloudWebHandoffResult } from "../../../electron/cloud-account.mjs";
 import { openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
-import { threadUpdatedLabel } from "../SidebarThreadRow";
 
 export type { ChatArtifactCard, ShareLevel };
 
@@ -12,16 +11,14 @@ const SHARE_KEY = {
 
 export const shareLabel = (level: ShareLevel) => t(SHARE_KEY[level] ?? SHARE_KEY.private);
 
-/** The meta line's parts; `spare` is the one a narrow card drops ("Version 3" already says it was updated). */
-export function artifactMetaParts(card: Pick<ChatArtifactCard, "change" | "version" | "updatedAt">, now = Date.now()): Array<{ text: string; spare?: true }> {
-  const head = card.change === "updated" ? [{ text: t("artifacts.version", { n: card.version }) }, { text: t("documents.updated"), spare: true as const }] : [{ text: t("artifacts.created") }];
-  const age = threadUpdatedLabel(card.updatedAt, now);
-  return [...head, ...(age ? [{ text: age }] : [])];
+/** The meta line's parts, with no time: the version, and the change word a narrow card drops ("Version 3" already says it). */
+export function artifactMetaParts(card: Pick<ChatArtifactCard, "change" | "version">): Array<{ text: string; spare?: true }> {
+  return [{ text: t("artifacts.version", { n: card.version }) }, { text: t(card.change === "updated" ? "documents.updated" : "artifacts.created"), spare: true }];
 }
 
-/** "Version 3 · Updated · 2 min ago", "Created · Just now". */
-export function artifactMetaLine(card: Pick<ChatArtifactCard, "change" | "version" | "updatedAt">, now = Date.now()): string {
-  return artifactMetaParts(card, now).map(part => part.text).join(" · ");
+/** "Version 3 · Updated", "Version 1 · Created". */
+export function artifactMetaLine(card: Pick<ChatArtifactCard, "change" | "version">): string {
+  return artifactMetaParts(card).map(part => part.text).join(" · ");
 }
 
 /** The card's link, only when it is a web page: https anywhere, http only on this computer for development. */
