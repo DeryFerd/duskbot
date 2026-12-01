@@ -11,7 +11,8 @@ import type { UsageTrigger } from "./usage-ledger.ts";
 import { ensureFactStore, ensureMemoryIndex } from "./message-db-memory-index.ts";
 import { MessageSearchWorker } from "./message-search-worker.ts";
 import { rowToMessage, threadPreviewRows, threadRowsBefore, type ThreadRows, type ThreadTailRows } from "./message-db-rows.ts";
-import { ensureMessageSearchIndex, searchMessagesInDatabase, type SearchHit } from "./message-search-query.ts";
+import { searchMessagesInDatabase, type SearchHit } from "./message-search-query.ts";
+import { ensureMessageSearchIndex, ensureRecallIndex } from "./message-text-index.ts";
 import { rollbackKeeping } from "./sqlite-rollback.ts";
 import type { Notification, NotificationLogEntry } from "../shared/notification.ts";
 export type { SearchHit } from "./message-search-query.ts";
@@ -107,43 +108,6 @@ function open(): DatabaseSync {
   ensureMemoryIndex(db);
   ensureFactStore(db);
   return db;
-}
-
-export function describeMissingFts5(error: unknown): Error | null {
-  const message = error instanceof Error ? error.message : String(error);
-  if (!/no such module:\s*fts5/i.test(message)) return null;
-  return new Error(
-    `dusk bot needs SQLite with FTS5, which is built into Node 24 and newer (and into the app). ` +
-    `This Node (${process.version}) has none: install Node 24 or newer. (${message})`,
-  );
-}
-
-function ensureRecallIndex(db: DatabaseSync): void {
-  const existed = db
-    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'messages_fts'")
-    .get();
-  try {
-    db.exec(`
-      CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
-        text, content='messages', content_rowid='rowid', tokenize='unicode61'
-      );
-    `);
-  } catch (error) {
-    throw describeMissingFts5(error) ?? error;
-  }
-  db.exec(`
-    CREATE TRIGGER IF NOT EXISTS messages_fts_ai AFTER INSERT ON messages BEGIN
-      INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
-    END;
-    CREATE TRIGGER IF NOT EXISTS messages_fts_ad AFTER DELETE ON messages BEGIN
-      INSERT INTO messages_fts(messages_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
-    END;
-    CREATE TRIGGER IF NOT EXISTS messages_fts_au AFTER UPDATE ON messages BEGIN
-      INSERT INTO messages_fts(messages_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
-      INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
-    END;
-  `);
-  if (!existed) db.exec("INSERT INTO messages_fts(messages_fts) VALUES ('rebuild')");
 }
 
 // INSERT OR REPLACE skips the delete trigger (SQLite fires it only with recursive triggers on), so upsert to keep FTS in step.

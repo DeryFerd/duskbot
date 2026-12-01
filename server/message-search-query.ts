@@ -13,58 +13,6 @@ export interface SearchHit {
   from?: string;
 }
 
-const searchableText = (row: "new" | "messages") =>
-  `CASE WHEN ${row}.kind = 'text' THEN ${row}.text ` +
-  `WHEN ${row}.kind = 'activity' AND json_valid(${row}.json) THEN json_extract(${row}.json, '$.tool.name') END`;
-
-/**
- * A trigram index of what search can match: a text message's text and an activity's tool name. It is contentless
- * with detail=none, so it stores only which rows hold each trigram, and it only narrows a search to candidate rows:
- * the search query's own comparison decides every match. SQLite's case folding is older than JavaScript's, so a
- * search names each trigram as it can be written rather than relying on it. The triggers use SQLite built-ins only, so
- * an older dusk bot can still write to a database this one opened.
- */
-export function ensureMessageSearchIndex(database: DatabaseSync): void {
-  const existed = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'messages_search'").get();
-  if (existed) return;
-  database.exec("BEGIN IMMEDIATE");
-  try {
-    dropMessageSearchIndex(database);
-    database.exec(`
-      CREATE VIRTUAL TABLE messages_search USING fts5(
-        body, content='', contentless_delete=1, tokenize='trigram case_sensitive 0', detail=none
-      );
-      CREATE TRIGGER messages_search_ai AFTER INSERT ON messages BEGIN
-        INSERT INTO messages_search(rowid, body) SELECT new.rowid, ${searchableText("new")} WHERE ${searchableText("new")} IS NOT NULL;
-      END;
-      CREATE TRIGGER messages_search_ad AFTER DELETE ON messages BEGIN
-        DELETE FROM messages_search WHERE rowid = old.rowid;
-      END;
-      CREATE TRIGGER messages_search_au AFTER UPDATE ON messages BEGIN
-        DELETE FROM messages_search WHERE rowid = old.rowid;
-        INSERT INTO messages_search(rowid, body) SELECT new.rowid, ${searchableText("new")} WHERE ${searchableText("new")} IS NOT NULL;
-      END;
-      INSERT INTO messages_search(rowid, body)
-        SELECT rowid, ${searchableText("messages")} FROM messages WHERE ${searchableText("messages")} IS NOT NULL;
-    `);
-    database.exec("COMMIT");
-  } catch (error) {
-    database.exec("ROLLBACK");
-    throw error;
-  }
-}
-
-/** Security: a deleted row's trigrams stay in a contentless index until its segments merge, so a copy that must not
- * hold removed messages' words drops the index; ensureMessageSearchIndex builds it again from the rows left. */
-export function dropMessageSearchIndex(database: DatabaseSync): void {
-  database.exec(`
-    DROP TRIGGER IF EXISTS messages_search_ai;
-    DROP TRIGGER IF EXISTS messages_search_ad;
-    DROP TRIGGER IF EXISTS messages_search_au;
-    DROP TABLE IF EXISTS messages_search;
-  `);
-}
-
 let writtenForms: Map<string, string[]> | null = null;
 
 /** Every character whose toLowerCase() is the key, the key included. toLowerCase() also lowers "İ" to "i" + U+0307,

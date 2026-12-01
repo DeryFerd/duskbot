@@ -2,7 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
 import { expect, it } from "vitest";
 
-import { ensureMessageSearchIndex, searchMessagesInDatabase } from "./message-search-query.ts";
+import { searchMessagesInDatabase } from "./message-search-query.ts";
+import { ensureMessageSearchIndex } from "./message-text-index.ts";
 
 function emptyDatabase() {
   const db = new DatabaseSync(":memory:");

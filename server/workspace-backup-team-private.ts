@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { isLayerId, layerAudience } from "./audience.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
-import { dropMessageSearchIndex } from "./message-search-query.ts";
+import { dropMessageSearchIndex } from "./message-text-index.ts";
 
 const PERSON = /^p_[\w-]{22}$/;
 const MARKERS: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY]);
