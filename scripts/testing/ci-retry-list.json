@@ -175,6 +175,27 @@
       "owner": "Yabuku-xD",
       "reason": "Failed in CI of PR #479 (run 46726301408, ubuntu shard 7/8) on Dec 1 ('the first was running when the second was sent'); that PR changes only src/lib/live-events.ts.",
       "since": "2026-12-01"
+    },
+    {
+      "file": "server/drivers/chat-mcp-tools.test.ts",
+      "test": "Chat MCP shutdown verdict > an unconfirmed shutdown still fails close when a call was in flight",
+      "owner": "Yabuku-xD",
+      "reason": "Failed in CI of PR #479 (run 46740020170, ubuntu shard 3/8) on Dec 1 ('Unexpected end of JSON input'); that PR changes only src/lib/live-events.ts. Passes locally.",
+      "since": "2026-12-01"
+    },
+    {
+      "file": "server/memory-order.e2e.test.ts",
+      "test": "starts the person's own line ahead of a hand-off that was already waiting for memory, and the hand-off right after",
+      "owner": "Yabuku-xD",
+      "reason": "Failed in CI of PR #479 (run 46740020170, ubuntu shard 5/8) on Dec 1; that PR changes only src/lib/live-events.ts. Passes locally.",
+      "since": "2026-12-01"
+    },
+    {
+      "file": "server/workspace-backup-workflow.test.ts",
+      "test": "restores an encrypted workspace through the real server and continues its original chat",
+      "owner": "Yabuku-xD",
+      "reason": "Failed in CI of PR #479 (run 46740020170, windows shard 5/8) on Dec 1; that PR changes only src/lib/live-events.ts. Passes locally.",
+      "since": "2026-12-01"
     }
   ]
 }
