@@ -2,8 +2,17 @@ import { DatabaseSync } from "node:sqlite";
 import fc from "fast-check";
 import { expect, it } from "vitest";
 
-import { searchMessagesInDatabase } from "./message-search-query.ts";
+import { LAST_CASED_CODE_POINT, searchMessagesInDatabase } from "./message-search-query.ts";
 import { ensureMessageSearchIndex } from "./message-text-index.ts";
+
+it("has no letter with a lower case past the last code point the case table reads", () => {
+  const cased: string[] = [];
+  for (let code = LAST_CASED_CODE_POINT + 1; code <= 0x10ffff; code++) {
+    const letter = String.fromCodePoint(code);
+    if (letter.toLowerCase() !== letter) cased.push(`U+${code.toString(16).toUpperCase()}`);
+  }
+  expect(cased).toEqual([]);
+});
 
 function emptyDatabase() {
   const db = new DatabaseSync(":memory:");

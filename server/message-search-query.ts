@@ -14,13 +14,15 @@ export interface SearchHit {
 }
 
 let writtenForms: Map<string, string[]> | null = null;
+/** No letter past the first two Unicode planes has a lower case (the last is U+1E921, Adlam); a test holds this. */
+export const LAST_CASED_CODE_POINT = 0x1ffff;
 
 /** Every character whose toLowerCase() is the key, the key included. toLowerCase() also lowers "İ" to "i" + U+0307,
  * so "İ" stands for an "i" that ends a window, and lowers "Σ" to "ς" at the end of a word. */
 function formsThatLowerTo(character: string): readonly string[] {
   if (!writtenForms) {
     writtenForms = new Map([["i", ["i", "İ"]], ["ς", ["ς", "Σ"]]]);
-    for (let code = 0; code <= 0x10ffff; code++) {
+    for (let code = 0; code <= LAST_CASED_CODE_POINT; code++) {
       if (code === 0xd800) code = 0xe000;
       const written = String.fromCodePoint(code), lowered = written.toLowerCase();
       if (lowered === written || Array.from(lowered).length !== 1) continue;
