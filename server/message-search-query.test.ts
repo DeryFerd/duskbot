@@ -1,19 +1,88 @@
 import { DatabaseSync } from "node:sqlite";
+import fc from "fast-check";
 import { expect, it } from "vitest";
 
-import { searchMessagesInDatabase } from "./message-search-query.ts";
+import { ensureMessageSearchIndex, searchMessagesInDatabase } from "./message-search-query.ts";
 
-function database() {
+function emptyDatabase() {
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE messages (thread_id TEXT, id TEXT, at INTEGER, role TEXT, kind TEXT, text TEXT, json TEXT)");
-  const add = (id: string, kind: string, text: string | null, tool?: string) =>
-    db.prepare("INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?)").run("t", id, 1, "bot", kind, text, JSON.stringify(tool ? { tool: { name: tool } } : {}));
-  add("note", "activity", null, "recovery: New session started");
-  add("tool", "activity", null, "Searched the session list");
-  add("said", "text", "the session notes");
+  return db;
+}
+
+function addMessage(db: DatabaseSync, id: string, at: number, kind: string, text: string | null, tool?: string) {
+  db.prepare("INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run("t", id, at, "bot", kind, text, JSON.stringify(tool === undefined ? {} : { tool: { name: tool } }));
+}
+
+function database() {
+  const db = emptyDatabase();
+  ensureMessageSearchIndex(db);
+  addMessage(db, "note", 1, "activity", null, "recovery: New session started");
+  addMessage(db, "tool", 1, "activity", null, "Searched the session list");
+  addMessage(db, "said", 1, "text", "the session notes");
   return db;
 }
 
 it("finds what was said and the tools that ran, never the app's own recovery notes", () => {
   expect(searchMessagesInDatabase(database(), "session").map((hit) => hit.messageId).sort()).toEqual(["said", "tool"]);
+});
+
+it("finds a message whose text changed after it was indexed, and forgets a deleted one", () => {
+  const db = database();
+  db.prepare("UPDATE messages SET text = ? WHERE id = ?").run("renamed to quokka", "said");
+  db.prepare("DELETE FROM messages WHERE id = ?").run("tool");
+  expect(searchMessagesInDatabase(db, "quokka").map((hit) => hit.messageId)).toEqual(["said"]);
+  expect(searchMessagesInDatabase(db, "session").map((hit) => hit.messageId)).toEqual([]);
+});
+
+// SQLite's lower() and LIKE fold ASCII letters only; anything else must match exactly.
+const asciiLower = (value: string) => value.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+const searchCharacter = fc.constantFrom(...Array.from("aAbBcC%_\\\"'ÉéßİıﬁΣσς😀: "), "recovery:");
+const searchText = fc.array(searchCharacter, { maxLength: 12 }).map((parts) => parts.join(""));
+const message = fc.record({
+  kind: fc.constantFrom("text", "activity", "digest"),
+  text: fc.option(searchText, { nil: null }),
+  tool: fc.option(searchText, { nil: undefined }),
+});
+
+it("the trigram index never changes which messages a search finds", () => {
+  fc.assert(
+    fc.property(
+      fc.array(message, { maxLength: 12 }),
+      fc.array(message, { maxLength: 12 }),
+      fc.array(fc.nat({ max: 23 }), { maxLength: 6 }),
+      searchText,
+      fc.record({ row: fc.nat(), start: fc.nat(), length: fc.integer({ min: 1, max: 8 }), upper: fc.boolean(), own: fc.boolean() }),
+      (before, after, deletions, randomQuery, pick) => {
+        const db = emptyDatabase();
+        const all = [...before, ...after];
+        const source = all.length ? Array.from(all[pick.row % all.length].text ?? all[pick.row % all.length].tool ?? "") : [];
+        const slice = source.slice(pick.start % (source.length || 1)).slice(0, pick.length).join("");
+        const query = pick.own && slice ? (pick.upper ? slice.toUpperCase() : slice) : randomQuery;
+        all.forEach((row, index) => {
+          if (index === before.length) ensureMessageSearchIndex(db);
+          addMessage(db, `m${index}`, index, row.kind, row.text, row.tool);
+        });
+        if (all.length === before.length) ensureMessageSearchIndex(db);
+        const deleted = new Set(deletions.filter((index) => index < all.length));
+        for (const index of deleted) db.prepare("DELETE FROM messages WHERE id = ?").run(`m${index}`);
+
+        const needle = query.trim().toLowerCase();
+        const expected = needle
+          ? all.flatMap((row, index) => {
+              if (deleted.has(index)) return [];
+              const textHit = row.kind === "text" && row.text !== null && asciiLower(row.text).includes(needle);
+              const toolHit = row.kind === "activity" && row.tool !== undefined &&
+                !asciiLower(row.tool).startsWith("recovery:") && asciiLower(row.tool).includes(needle);
+              return textHit || toolHit ? [`m${index}`] : [];
+            })
+          : [];
+        const found = searchMessagesInDatabase(db, query, 1000).map((hit) => hit.messageId);
+        expect(found.sort()).toEqual(expected.sort());
+      },
+    ),
+    { numRuns: 400 },
+  );
 });

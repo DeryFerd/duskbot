@@ -11,7 +11,7 @@ import type { UsageTrigger } from "./usage-ledger.ts";
 import { ensureFactStore, ensureMemoryIndex } from "./message-db-memory-index.ts";
 import { MessageSearchWorker } from "./message-search-worker.ts";
 import { rowToMessage, threadPreviewRows, threadRowsBefore, type ThreadRows, type ThreadTailRows } from "./message-db-rows.ts";
-import { searchMessagesInDatabase, type SearchHit } from "./message-search-query.ts";
+import { ensureMessageSearchIndex, searchMessagesInDatabase, type SearchHit } from "./message-search-query.ts";
 import { rollbackKeeping } from "./sqlite-rollback.ts";
 import type { Notification, NotificationLogEntry } from "../shared/notification.ts";
 export type { SearchHit } from "./message-search-query.ts";
@@ -103,6 +103,7 @@ function open(): DatabaseSync {
   const notificationColumns = db.prepare("PRAGMA table_info(notification_log)").all() as Array<{ name: string }>;
   if (!notificationColumns.some((column) => column.name === "for_person")) db.exec("ALTER TABLE notification_log ADD COLUMN for_person TEXT");
   ensureRecallIndex(db);
+  ensureMessageSearchIndex(db);
   ensureMemoryIndex(db);
   ensureFactStore(db);
   return db;

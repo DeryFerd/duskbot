@@ -13,20 +13,68 @@ export interface SearchHit {
   from?: string;
 }
 
+const searchableText = (row: "new" | "old" | "messages") =>
+  `CASE ${row}.kind WHEN 'text' THEN ${row}.text WHEN 'activity' THEN json_extract(${row}.json, '$.tool.name') END`;
+
+/**
+ * A trigram index of what search can match: a text message's text and an activity's tool name. It is contentless
+ * with detail=none, so it stores only which rows hold each trigram (about 15% of the text's size) and narrows a
+ * search to candidate rows; the LIKE in the search query still decides every match.
+ */
+export function ensureMessageSearchIndex(database: DatabaseSync): void {
+  const existed = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'messages_search'").get();
+  if (existed) return;
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    database.exec(`
+      CREATE VIRTUAL TABLE messages_search USING fts5(
+        body, content='', contentless_delete=1, tokenize='trigram case_sensitive 0', detail=none
+      );
+      CREATE TRIGGER messages_search_ai AFTER INSERT ON messages BEGIN
+        INSERT INTO messages_search(rowid, body) SELECT new.rowid, ${searchableText("new")} WHERE ${searchableText("new")} IS NOT NULL;
+      END;
+      CREATE TRIGGER messages_search_ad AFTER DELETE ON messages BEGIN
+        DELETE FROM messages_search WHERE rowid = old.rowid;
+      END;
+      CREATE TRIGGER messages_search_au AFTER UPDATE ON messages BEGIN
+        DELETE FROM messages_search WHERE rowid = old.rowid;
+        INSERT INTO messages_search(rowid, body) SELECT new.rowid, ${searchableText("new")} WHERE ${searchableText("new")} IS NOT NULL;
+      END;
+      INSERT INTO messages_search(rowid, body)
+        SELECT rowid, ${searchableText("messages")} FROM messages WHERE ${searchableText("messages")} IS NOT NULL;
+    `);
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/** Every three-character window of the needle as one quoted FTS5 term, all required; null when the needle is shorter. */
+export function trigramMatchQuery(needle: string): string | null {
+  const characters = Array.from(needle);
+  const terms = new Set<string>();
+  for (let start = 0; start + 3 <= characters.length; start++) {
+    terms.add(`"${characters.slice(start, start + 3).join("").replaceAll('"', '""')}"`);
+  }
+  return terms.size ? [...terms].join(" ") : null;
+}
+
 export function searchMessagesInDatabase(database: DatabaseSync, query: string, limit = 40, threadId?: string): SearchHit[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
   const pattern = `%${needle.replace(/([\\%_])/g, "\\$1")}%`;
+  const trigrams = trigramMatchQuery(needle);
   const scope = threadId ? "thread_id = ? AND " : "";
+  const candidates = trigrams ? "rowid IN (SELECT rowid FROM messages_search WHERE messages_search MATCH ?) AND " : "";
   const statement = database.prepare(
     "SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, json_extract(json, '$.from.name') AS from_name FROM messages " +
-      `WHERE ${scope}((kind = 'text' AND text IS NOT NULL AND lower(text) LIKE ? ESCAPE '\\') ` +
+      `WHERE ${scope}${candidates}((kind = 'text' AND text IS NOT NULL AND lower(text) LIKE ? ESCAPE '\\') ` +
       "   OR (kind = 'activity' AND tool_name IS NOT NULL AND tool_name NOT LIKE 'recovery:%' AND lower(tool_name) LIKE ? ESCAPE '\\')) " +
       "ORDER BY at DESC LIMIT ?",
   );
-  const rows = (threadId
-    ? statement.all(threadId, pattern, pattern, limit)
-    : statement.all(pattern, pattern, limit)) as Array<{
+  const parameters = [...(threadId ? [threadId] : []), ...(trigrams ? [trigrams] : []), pattern, pattern, limit];
+  const rows = statement.all(...parameters) as Array<{
     thread_id: string;
     id: string;
     at: number;
