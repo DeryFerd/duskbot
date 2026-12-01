@@ -10,7 +10,7 @@ import { SessionRegistry } from "../sessions.ts";
 import { createDecipheriv, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, type KeyObject } from "node:crypto";
 import { PUSH_PREVIEW_SEAL } from "../../shared/phone-activity.ts";
 
-import { createMobileLink, mobileLookupRelay, PUSH_GRACE_MS, pushPreview, typedCodeRelay } from "./link.ts";
+import { BADGE_SYNC_MS, createMobileLink, mobileLookupRelay, PUSH_GRACE_MS, pushPreview, typedCodeRelay } from "./link.ts";
 import { PRESENCE_OVERDUE_MS } from "./presence.ts";
 import { lookupKeys, openLookup } from "./lookup.ts";
 import type { PushMessage, PushTarget } from "./push.ts";
@@ -460,6 +460,33 @@ describe("mobile link", () => {
       expect(sent[0].message).toMatchObject({ botName: "Nova", badge: 1 });
       mobile.read(["n1", "n2"]);
       expect(sent).toHaveLength(2);
+    });
+
+    it("tells each iPhone its new count once a read anywhere changes it, so its icon never keeps a number nothing is behind", async () => {
+      vi.useFakeTimers();
+      let unread = 2;
+      const badges: Array<{ token: string; badge: number }> = [];
+      const mobile = link({
+        unreadCount: () => unread,
+        push: {
+          configured: ["apns"],
+          send: async (target, message) => { sent.push({ target, message }); return "sent"; },
+          sendBadge: async (target, badge) => { badges.push({ token: target.token, badge }); return "sent"; },
+        },
+      });
+      await pushPhone(mobile, "attempt-0114");
+      await mobile.notify(note("n1"));
+      await vi.advanceTimersByTimeAsync(PUSH_GRACE_MS);
+      expect(sent.map((one) => one.message.badge)).toEqual([2]);
+      unread = 1;
+      mobile.read(["n1"]);
+      unread = 0;
+      mobile.read(["n2"]);
+      await vi.advanceTimersByTimeAsync(BADGE_SYNC_MS);
+      expect(badges).toEqual([{ token: "abcdef0123456789", badge: 0 }]);
+      mobile.read(["n3"]);
+      await vi.advanceTimersByTimeAsync(BADGE_SYNC_MS);
+      expect(badges).toHaveLength(1);
     });
 
     it("never sends a read to a phone whose app does not draw its own notifications", async () => {

@@ -53,6 +53,8 @@ export interface PushSender {
   /** whether a push for this service leaves this server at all: its own keys, or a push relay */
   delivers?(service: PushService): boolean;
   send(target: PushTarget, message: PushMessage): Promise<PushOutcome>;
+  /** APNs only: the app icon's count and nothing else, no alert and no sound */
+  sendBadge?(target: PushTarget, badge: number): Promise<PushOutcome>;
   /** APNs only; `target.token` is the activity's own token, or the push-to-start one */
   sendActivity?(target: PushTarget, push: ActivityPush): Promise<PushOutcome>;
   /** where pushes leave from now: this server's own keys, and the relay with the services it says it has (null when it
@@ -108,7 +110,8 @@ function messageData(message: PushMessage): Record<string, string> {
   };
 }
 
-const badgeOf = (message: PushMessage) => message.badge !== undefined && Number.isSafeInteger(message.badge) && message.badge >= 0 ? Math.min(message.badge, 9999) : undefined;
+const iconCount = (badge: number | undefined) => badge !== undefined && Number.isSafeInteger(badge) && badge >= 0 ? Math.min(badge, 9999) : undefined;
+const badgeOf = (message: PushMessage) => iconCount(message.badge);
 
 /** Each push stacks under its conversation (`thread-id`); the app's extension opens the sealed preview (`mutable-content`). */
 export function apnsAlertBody(message: PushMessage): object {
@@ -125,6 +128,11 @@ export function apnsAlertBody(message: PushMessage): object {
 
 /** A data-only push to an Android app that draws its own notifications: this conversation was read, up to `id`. */
 export const READ_KIND = "read";
+
+/** An iPhone's count only. The relay is sent it as a message of this kind, with placeholder ids, only when it says it
+ * draws one (`badges` in GET /v1/push): an older relay would show it as a "New message" alert. */
+export const BADGE_KIND = "badge";
+export const badgeApnsBody = (badge: number): object => ({ aps: { badge } });
 
 /** The FCM message. An app that draws its own gets data only, which Android hands it even while it is closed; an older
  * app gets the system-drawn notification. */
@@ -207,7 +215,7 @@ export function createPushSender(env: NodeJS.ProcessEnv = process.env, deps: {
     return current;
   }
 
-  async function sendApns(target: PushTarget, kind: { type: "alert" } | { type: "liveactivity"; priority: 5 | 10 }, payload: object, again = true): Promise<PushOutcome> {
+  async function sendApns(target: PushTarget, kind: { type: "alert"; priority?: 5 } | { type: "liveactivity"; priority: 5 | 10 }, payload: object, again = true): Promise<PushOutcome> {
     const credentials = apns!;
     const timestamp = now();
     if (!providerToken || timestamp - providerToken.createdAt >= 50 * 60_000) {
@@ -223,7 +231,7 @@ export function createPushSender(env: NodeJS.ProcessEnv = process.env, deps: {
         ":method": "POST", ":path": `/3/device/${target.token}`,
         authorization: `bearer ${providerToken!.value}`,
         ...(kind.type === "alert"
-          ? { "apns-topic": credentials.topic, "apns-push-type": "alert", "apns-priority": "10" }
+          ? { "apns-topic": credentials.topic, "apns-push-type": "alert", "apns-priority": String(kind.priority ?? 10) }
           : { "apns-topic": `${credentials.topic}.push-type.liveactivity`, "apns-push-type": "liveactivity", "apns-priority": String(kind.priority) }),
       });
       let status = 0;
@@ -331,10 +339,32 @@ export function createPushSender(env: NodeJS.ProcessEnv = process.env, deps: {
     const base = deps.relay?.() ?? null;
     return base && !relayLacks(base, service) ? base : null;
   };
+  /** whether each relay draws a badge-only push, and when it was asked: asked again after RELAY_RECHECK_MS */
+  const badgeRelays = new Map<string, { draws: Promise<boolean>; at: number }>();
+  const relayDrawsBadges = (base: string): Promise<boolean> => {
+    const known = badgeRelays.get(base);
+    if (known && now() - known.at < RELAY_RECHECK_MS) return known.draws;
+    const draws = fetch(`${base}/v1/push`, { signal: AbortSignal.timeout(5_000) })
+      .then(async (response) => response.ok && (await response.json().catch(() => null) as { badges?: unknown } | null)?.badges === true, () => false);
+    badgeRelays.set(base, { draws, at: now() });
+    return draws;
+  };
   let warned = false;
   return {
     configured,
     delivers: (service) => configured.includes(service) || relayFor(service) !== null,
+    async sendBadge(target, badge) {
+      const count = iconCount(badge);
+      if (target.service !== "apns" || count === undefined) return "skipped";
+      const relay = relayFor("apns");
+      try {
+        if (configured.includes("apns")) return await sendApns(target, { type: "alert", priority: 5 }, badgeApnsBody(count));
+        if (!relay || !await relayDrawsBadges(relay)) return "skipped";
+        return await sendRelay(relay, target, { message: { id: BADGE_KIND, kind: BADGE_KIND, botId: BADGE_KIND, botName: "dusk bot", threadId: BADGE_KIND, badge: count } });
+      } catch {
+        return "failed";
+      }
+    },
     async send(target, message) {
       const base = configured.includes(target.service) ? null : deps.relay?.() ?? null;
       if (base && relayLacks(base, target.service)) return "skipped";
