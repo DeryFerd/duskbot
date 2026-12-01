@@ -36,6 +36,10 @@ export interface CloudListEntry {
   power?: import("./cloud-power.mjs").CloudPower;
   /** Who runs its machine, when the Admin says ("managed"); absent from an older Admin. */
   provider?: string;
+  /** Ended, stopped or unpaid: when it stopped (ms), for what shipped since. */
+  stoppedAt?: number;
+  /** An ended Cloud of the person's own: the account's one come-back offer for this lapse, not yet shown (`period` names it). */
+  comeback?: { percent: number; period: string };
 }
 /** What this app says of a listed Cloud it doesn't open: ended, its checkout not finished, a payment problem, or being set up. */
 export type CloudState = "ended" | "checkout" | "payment" | "setup";

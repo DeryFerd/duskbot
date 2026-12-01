@@ -131,7 +131,9 @@ export function cloudScreen(cloud) {
   if (!state) return null;
   if (state === "setup") return { screen: "setup", ...(cloud.setup?.step ? { step: cloud.setup.step } : {}) };
   return { screen: state, name: cloud.name, ...(state === "ended" && cloud.deleteAfter ? { deleteAt: cloud.deleteAfter } : {}),
-    ...(state === "payment" && cloud.payment ? { deleteAt: cloud.payment.fixBy, ...(cloud.payment.trial ? { trial: true } : {}) } : {}), ...(cloud.removable ? { removable: true } : {}) };
+    ...(state === "payment" && cloud.payment ? { deleteAt: cloud.payment.fixBy, ...(cloud.payment.trial ? { trial: true } : {}) } : {}), ...(cloud.removable ? { removable: true } : {}),
+    ...(state !== "checkout" && cloud.stoppedAt ? { stoppedAt: cloud.stoppedAt } : {}), ...(state === "ended" && cloud.tier ? { tier: cloud.tier } : {}),
+    ...(state === "ended" && cloud.comeback ? { comeback: cloud.comeback } : {}) };
 }
 
 /** Another Cloud of the person's own, asked for (`{ cloud }`) or remembered: the session's word, as placeOf reads a team. One
@@ -820,6 +822,20 @@ export function createHomeWindow(deps) {
       await show({ place: "cloud" });
       return outcome;
     },
+    /** The ended Cloud on screen: the account's come-back offer for its lapse, revealed now (once), or null. */
+    async comeback() {
+      const period = screen?.screen === "ended" ? screen.comeback?.period : null, client = account();
+      return period && client?.revealComeback ? client.revealComeback(period).catch(() => null) : null;
+    },
+    /** Come back from the ended Cloud's screen: the plan it had, at this app's checkout (the offer taken when `offer`); the
+     * outcome, or "unsupported" when there is no plan to check out here (the Cloud page in the browser takes it instead). */
+    async comeBack(offer = false) {
+      const tier = screen?.screen === "ended" ? screen.tier ?? null : null, client = account();
+      if (!tier || !client?.checkout || !client.offer) return "unsupported";
+      const offered = await client.offer().catch(() => null);
+      if (!offered?.plans?.some((plan) => plan.tier === tier)) return "unsupported";
+      return (await client.checkout(tier, "app_lapsed", { offer: offer ? "comeback" : null })).outcome;
+    },
     /** My Cloud is asked for and not open yet: the window shows this computer's screen for it. */
     asking: () => Boolean(asked),
     refresh,
@@ -989,6 +1005,8 @@ export function installHomeWindowIpc({ ipcMain, homeWindow, cloudPage }) {
   ipcMain.handle("home:state", from("home:state", screenPage, () => homeWindow.view()));
   ipcMain.handle("home:retry", from("home:retry", screenPage, () => homeWindow.retry().then(() => homeWindow.view())));
   ipcMain.handle("home:remove", from("home:remove", screenPage, () => homeWindow.remove()));
+  ipcMain.handle("home:comeback", from("home:comeback", screenPage, () => homeWindow.comeback()));
+  ipcMain.handle("home:come-back", from("home:come-back", screenPage, (offer) => homeWindow.comeBack(offer === true)));
   ipcMain.handle("home:sign-in", from("home:sign-in", (event) => screenPage(event) || cloudPage(event) === "cloud" || (homeWindow.homePage(event) && homeWindow.shown()?.kind === "own"), () => homeWindow.signIn()));
   ipcMain.handle("home:repair", from("home:repair", (event) => homeWindow.homePage(event), () => homeWindow.repair()));
   ipcMain.handle("home:wake", from("home:wake", screenPage, (intent, send) => homeWindow.wake(intent, send)));

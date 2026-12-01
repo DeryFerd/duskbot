@@ -14,8 +14,10 @@ export type HomeView = { name?: string } & (
   | { screen: "plan"; machine: "stopped" | "payment-problem" | "failed"; member?: true }
   /** A Cloud the session's list says isn't running, so nothing looks up its address: it has ended (`deleteAt`: when its kept
    * files are deleted), its checkout wasn't finished, or its payment has a problem; `removable` while its owner may take it
-   * off their list. */
-  | { screen: "ended" | "checkout" | "payment"; deleteAt?: number; removable?: true; trial?: true }
+   * off their list. `stoppedAt`: when it stopped; `tier`: the plan it had (ended only); `comeback`: the account's one
+   * come-back offer for this lapse, not yet shown (ended only). */
+  | { screen: "ended" | "checkout" | "payment"; deleteAt?: number; removable?: true; trial?: true; stoppedAt?: number; tier?: string;
+      comeback?: { percent: number; period: string } }
   /** The edge says the Cloud was deleted: nothing looks it up again. */
   | { screen: "gone"; removable?: true });
 
@@ -28,6 +30,11 @@ export interface HomeBridge {
   retry(): Promise<HomeView>;
   /** This computer's screen only, once the person said yes there: the Cloud it shows leaves their list (absent: an older app). */
   remove?(): Promise<import("./cloud-account.mjs").CloudRemoveOutcome>;
+  /** This computer's screen only, for an ended Cloud: its come-back offer, shown once (absent: an older app). */
+  comeback?(): Promise<{ percent: number; claimUntil: number } | null>;
+  /** This computer's screen only, from the person's click: the ended Cloud's plan at checkout, the offer taken when
+   * `offer` (absent: an older app). "unsupported": open the Cloud page instead. */
+  comeBack?(offer: boolean): Promise<string>;
   /** This device's dusk cloud sign-in, again; on My Cloud's page only from the person's click. */
   signIn(): Promise<void>;
   /** My Cloud's own page only: its session ended, so the app signs it in again by itself. */
@@ -96,6 +103,8 @@ export interface HomeWindow {
   openCloud(open?: "phone" | null): Promise<unknown>;
   /** Remove from list from this computer's screen: the Cloud it shows leaves the person's list. */
   remove(): Promise<import("./cloud-account.mjs").CloudRemoveOutcome>;
+  comeback(): Promise<{ percent: number; claimUntil: number } | null>;
+  comeBack(offer?: boolean): Promise<string>;
   asking(): boolean;
   refresh(): Promise<Home>;
   view(): HomeView;
@@ -131,7 +140,10 @@ export function createHomeWindow(deps: {
   frozen(): Promise<{ frozen: boolean; cloud?: string; place?: string } | null>;
   account(): { state(): any; power(): any; wakeHome(intent: import("./cloud-account.mjs").WakeIntent, options?: { paused?: boolean }): Promise<unknown>; setWaking(on: boolean): void; pairHome(cloudId?: string | null): Promise<{ origin: string; code: string; expiresAt: number }>;
     pairTeam?(teamId: string): Promise<{ origin: string; code: string; expiresAt: number }>; signInAgain(): Promise<unknown>; begin(): Promise<unknown>; signOut?(): Promise<unknown>; reopen?(): Promise<unknown>;
-    hideCloud?(cloudId: string): Promise<{ outcome: import("./cloud-account.mjs").CloudRemoveOutcome }> } | null;
+    hideCloud?(cloudId: string): Promise<{ outcome: import("./cloud-account.mjs").CloudRemoveOutcome }>;
+    revealComeback?(period: string): Promise<{ percent: number; claimUntil: number } | null>;
+    offer?(): Promise<{ plans: Array<{ tier: string }> } | null>;
+    checkout?(plan: string, source: string, options?: { offer?: "comeback" | null }): Promise<{ outcome: string }> } | null;
   restored?(): Promise<unknown>;
   window(): WindowLike | null;
   ensureWindow(): void;

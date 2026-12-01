@@ -40,7 +40,7 @@ const MAX_ENROLL_SECONDS = 1800;
 const OFFER_MS = 10 * 60_000, OFFER_RETRY_MS = 30_000;
 const CHECKOUT_WATCH_MS = 30 * 60_000, CHECKOUT_KEPT_MS = 24 * 3600_000;
 const WEBSITE_SETUPS = Object.freeze(["open", "free", "cloud"]);
-export const CHECKOUT_SOURCES = Object.freeze(["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding", "app_computer_move", "app_sidebar", "app_invested", "app_always_on", "app_bot_panel", "app_late_routine", "app_asleep"]);
+export const CHECKOUT_SOURCES = Object.freeze(["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding", "app_computer_move", "app_sidebar", "app_invested", "app_always_on", "app_bot_panel", "app_late_routine", "app_asleep", "app_lapsed"]);
 export const UPGRADE_SOURCES = Object.freeze(["app_usage", "app_settings", "app_room"]);
 const UPGRADE_TIERS = Object.freeze(["starter", "personal", "pro", "max"]);
 const UPGRADE_REFUSALS = Object.freeze(["payment_failed", "not_subscribed", "already_on_plan", "plan_change_unavailable", "confirmation_required", "price_changed", "rate_limited"]);
@@ -610,7 +610,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       return { outcome: outcome === "wrong-code" ? "expired" : outcome };
     }
   }
-  async function openCheckout(plan, source) {
+  async function openCheckout(plan, source, { offer = null } = {}) {
     if (typeof plan !== "string" || !TIER.test(plan) || !CHECKOUT_SOURCES.includes(source)) throw new Error("Invalid Cloud checkout.");
     const current = state();
     if (current.status === "signed-out" && !grant) return { outcome: "signing-in", state: await begin({ plan, source }) };
@@ -618,7 +618,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     const signedIn = grant;
     let destination;
     try {
-      const result = await request("checkout", { method: "POST", body: { plan, source }, token: signedIn.token });
+      const result = await request("checkout", { method: "POST", body: { plan, source, ...(offer === "comeback" ? { offer } : {}) }, token: signedIn.token });
       destination = checkoutDestination(result?.url, { fixture, staging, custom });
       if (result?.cloudContractVersion !== 1 || !destination) return { outcome: "failed", state: state() };
     } catch (error) {
@@ -1076,6 +1076,20 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       }
       if (grant === signedIn) await refresh().catch(() => {});
       return { outcome: "removed" };
+    },
+    /** The account's come-back offer for an ended Cloud's lapse (POST comeback), shown once: `{ percent, claimUntil }` the
+     * first time the person sees it, null after, or when there is none, the Admin is older, or it can't be asked. */
+    async revealComeback(period) {
+      const signedIn = grant;
+      if (typeof period !== "string" || !signedIn || state().status !== "connected") return null;
+      if (!value.clouds?.some(cloud => cloud.comeback?.period === period)) return null;
+      try {
+        const answer = await request("comeback", { method: "POST", body: { period }, token: signedIn.token });
+        const percent = answer?.percent, claimUntil = answer?.claimUntil;
+        return Number.isSafeInteger(percent) && percent >= 1 && percent <= 90 && Number.isSafeInteger(claimUntil) && claimUntil > now() ? { percent, claimUntil } : null;
+      } catch {
+        return null;
+      }
     },
     /** The Cloud being bought's checkout, again: the same page while it is kept here; false when there is none. */
     async reopenAdd() {

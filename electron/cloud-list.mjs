@@ -71,10 +71,14 @@ function parseCloudEntry(input, trust) {
   const provider = managed && typeof input.provider === "string" && PROVIDER.test(input.provider)
     && verifyEntitlement(input.entitlement, { keys: trust.keys, audience: "app", cloudId: input.id, now: trust.now() }).ok ? input.provider : null;
   const payment = input.status === "payment_problem" ? paymentOf(input.payment) : null;
+  // additive: when an ended or unpaid Cloud stopped, and the account's one come-back offer for that lapse, the Admin's word
+  const stoppedAt = DEAD.includes(input.status) && Number.isSafeInteger(input.stoppedAt) && input.stoppedAt > 0 ? input.stoppedAt : null;
+  const comeback = input.status === "ended" && managed && input.role === "owner" && teamId === null ? comebackOf(input.comeback) : null;
   return { id: input.id, name, color: Object.hasOwn(CLOUD_SWATCH_COLORS, input.color) ? input.color : null, role: input.role, ...(payment ? { payment } : {}),
     tier: typeof input.tier === "string" && TIER.test(input.tier) ? input.tier : null, runsOn: input.runsOn, status: input.status, origin, teamId,
     primary: input.primary, managed, ...(setup ? { setup } : {}), ...(lastSeenAt ? { lastSeenAt } : {}), ...(version ? { version } : {}), ...(power ? { power } : {}),
-    ...(deleteAfter ? { deleteAfter } : {}), ...(removable ? { removable: true } : {}), ...(provider ? { provider } : {}) };
+    ...(deleteAfter ? { deleteAfter } : {}), ...(removable ? { removable: true } : {}), ...(provider ? { provider } : {}),
+    ...(stoppedAt ? { stoppedAt } : {}), ...(comeback ? { comeback } : {}) };
 }
 
 /** What this app says of a listed Cloud it doesn't open, on this computer's own screen (never by its address): it has ended
@@ -157,6 +161,8 @@ export function parseCloudRenewal(clouds) {
     renewsAt: Number.isSafeInteger(own.renewsAt) && own.renewsAt > 0 ? own.renewsAt : null, endsAt, keptDays: kept, ...(team ? { team } : {}) };
 }
 
+const comebackOf = value => record(value) && Number.isSafeInteger(value.percent) && value.percent >= 1 && value.percent <= 90
+  && typeof value.period === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value.period) ? { percent: value.percent, period: value.period } : null;
 const paymentOf = value => record(value) && Number.isSafeInteger(value.fixBy) && value.fixBy > 0 ? { fixBy: value.fixBy, ...(value.trial === true ? { trial: true } : {}) } : null;
 
 /** My Cloud's failed charge, as the session says (additive): it is stopped, and its data is deleted at `fixBy` unless the

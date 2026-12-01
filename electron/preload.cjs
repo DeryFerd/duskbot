@@ -888,6 +888,9 @@ const bridge = {
     },
     retry: () => ipcRenderer.invoke("home:retry"),
     remove: () => ipcRenderer.invoke("home:remove"),
+    comeback: () => ipcRenderer.invoke("home:comeback"),
+    comeBack: offer => isLocalPage || navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("home:come-back", offer === true) : Promise.reject(new Error("Choose Come back to continue.")),
     signIn: () => isLocalPage || navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("home:sign-in") : Promise.reject(new Error("Choose Sign in to sign in again.")),
     repair: () => ipcRenderer.invoke("home:repair"),

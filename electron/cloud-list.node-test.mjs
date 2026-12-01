@@ -55,6 +55,19 @@ test("a Cloud that isn't running: the day its kept files go, and whether its own
     const [read] = parseCloudList([cloud(over)]);
     assert.deepEqual([read.deleteAfter, read.removable], [undefined, undefined], why);
   }
+  const comeback = { percent: 15, period: "sub_9x" };
+  const [lapsed] = parseCloudList([cloud({ status: "ended", stoppedAt: day, comeback })]);
+  assert.deepEqual([lapsed.stoppedAt, lapsed.comeback], [day, comeback], "when it stopped, and the come-back offer for its lapse");
+  assert.equal(parseCloudList([cloud({ status: "payment_problem", stoppedAt: day })])[0].stoppedAt, day);
+  for (const [over, why] of [
+    [{ status: "ready", stoppedAt: day, comeback }, "a running Cloud has neither"], [{ status: "payment_problem", comeback }, "a failed payment never carries the offer"],
+    [{ status: "ended", teamId: "team-acme", comeback }, "a team's Cloud"], [{ status: "ended", role: "admin", comeback }, "not their own"],
+    [{ status: "ended", comeback: { percent: 95, period: "x" } }, "a malformed percent"], [{ status: "ended", comeback: { percent: 15, period: "a b" } }, "a malformed period"],
+    [{ status: "ended", stoppedAt: -1 }, "a malformed time"],
+  ]) {
+    const [read] = parseCloudList([cloud(over)]);
+    assert.deepEqual([read.comeback, over.status === "ready" || over.stoppedAt === -1 ? read.stoppedAt : undefined], [undefined, undefined], why);
+  }
   assert.deepEqual(["ended", "stopped", "checkout", "payment_problem", "setting_up", "ready", "offline", undefined].map(status => cloudState(status ? { status } : null)),
     ["ended", "ended", "checkout", "payment", "setup", null, null, null], "what this app says of each: a Cloud that opens says nothing");
 });

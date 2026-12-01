@@ -329,7 +329,8 @@ export interface CloudAccountClient {
   webHandoff(input?: { page?: CloudHandoffPage; plan?: "plus" | "pro"; source?: string; workspaceId?: string; artifactId?: string; open?: (url: string) => unknown }): Promise<CloudWebHandoffResult>;
   accountOrigin(): string;
   offer(): Promise<import("./cloud-home.mjs").CloudOffer | null>;
-  checkout(plan: string, source: string): Promise<CloudCheckoutResult>;
+  /** `offer: "comeback"`: the come-back offer the person was shown is taken at this checkout, when it still can be. */
+  checkout(plan: string, source: string, options?: { offer?: "comeback" | null }): Promise<CloudCheckoutResult>;
   /** `recover`: "Can't sign in?": the mail also names the ways this address signs in. */
   emailStart(email: string, options?: { recover?: boolean }): Promise<CloudSignInStart>;
   emailVerify(code: string): Promise<CloudSignInVerify>;
@@ -377,6 +378,8 @@ export interface CloudAccountClient {
   setCloudColor(cloudId: string, color: import("./cloud-list.mjs").CloudSwatch | null): Promise<{ outcome: "saved" | "refused" | "unsupported" | "failed" }>;
   /** Remove from list: one of the person's own Clouds the session says is `removable` leaves their list on the Admin. */
   hideCloud(cloudId: string): Promise<{ outcome: CloudRemoveOutcome }>;
+  /** The come-back offer for an ended Cloud's lapse, shown once: null after, or when there is none. */
+  revealComeback(period: string): Promise<{ percent: number; claimUntil: number } | null>;
   /** That checkout's page again (never a new one); false when none is kept. */
   reopenAdd(): Promise<boolean>;
   /** Main only (the clipboard): that checkout's page, or null. */
