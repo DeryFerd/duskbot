@@ -48,6 +48,26 @@ it("finds a word in any alphabet whatever its letters' case", () => {
   }
 });
 
+it("finds every letter Unicode gives a lower case, at each place in a three-letter window, through the index", () => {
+  const db = emptyDatabase();
+  ensureMessageSearchIndex(db);
+  const texts: string[] = ["abİ"];
+  for (let code = 0; code <= 0x10ffff; code++) {
+    if (code === 0xd800) code = 0xe000;
+    const letter = String.fromCodePoint(code);
+    if (letter.toLowerCase() !== letter) texts.push(`q${letter}z`, `${letter}qz`, `qz${letter}`);
+  }
+  db.exec("BEGIN");
+  texts.forEach((text, i) => addMessage(db, `m${i}`, i, "text", text));
+  db.exec("COMMIT");
+  const missed = texts.filter((text, i) => {
+    const query = text === "abİ" ? "abi" : text;
+    return !searchMessagesInDatabase(db, query, 10_000).some((hit) => hit.messageId === `m${i}`);
+  });
+  expect(texts.length).toBeGreaterThan(4_000);
+  expect(missed).toEqual([]);
+});
+
 const searchCharacter = fc.constantFrom(...Array.from("aAbBcCkK%_\\\"'ÉéПпßẞİıΣσςǄǅǆﬁKÅΩ😀: "), "recovery:");
 const searchText = fc.array(searchCharacter, { maxLength: 12 }).map((parts) => parts.join(""));
 const message = fc.record({

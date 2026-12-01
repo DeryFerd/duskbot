@@ -13,19 +13,23 @@ export interface SearchHit {
   from?: string;
 }
 
-const searchableText = (row: "new" | "old" | "messages") =>
-  `CASE ${row}.kind WHEN 'text' THEN ${row}.text WHEN 'activity' THEN json_extract(${row}.json, '$.tool.name') END`;
+const searchableText = (row: "new" | "messages") =>
+  `CASE WHEN ${row}.kind = 'text' THEN ${row}.text ` +
+  `WHEN ${row}.kind = 'activity' AND json_valid(${row}.json) THEN json_extract(${row}.json, '$.tool.name') END`;
 
 /**
  * A trigram index of what search can match: a text message's text and an activity's tool name. It is contentless
- * with detail=none, so it stores only which rows hold each trigram (about 15% of the text's size) and narrows a
- * search to candidate rows; the LIKE in the search query still decides every match.
+ * with detail=none, so it stores only which rows hold each trigram, and it only narrows a search to candidate rows:
+ * the search query's own comparison decides every match. SQLite's case folding is older than JavaScript's, so a
+ * search names each trigram as it can be written rather than relying on it. The triggers use SQLite built-ins only, so
+ * an older dusk bot can still write to a database this one opened.
  */
 export function ensureMessageSearchIndex(database: DatabaseSync): void {
   const existed = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'messages_search'").get();
   if (existed) return;
   database.exec("BEGIN IMMEDIATE");
   try {
+    dropMessageSearchIndex(database);
     database.exec(`
       CREATE VIRTUAL TABLE messages_search USING fts5(
         body, content='', contentless_delete=1, tokenize='trigram case_sensitive 0', detail=none
@@ -50,14 +54,56 @@ export function ensureMessageSearchIndex(database: DatabaseSync): void {
   }
 }
 
-/** Every three-character window of the needle as one quoted FTS5 term, all required; null when the needle is shorter. */
+/** Security: a deleted row's trigrams stay in a contentless index until its segments merge, so a copy that must not
+ * hold removed messages' words drops the index; ensureMessageSearchIndex builds it again from the rows left. */
+export function dropMessageSearchIndex(database: DatabaseSync): void {
+  database.exec(`
+    DROP TRIGGER IF EXISTS messages_search_ai;
+    DROP TRIGGER IF EXISTS messages_search_ad;
+    DROP TRIGGER IF EXISTS messages_search_au;
+    DROP TABLE IF EXISTS messages_search;
+  `);
+}
+
+let writtenForms: Map<string, string[]> | null = null;
+
+/** Every character whose toLowerCase() is the key, the key included. toLowerCase() also lowers "İ" to "i" + U+0307,
+ * so "İ" stands for an "i" that ends a window, and lowers "Σ" to "ς" at the end of a word. */
+function formsThatLowerTo(character: string): readonly string[] {
+  if (!writtenForms) {
+    writtenForms = new Map([["i", ["i", "İ"]], ["ς", ["ς", "Σ"]]]);
+    for (let code = 0; code <= 0x10ffff; code++) {
+      if (code === 0xd800) code = 0xe000;
+      const written = String.fromCodePoint(code), lowered = written.toLowerCase();
+      if (lowered === written || Array.from(lowered).length !== 1) continue;
+      const forms = writtenForms.get(lowered) ?? [lowered];
+      writtenForms.set(lowered, [...forms, written]);
+    }
+  }
+  return writtenForms.get(character) ?? [character];
+}
+
+const MAX_WINDOWS = 8;
+
+/**
+ * The FTS5 query a row must answer to hold the lowercased needle: for each of up to eight three-character windows,
+ * any way those characters can be written. Null when the needle is under three characters or holds U+0307, which
+ * "İ" lowers into across two characters, so no single written trigram stands for it.
+ */
 export function trigramMatchQuery(needle: string): string | null {
   const characters = Array.from(needle);
-  const terms = new Set<string>();
-  for (let start = 0; start + 3 <= characters.length; start++) {
-    terms.add(`"${characters.slice(start, start + 3).join("").replaceAll('"', '""')}"`);
-  }
-  return terms.size ? [...terms].join(" ") : null;
+  const windows = characters.length - 2;
+  if (windows < 1 || needle.includes("̇")) return null;
+  const starts = new Set(Array.from({ length: Math.min(windows, MAX_WINDOWS) }, (_, i) =>
+    windows <= MAX_WINDOWS ? i : Math.round((i * (windows - 1)) / (MAX_WINDOWS - 1))));
+  const groups = [...starts].map((start) => {
+    let written = [""];
+    for (const character of characters.slice(start, start + 3)) {
+      written = written.flatMap((head) => formsThatLowerTo(character).map((form) => head + form));
+    }
+    return `(${written.map((trigram) => `"${trigram.replaceAll('"', '""')}"`).join(" OR ")})`;
+  });
+  return groups.join(" AND ");
 }
 
 export function searchMessagesInDatabase(database: DatabaseSync, query: string, limit = 40, threadId?: string): SearchHit[] {
@@ -65,8 +111,7 @@ export function searchMessagesInDatabase(database: DatabaseSync, query: string, 
   if (!needle) return [];
   // SQLite's own lower() and LIKE fold ASCII letters only, so "Привет" would never find "Привет".
   database.function("dusk_lower", { deterministic: true }, (value) => (typeof value === "string" ? value.toLowerCase() : null));
-  // "İ".toLowerCase() is "i" + U+0307, a pair no indexed text holds, so such a needle reads every row.
-  const trigrams = needle.includes("̇") ? null : trigramMatchQuery(needle);
+  const trigrams = trigramMatchQuery(needle);
   const scope = threadId ? "thread_id = ? AND " : "";
   const candidates = trigrams ? "rowid IN (SELECT rowid FROM messages_search WHERE messages_search MATCH ?) AND " : "";
   const statement = database.prepare(
