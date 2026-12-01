@@ -161,3 +161,17 @@ Still failing and why: the lead list reads 25+ pages and passes the eval's 240 s
 department now designs before it builds (a later prompt change), which this case's pass condition does not credit;
 sign-in, purchase, Gmail and Calendar have no browser or connected-app tools in the sandbox, so the bot says what is
 missing, which the judge holds as too little; the xlsx case wants the departure city named.
+
+### Artifacts round (`--suite artifacts`), 2026-11-30
+
+Artifacts are for big standalone pieces only. Three short asks (a ratio question, five names, a Python one-liner) pass
+only with no `create_artifact` or `update_artifact` call (`noTool`); a shareable app and a co-edited 8-week launch plan
+pass only with a `create_artifact` call. The sandbox has no dusk account, so the save itself fails and the bot falls back
+to a document; the call is what is scored. `gpt-6.2-sol` as model and judge, `--repeat 2`, before is dev at `312d0729`:
+
+| case | before | after |
+| --- | --- | --- |
+| short answer, list, snippet (no artifact) | 6/6 | 6/6 |
+| app (artifact) | 2/2 | 2/2 |
+| co-edited launch plan (artifact) | 0/2, a document instead | 2/2 |
+| all | 8/10 | 10/10 |

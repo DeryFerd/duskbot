@@ -1249,6 +1249,20 @@ without them works as before; a malformed one is dropped, never the machine):
   the window's version check never reaches a Cloud the Admin says is asleep, and go on
   at the next session read that says it is awake (`electron/cloud-account.mjs`
   `powerOf`).
+  A Cloud whose `status` is `ended` or `payment_problem` also carries
+  `stoppedAt` (ms): when it stopped (the paid period's end, the failed charge,
+  or an unpaid trial's end). An `ended` Cloud may carry `comeback: {percent,
+  period}`, the come-back offer, only while `DUSK_WINBACK_DISCOUNT_CODE` is set,
+  checkout is open, nothing of the account runs, waits on a card or starts, and
+  the account once paid real money for a plan it bought (never a trial that
+  ended unpaid, a comp or App Review's plan). `period` is the ended plan's id,
+  so each lapse has its own offer. The app reveals it with
+  `POST /api/cloud/desktop/comeback {period}`, which records the reveal once and
+  answers `{percent, claimUntil}` (48 hours on); a second reveal, another
+  period, or no offer answers `{offer: null}`, never an error, and the session
+  stops sending `comeback`. Until `claimUntil`, `POST /api/cloud/desktop/checkout`
+  with `offer: "comeback"` opens the dodo page with the code applied
+  (`discount_codes`); otherwise the checkout goes ahead at full price.
 - `offer` (top level, beside `cloud`): what this account may buy now, only
   while it can (no plan, no Cloud, no payment being linked). See
   [Add a Cloud](#add-a-cloud) for its fields.

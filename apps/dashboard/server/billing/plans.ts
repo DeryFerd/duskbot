@@ -13,6 +13,9 @@ export interface BillingConfig {
   appAllowances: Record<"shared_s" | "shared_m" | "dedicated", { computerHours: number; voiceCharacters: number }>;
   /** a free trial on a first cloud plan (DUSK_TRIAL_DAYS, 1 to 30); null sells every plan from the first day */
   trial: { days: number } | null;
+  /** the come-back offer to a lapsed paying customer: DUSK_WINBACK_DISCOUNT_CODE (a dodo discount code made by hand) and the
+   *  percent it takes off, only for the app's words (DUSK_WINBACK_DISCOUNT_PERCENT, 1 to 90, default 15); null offers nothing */
+  comeback: { code: string; percent: number } | null;
   bundles: Array<Pick<BundleView, "id" | "label" | "cart" | "highlights">>;
   regions: Region[]; defaultRegion: string; poolRegions: string[]; products: Record<string, string>;
 }
@@ -34,6 +37,13 @@ export function dodoProducts(env: Record<string, string | undefined>): Record<st
   const value: unknown = JSON.parse(env.DUSK_DODO_PRODUCTS);
   if (!value || typeof value !== "object" || Array.isArray(value) || Object.values(value).some(id => typeof id !== "string" || !id.trim())) throw new Error("Invalid DUSK_DODO_PRODUCTS.");
   return value as Record<string, string>;
+}
+
+export function comebackConfig(code: string | undefined, percent: string | undefined): BillingConfig["comeback"] {
+  if (!code?.trim()) return null;
+  const value = percent?.trim() ? Number(percent) : 15;
+  if (!Number.isInteger(value) || value < 1 || value > 90) throw new Error("Invalid DUSK_WINBACK_DISCOUNT_PERCENT.");
+  return { code: code.trim(), percent: value };
 }
 
 export function trialConfig(value: string | undefined): BillingConfig["trial"] {
@@ -76,6 +86,7 @@ export const BILLING_CONFIG: BillingConfig = {
   },
   appAllowances: { shared_s: { computerHours: 720, voiceCharacters: 0 }, shared_m: { computerHours: 720, voiceCharacters: 0 }, dedicated: { computerHours: 720, voiceCharacters: 0 } },
   trial: null,
+  comeback: null,
   // free $0, plus $20 (a cloud machine), pro $50 (a bigger one and a work license for one person), team $119; the starter id sells as Plus
   bundles: [
     { id: "free", label: "Free", cart: { license: { kind: "none" }, desktop: { kind: "none" } }, highlights: ["your bots, on your computer", "personal use", "no subscription"] },

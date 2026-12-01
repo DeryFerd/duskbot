@@ -41,6 +41,9 @@ describe("dodo HTTP provider fixture", () => {
     expect(requests[1].body).toMatchObject({ customer: { customer_id: "cus_1" } });
     await provider().createCheckout({ ...input, trialDays: 3 });
     expect(requests[2].body).toMatchObject({ subscription_data: { trial_period_days: 3 } });
+    expect(requests[2].body).not.toHaveProperty("discount_codes");
+    await provider().createCheckout({ ...input, discountCode: "COMEBACK15" });
+    expect(requests[3].body).toMatchObject({ discount_codes: ["COMEBACK15"] });
   });
   it("fills the checkout's name from the email, and a refused name never stops the checkout", async () => {
     expect(checkoutName(null, "jane.doe+promo@example.com")).toBe("Jane Doe");
