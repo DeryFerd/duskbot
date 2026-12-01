@@ -678,7 +678,14 @@ it("a guest's skill card enables only the exact text the owner reviewed, holds a
   const owner = await adminPairing();
   await settleAll(owner);
   const botId = before.roomBot.id;
-  const skillMd = (name: string, body: string) => `---\nname: ${name}\ndescription: Checks the site for broken links.\n---\n\n# ${name}\n\n${body}\n`;
+  // kinds of work none of this file's other skills covers: a create that covers a skill already there is turned away
+  const work: Record<string, string> = {
+    "reviewed-links": "Reviews pull requests for missing tests.",
+    "denied-links": "Drafts the weekly status email for the team.",
+    "lost-links": "Files expense receipts in the company portal.",
+    "deleted-links": "Renames vacation photos by the date taken.",
+  };
+  const skillMd = (name: string, body: string) => `---\nname: ${name}\ndescription: ${work[name]}\n---\n\n# ${name}\n\n${body}\n`;
   const cards = async () => ((await api("GET", `/api/threads/${before.theirs}/messages`, { token: owner })).body.messages as any[])
     .map((message) => message.card).filter((card) => card?.skillRequest);
   const respond = (route: "bot" | "thread", body: Record<string, unknown>) => route === "bot"
