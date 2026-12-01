@@ -14,7 +14,6 @@ import type { WebhookHeaders } from "./webhook-signature.ts";
 import { appendLedger, draft, moneyOf } from "./ledger.ts";
 import type { LedgerDraft, LedgerEntry } from "./ledger.ts";
 import type { Attribution } from "./store.ts";
-import { COMEBACK_CLAIM_MS, comebackPeriod, stoppedAt } from "./comeback.ts";
 
 export class BillingError extends Error {
   status: number; code: BillingErrorCode; url?: string | null; blockers?: DeletionBlocker[];
@@ -94,7 +93,7 @@ export function createBillingService(options: BillingServiceOptions) {
   const { store, provider, clouds } = options, state = store.state, config = options.config ?? BILLING_CONFIG;
   const now = options.now ?? Date.now, random = options.random ?? (bytes => randomBytes(bytes).toString("base64url"));
   const publicUrl = guarded(() => new URL(options.publicUrl).origin)();
-  state.cloudActions ??= []; state.teamInvites ??= []; state.teamLeaves ??= []; state.refunds ??= []; state.closures ??= []; state.providerCancels ??= []; state.duplicates ??= []; state.ledger ??= []; state.retention ??= []; state.retentionDiscounts ??= []; state.winbacks ??= []; state.comebackOffers ??= [];
+  state.cloudActions ??= []; state.teamInvites ??= []; state.teamLeaves ??= []; state.refunds ??= []; state.closures ??= []; state.providerCancels ??= []; state.duplicates ??= []; state.ledger ??= []; state.retention ??= []; state.retentionDiscounts ??= []; state.winbacks ??= [];
   const confirmations = new Map<string, { accountId: string; subscriptionId: string; cart: Cart; total: number; expiresAt: number; version: number; timing: ChangeTiming; chargeCents: number }>();
   const mode: BillingMode = options.mode ?? "test";
   const queues = new Map<string, Promise<unknown>>();
@@ -205,7 +204,6 @@ export function createBillingService(options: BillingServiceOptions) {
       for (const member of license.members) if (member.accountId === original || emails.has(emailOf(member.email))) { member.accountId = anonId; member.email = ""; }
     }
     for (const row of state.duplicates ?? []) if (row.accountId === original) row.accountId = anonId;
-    for (const row of state.comebackOffers ?? []) if (row.accountId === original) row.accountId = anonId;
     for (const action of state.cloudActions ?? []) if (action.kind === "order" && action.input.accountId === original) { action.input.accountId = anonId; action.input.name = "Deleted"; }
     closure.accountId = anonId; closure.completedAt ??= now(); closure.steps.push("scrubbed"); store.commit();
     destroyDeleted();
@@ -899,26 +897,7 @@ export function createBillingService(options: BillingServiceOptions) {
       checkout.status = "expired"; if (checkout.cloudId) clouds.abandon(checkout.cloudId);
     }
   }
-  function comebackOf(accountId: string, checkoutOpen: boolean) {
-    const offer = config.comeback, period = comebackPeriod(accountId, state.subscriptions, state.invoices, { configured: offer !== null, checkoutOpen });
-    return offer && period ? { period, percent: offer.percent, shown: state.comebackOffers!.find(row => row.accountId === accountId && row.period === period) ?? null } : null;
-  }
-  /** the come-back offer the app may reveal: eligible, and not revealed for this lapse yet */
-  function comeback(account: AccountRef, checkoutOpen: boolean) {
-    const offer = comebackOf(account.id, checkoutOpen);
-    return offer && !offer.shown ? { period: offer.period, percent: offer.percent } : null;
-  }
-  /** records the reveal once per lapse; answers null when it was already revealed or the account is not eligible for `period`.
-   *  synchronous from check to commit, so two windows asking at once reveal it once */
-  function revealComeback(account: AccountRef, period: string, checkoutOpen: boolean) {
-    if (closureFor(account.id)) return null;
-    const offer = comebackOf(account.id, checkoutOpen);
-    if (!offer || offer.shown || offer.period !== period) return null;
-    const row = { id: id("cbo"), accountId: account.id, period, shownAt: now(), claimUntil: now() + COMEBACK_CLAIM_MS, checkoutId: null };
-    state.comebackOffers!.push(row); store.commit();
-    return { percent: offer.percent, claimUntil: row.claimUntil };
-  }
-  async function checkout(account: AccountRef, item: CheckoutItem, input: { source?: unknown; returnPath?: string; operator?: OperatorGrant; comeback?: boolean } = {}): Promise<CheckoutAnswer> {
+  async function checkout(account: AccountRef, item: CheckoutItem, input: { source?: unknown; returnPath?: string; operator?: OperatorGrant } = {}): Promise<CheckoutAnswer> {
     if (closureFor(account.id)) fail(409, "billing_active");
     if (!item || typeof item !== "object" || item.kind !== "cart") fail(400, "invalid_request");
     const url = returnUrl(input.returnPath);
@@ -930,8 +909,7 @@ export function createBillingService(options: BillingServiceOptions) {
     // the same plan again within a minute, from any surface (a double click, a click that seemed to do nothing, a
     // retry loop) gets the page just made, never another provider session
     const name = typeof item.name === "string" ? item.name.trim() : item.name, cloudOf = open?.cloudId ? clouds.get(open.cloudId) : null;
-    const shown = input.comeback && !input.operator ? comebackOf(account.id, true)?.shown : null, claim = shown && now() < shown.claimUntil ? shown : null;
-    const reused = input.operator ? null : open && open.url && open.createdAt > now() - CHECKOUT_REUSE_MS && open.cart && sameCart(open.cart, cart) && (!claim || claim.checkoutId === open.id)
+    const reused = input.operator ? null : open && open.url && open.createdAt > now() - CHECKOUT_REUSE_MS && open.cart && sameCart(open.cart, cart)
       && (!open.cloudId || ((name === undefined || cloudOf?.name === name) && (item.color === undefined || cloudOf?.color === item.color))) ? open : null;
     const started = (within: number) => state.checkouts.filter(checkout => checkout.accountId === account.id && checkout.createdAt > now() - within).length;
     if (!reused && (started(3_600_000) >= config.checkoutsPerHour || started(CHECKOUT_BURST.windowMs) >= CHECKOUT_BURST.count)) fail(429, "rate_limited");
@@ -960,9 +938,8 @@ export function createBillingService(options: BillingServiceOptions) {
     store.commit(); sendNotices();
     try {
       const session = await provider.createCheckout({ checkoutId: entry.id, accountId: account.id, email: entry.email, customerId: owner.providerCustomerId, cart: lines, returnUrl: url, ...(trial ? { trialDays: trial } : {}),
-        ...(claim && config.comeback ? { discountCode: config.comeback.code } : {}), billing: { interval: cart.interval, amountCents: entry.amountCents, currency: config.currency } });
+        billing: { interval: cart.interval, amountCents: entry.amountCents, currency: config.currency } });
       entry.providerSessionId = session.sessionId;
-      if (claim) claim.checkoutId = entry.id;
       if (closureFor(account.id)) { entry.status = "expired"; entry.url = null; store.commit(); fail(409, "billing_active"); }
       entry.url = session.url; store.commit();
       return { v: 1, checkoutId: entry.id, checkoutUrl: session.url, cloudId: entry.cloudId, revives: entry.revive === true };
@@ -1482,8 +1459,6 @@ export function createBillingService(options: BillingServiceOptions) {
     trialDays: guarded((account: AccountRef | null) => trialDays(account)), quote: guarded((input: unknown) => quote(parsed(input), config)), checkout: guarded(checkout), handleWebhook: guarded(handleWebhook),
     subscriptions: guarded((accountId: string) => state.subscriptions.filter(sub => sub.accountId === accountId).map(view)), licenses: guarded(licenses), licenseCheck: guarded(licenseCheck), addMember: guarded(addMember), removeMember: guarded(removeMember),
     cancel: guarded((account: AccountRef, subscriptionId: string, survey?: CancelSurvey) => setCancel(account, subscriptionId, true, survey)), keep: guarded((account: AccountRef, subscriptionId: string) => setCancel(account, subscriptionId, false)),
-    comeback: guarded(comeback), revealComeback: guarded(revealComeback),
-    stoppedAt: guarded((subscriptionId: string) => { const sub = state.subscriptions.find(row => row.id === subscriptionId); return sub ? stoppedAt(sub) : null; }),
     feedback: guarded(feedback), retentionStep: guarded(retentionStep), cloudRetentionStep: guarded(cloudRetentionStep), retentionDiscount: guarded(retentionDiscount), previewChange: guarded(previewChange), change: guarded(change),
     operatorChange: guarded(operatorChange), setPeriodEnd: guarded(setPeriodEnd), moveRenewal: guarded(moveRenewal), endNow: guarded(endNow), mode,
     updateCard: guarded(async (account: AccountRef, subscriptionId: string, path?: string) => {
