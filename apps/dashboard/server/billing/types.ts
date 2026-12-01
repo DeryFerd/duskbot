@@ -15,6 +15,8 @@ export interface CreateCheckoutInput {
   returnUrl: string;
   /** a free trial before the first charge (dodo subscription_data.trial_period_days) */
   trialDays?: number;
+  /** a discount code made at the provider, applied on the checkout page */
+  discountCode?: string;
   /** local quote for the fake provider; never sent to dodo */
   billing?: { interval: "month" | "year" | null; amountCents: number; currency: string };
 }

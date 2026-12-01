@@ -412,3 +412,124 @@ it("logs the desktop's cancel flow steps for its own cloud, counts its survey an
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(winbacks()).toHaveLength(1);
 });
+
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+async function deliver(f: Fixture, deliveries: Array<{ headers: Record<string, string>; body: Buffer }>) {
+  for (const delivery of deliveries) expect((await fetch(`${f.origin}/v1/billing/webhooks/dodo`, { method: "POST", headers: { "content-type": "application/json", ...delivery.headers }, body: new Uint8Array(delivery.body) })).status).toBe(200);
+}
+async function cloudEntryOf(f: Fixture, cloudId: string | null) {
+  return ((await f.session()).clouds as Array<Record<string, unknown>>).find(c => c.id === cloudId)!;
+}
+const lastSession = (f: Fixture) => f.billing.fake!.sessions.get(f.snapshot().checkouts.at(-1)!.providerSessionId!)!;
+async function buyAndLapse(f: Fixture) {
+  expect((await f.request("checkout", { plan: "starter", source: "app_card" })).status).toBe(200);
+  await f.complete(f.snapshot().checkouts.length - 1); await f.reconcile();
+  const sub = f.billing.store.state.subscriptions.at(-1)!;
+  f.setTime(f.now() + 31 * DAY);
+  await deliver(f, f.billing.fake!.expire(sub.providerSubscriptionId!));
+  expect(sub.status).toBe("ended");
+  return sub;
+}
+
+it("with no come-back code there is no offer anywhere: no session field, the reveal answers null, a checkout carries no code", async () => {
+  const f = await fixture(); await f.signIn();
+  const sub = await buyAndLapse(f);
+  const entry = await cloudEntryOf(f, sub.cloudId);
+  expect(entry).toMatchObject({ status: "ended", stoppedAt: Math.min(sub.currentPeriodEnd!, sub.updatedAt) });
+  expect(entry.comeback).toBeUndefined();
+  expect(await f.request("comeback", { period: sub.id })).toEqual({ status: 200, data: { offer: null, cloudContractVersion: 1 } });
+  expect((await f.request("checkout", { plan: "starter", source: "app_card", offer: "comeback" })).status).toBe(200);
+  expect(lastSession(f).discountCode).toBeUndefined();
+  expect(f.snapshot().comebackOffers ?? []).toEqual([]);
+});
+
+it("offers a lapsed paying customer the come-back once per lapse, and a checkout within 48 hours of the reveal carries the code", async () => {
+  vi.stubEnv("DUSK_WINBACK_DISCOUNT_CODE", "COMEBACK15");
+  const f = await fixture(); await f.signIn();
+  expect((await f.request("checkout", { plan: "starter", source: "app_card" })).status).toBe(200);
+  await f.complete(); await f.reconcile();
+  const first = f.billing.store.state.subscriptions[0]!;
+  const running = await cloudEntryOf(f, first.cloudId);
+  expect(running.status).toBe("ready"); expect(running.comeback).toBeUndefined(); expect(running.stoppedAt).toBeUndefined();
+  expect((await f.request("comeback", { period: first.id })).data).toEqual({ offer: null, cloudContractVersion: 1 });
+
+  f.setTime(f.now() + 31 * DAY);
+  await deliver(f, f.billing.fake!.expire(first.providerSubscriptionId!));
+  expect(await cloudEntryOf(f, first.cloudId)).toMatchObject({ status: "ended", stoppedAt: Math.min(first.currentPeriodEnd!, first.updatedAt), comeback: { percent: 15, period: first.id } });
+
+  // before the reveal a come-back checkout is an ordinary one
+  expect((await f.request("checkout", { plan: "starter", source: "app_card", offer: "comeback" })).status).toBe(200);
+  expect(lastSession(f).discountCode).toBeUndefined();
+
+  expect((await f.request("comeback", { period: "sub_other" })).data).toEqual({ offer: null, cloudContractVersion: 1 });
+  expect((await f.request("comeback", {})).data).toEqual({ offer: null, cloudContractVersion: 1 });
+  const shownAt = f.now();
+  expect(await f.request("comeback", { period: first.id })).toEqual({ status: 200, data: { percent: 15, claimUntil: shownAt + 48 * HOUR, cloudContractVersion: 1 } });
+  expect((await f.request("comeback", { period: first.id })).data).toEqual({ offer: null, cloudContractVersion: 1 });
+  expect((await cloudEntryOf(f, first.cloudId)).comeback).toBeUndefined();
+  const other = await f.signIn("other@example.test");
+  expect((await f.request("comeback", { period: first.id }, other.token)).data).toEqual({ offer: null, cloudContractVersion: 1 });
+
+  // the page opened a moment ago without the code is not handed out again: this one carries it
+  const plain = f.snapshot().checkouts.at(-1)!;
+  const claimed = await f.request("checkout", { plan: "starter", source: "app_card", offer: "comeback" });
+  expect(claimed.status).toBe(200); expect(claimed.data.url).not.toBe(plain.url);
+  expect(lastSession(f).discountCode).toBe("COMEBACK15");
+  expect(f.snapshot().comebackOffers).toEqual([{ id: expect.any(String), accountId: first.accountId, period: first.id, shownAt, claimUntil: shownAt + 48 * HOUR, checkoutId: f.snapshot().checkouts.at(-1)!.id }]);
+  const sessions = f.billing.fake!.sessions.size;
+  expect((await f.request("checkout", { plan: "starter", source: "app_card", offer: "comeback" })).data.url).toBe(claimed.data.url);
+  expect(f.billing.fake!.sessions.size).toBe(sessions);
+
+  // past its 48 hours the offer is gone and a checkout goes ahead without it
+  f.setTime(shownAt + 48 * HOUR);
+  expect((await f.request("checkout", { plan: "starter", source: "app_card", offer: "comeback" })).status).toBe(200);
+  expect(lastSession(f).discountCode).toBeUndefined();
+
+  // coming back makes a new plan; its end is a new lapse with its own offer
+  await f.complete(f.snapshot().checkouts.length - 1); await f.reconcile();
+  const second = f.billing.store.state.subscriptions.at(-1)!;
+  expect(second.id).not.toBe(first.id); expect(second.status).toBe("active");
+  expect(((await f.session()).clouds as Array<Record<string, unknown>>).some(c => c.comeback)).toBe(false);
+  f.setTime(f.now() + 31 * DAY);
+  await deliver(f, f.billing.fake!.expire(second.providerSubscriptionId!));
+  expect((await cloudEntryOf(f, second.cloudId)).comeback).toEqual({ percent: 15, period: second.id });
+  expect((await f.request("comeback", { period: first.id })).data).toEqual({ offer: null, cloudContractVersion: 1 });
+  expect((await f.request("comeback", { period: second.id })).data).toEqual({ percent: 15, claimUntil: f.now() + 48 * HOUR, cloudContractVersion: 1 });
+});
+
+it("offers no come-back on a failed payment: the cloud is stopped since the failure and its way back is the card", async () => {
+  vi.stubEnv("DUSK_WINBACK_DISCOUNT_CODE", "COMEBACK15");
+  const f = await fixture(); await f.signIn();
+  expect((await f.request("checkout", { plan: "starter", source: "app_card" })).status).toBe(200);
+  await f.complete(); await f.reconcile();
+  const sub = f.billing.store.state.subscriptions[0]!;
+  f.setTime(f.now() + 1000);
+  await deliver(f, f.billing.fake!.fail(sub.providerSubscriptionId!));
+  const failedAt = f.now();
+  f.setTime(f.now() + DAY);
+  const entry = await cloudEntryOf(f, sub.cloudId);
+  expect(entry).toMatchObject({ status: "payment_problem", stoppedAt: failedAt }); expect(entry.comeback).toBeUndefined();
+  expect((await f.request("comeback", { period: sub.id })).data).toEqual({ offer: null, cloudContractVersion: 1 });
+});
+
+it("offers no come-back to an account that never paid: a trial that ended unpaid", async () => {
+  vi.stubEnv("DUSK_WINBACK_DISCOUNT_CODE", "COMEBACK15"); vi.stubEnv("DUSK_TRIAL_DAYS", "3");
+  const f = await fixture(); await f.signIn();
+  expect((await f.request("checkout", { plan: "starter", source: "app_card" })).status).toBe(200);
+  await f.complete(); await f.reconcile();
+  const sub = f.billing.store.state.subscriptions[0]!;
+  expect(sub.trialEndsAt).toBeDefined();
+  f.setTime(sub.trialEndsAt! + 1000);
+  await deliver(f, f.billing.fake!.fail(sub.providerSubscriptionId!));
+  let entry = await cloudEntryOf(f, sub.cloudId);
+  expect(entry).toMatchObject({ status: "payment_problem", stoppedAt: sub.trialEndsAt }); expect(entry.comeback).toBeUndefined();
+  f.setTime(f.now() + 8 * DAY);
+  await deliver(f, f.billing.fake!.expire(sub.providerSubscriptionId!));
+  expect(sub.status).toBe("ended");
+  entry = await cloudEntryOf(f, sub.cloudId);
+  expect(entry).toMatchObject({ status: "ended", stoppedAt: sub.trialEndsAt }); expect(entry.comeback).toBeUndefined();
+  expect((await f.request("comeback", { period: sub.id })).data).toEqual({ offer: null, cloudContractVersion: 1 });
+  expect((await f.request("checkout", { plan: "starter", source: "app_card", offer: "comeback" })).status).toBe(200);
+  expect(lastSession(f).discountCode).toBeUndefined();
+});

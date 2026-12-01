@@ -62,7 +62,8 @@ export function createAdminRoutes(ctx: BillingContext) {
     const state = c.status === "running" ? (clouds.view(c).waking ? "waking" : "awake") : c.wantPower === "on" ? "waking" : "asleep";
     return { state, since: c.powerSince, sleeps: true as const };
   }
-  function cloudEntry(account: AccountRef, c: StoredCloud) {
+  /** `comeback`: the account's unrevealed come-back offer, shown on the cloud of the plan whose end it is for */
+  function cloudEntry(account: AccountRef, c: StoredCloud, comeback: { period: string; percent: number } | null = null) {
     const view = clouds.view(c), sub = service.subscriptions(account.id).find(s => s.id === c.subscriptionId);
     const isPrimary = primary(account)?.id === c.id, power = managedPower(c);
     const ended = ["destroyed", "destroying", "error"].includes(view.status) || sub?.status === "ended" && !c.review;
@@ -71,6 +72,7 @@ export function createAdminRoutes(ctx: BillingContext) {
     const status = ended ? "ended" : owing ? "payment_problem" : power ? "ready" : view.status === "provisioning" ? "setting_up" : view.status === "running" ? "ready" : ["sleeping", "suspended"].includes(view.status) ? "stopped" : view.status;
     const tier = sub?.bundle ?? config.bundles.find(b => b.cart.desktop.kind === c.kind)?.id ?? "custom";
     const runs = sub && sub.status !== "ended" && sub.status !== "pending" && sub.currentPeriodEnd !== null && sub.currentPeriodEnd > now();
+    const stopped = status === "ended" || status === "payment_problem" ? (sub && ["ended", "payment_problem"].includes(sub.status) ? service.stoppedAt(sub.id) : null) ?? c.endedAt ?? c.updatedAt : null;
     return { id: c.id, name: c.name, color: c.color, role: "owner", tier, runsOn: "cloud", status, origin: c.origin, teamId: null, primary: isPrimary, managed: true,
       ...(c.backend ? { provider: "managed" } : {}), ...(power ? { power } : {}), ...entitlementOf(c),
       ...(status === "setting_up" ? { setup: { step: c.setupStep ?? "reserving", progress: ({ reserving: 0.15, storage: 0.4, starting: 0.65, checking: 0.9 })[c.setupStep ?? "reserving"] } } : {}),
@@ -79,6 +81,8 @@ export function createAdminRoutes(ctx: BillingContext) {
       removable: status === "ended" || status === "checkout",
       ...(isPrimary && runs ? { renewal: { trial: sub.trialEndsAt !== undefined, endsAt: sub.cancelAtPeriodEnd ? sub.currentPeriodEnd : null, keptDays: config.graceDays } } : {}),
       ...(owing ? { payment: { fixBy: sub!.fixBy!, ...(sub!.trialUnpaid ? { trial: true } : {}) } } : {}),
+      ...(stopped === null ? {} : { stoppedAt: stopped }),
+      ...(status === "ended" && comeback && sub?.id === comeback.period ? { comeback: { percent: comeback.percent, period: comeback.period } } : {}),
       cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false, renewsAt: sub?.currentPeriodEnd ?? null };
   }
   /** `moves`: the app may move this computer's (or a server's) bots into this ready Cloud by itself; only its owner's */
@@ -97,9 +101,9 @@ export function createAdminRoutes(ctx: BillingContext) {
     const open = openCheckout(account), blocked = open && !open.url ? "checkout_open" : clouds.list(account.id, true).filter(c => c.status !== "destroyed" && c.id !== open?.cloudId).length >= config.maxCloudsPerAccount ? "cap" : null;
     const summary = c && c.status !== "checkout" ? machineSummary(c, true) : undefined;
     const team = ctx.teams.membership(account), teams = team && team.role === "member" ? [{ id: team.cloud.id, name: team.team, role: "member", machine: machineSummary(team.cloud, false) }] : [];
-    const openPlan = open?.cart ? service.quote(open.cart).bundle : null;
+    const openPlan = open?.cart ? service.quote(open.cart).bundle : null, comeback = service.comeback(account, ctx.checkoutOpen);
     return { entitlement: active ? state.entitlement : { plan: "free", status: "inactive", expiresAt: null, version: state.entitlement.version },
-      ...(summary ? { cloud: summary } : {}), teams, clouds: list.map(c => cloudEntry(account, c)).sort((a, b) => Number(b.primary) - Number(a.primary)), canAdd: !blocked, ...(blocked ? { addBlocked: blocked } : {}),
+      ...(summary ? { cloud: summary } : {}), teams, clouds: list.map(c => cloudEntry(account, c, comeback)).sort((a, b) => Number(b.primary) - Number(a.primary)), canAdd: !blocked, ...(blocked ? { addBlocked: blocked } : {}),
       ...(!active ? { offer: { plans: publicConfig(service.trialDays(account)).plans, recommended: "pro", ...(open && openPlan ? { checkout: { plan: openPlan, openUntil: open.openUntil } } : {}) } } : {}), license: service.licenseCheck(account) };
   }
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
@@ -108,7 +112,7 @@ export function createAdminRoutes(ctx: BillingContext) {
     if (!path.startsWith("/api/cloud/desktop/")) return false;
     const route = path.slice("/api/cloud/desktop/".length);
     // identity, devices and the session belong to the accounts service
-    if (!/^(?:license|checkout|clouds|clouds\/[^/]+(?:\/(?:hide|cancel|keep|ai-signins))?|feedback|upgrade|upgrade\/preview|pairing|teams\/[^/]+\/pairing|wake|resize-now|moved-to|backup)$/.test(route)) return false;
+    if (!/^(?:license|checkout|comeback|clouds|clouds\/[^/]+(?:\/(?:hide|cancel|keep|ai-signins))?|feedback|upgrade|upgrade\/preview|pairing|teams\/[^/]+\/pairing|wake|resize-now|moved-to|backup)$/.test(route)) return false;
     try {
       const match = /^Bearer (omc_[A-Za-z0-9_-]{43})$/.exec(req.headers.authorization ?? "");
       const account = match ? await ctx.accounts.fromBearer(req) : null;
@@ -149,6 +153,7 @@ export function createAdminRoutes(ctx: BillingContext) {
       }
       if (method !== "POST") throw new BillingError(404, "not_found");
       const data = await body(req);
+      if (route === "comeback") return send(service.revealComeback(account, typeof data.period === "string" ? data.period : "", ctx.checkoutOpen) ?? { offer: null });
       if (!ctx.checkoutOpen && ["checkout", "clouds", "upgrade", "upgrade/preview"].includes(route)) throw new BillingError(503, "checkout_soon");
       if (route === "checkout" || route === "clouds") {
         const add = route === "clouds", cart = bundleCart(add ? data.tier : data.plan, add ? data.interval : "month");
@@ -157,7 +162,7 @@ export function createAdminRoutes(ctx: BillingContext) {
         if (!add && service.subscriptions(account.id).some(s => s.status !== "ended")) throw new BillingError(409, "already_subscribed");
         const name = add ? cloudName(data.name) : undefined;
         const swatch = !add || data.color === undefined ? null : color(data.color);
-        const answer = await service.checkout(account, { kind: "cart", cart, ...(name ? { name } : {}), ...(swatch ? { color: swatch } : {}) }, { source });
+        const answer = await service.checkout(account, { kind: "cart", cart, ...(name ? { name } : {}), ...(swatch ? { color: swatch } : {}) }, { source, comeback: data.offer === "comeback" });
         return send(add ? { cloudId: answer.cloudId, checkoutUrl: answer.checkoutUrl } : { url: answer.checkoutUrl });
       }
       if (route === "feedback") {
