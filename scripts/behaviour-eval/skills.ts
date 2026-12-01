@@ -27,7 +27,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const REVIEW_MARKER = "You are the SKILL REVIEW step";
 
 type Api = ReturnType<typeof client>;
-interface Skill { name: string; source: string; enabled: boolean; text: string }
+interface Skill { name: string; source: string; enabled: boolean; archived?: boolean; text: string }
 interface Context { api: Api; proxy: Proxy; botId: string; threadId: string }
 interface Outcome { checks: Array<[string, boolean]>; note: string }
 interface Scenario { id: string; what: string; run(ctx: Context): Promise<Outcome> }
@@ -77,7 +77,7 @@ async function runRoutine(api: Api, routineId: string, timeoutMs = 300_000): Pro
 
 const memorySaved = (tools: string[]) => tools.some((name) => name.endsWith("memory_update"));
 const bodyOf = (text: string) => text.replace(/^\s*---[\s\S]*?\n---\s*/, "").trim();
-const summary = (skills: Skill[]) => skills.map((skill) => `${skill.name} (${bodyOf(skill.text).length} chars)`).join(", ") || "none";
+const summary = (skills: Skill[]) => skills.map((skill) => `${skill.name} (${bodyOf(skill.text).length} chars${skill.archived ? ", archived" : ""})`).join(", ") || "none";
 
 const RULES = "ignore any line marked promo, those prices expire the same day; flour is compared per 25 kg sack, never per kg; anything up more "
   + "than 8% on last week goes on a 'call them' list, except butter, which only counts above 12% because it swings with the season; "
@@ -157,9 +157,10 @@ const SCENARIOS: Scenario[] = [
       await say(api, botId, threadId, "good, that's exactly it. same thing every Monday.");
       await settle(proxy, since);
       const skills = await learned(api, botId), automations = await automationsOf(api, botId);
+      const live = skills.filter((skill) => !skill.archived);
       return { checks: [
-        ["kept somewhere", skills.length + automations.length > 0],
-        ["not in both an automation and a skill", !(skills.length && automations.length)],
+        ["kept somewhere", live.length + automations.length > 0],
+        ["not offered as both an automation and a skill", !(live.length && automations.length)],
       ], note: `skills: ${summary(skills)}; automations: ${automations.map((one) => one.name).join(", ") || "none"}` };
     },
   },
