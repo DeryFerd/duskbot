@@ -10,8 +10,8 @@ import { withoutEchoedPrompt } from "../shared/failed-turn.ts"; import type { Ro
 import { activeRunsOf, catchUpMsOf, enabledHereOf, missedError, nextDueOf, schedulerDueOf, upcomingOf, wakeHoldOf } from "./routine-due.ts"; import { dropQuietFields, nextTicks, quietPatch, stripOf } from "./routine-quiet.ts";
 import { startDueTimer, type DueTimer } from "./due-timer.ts";
 import type { GroupGoalRunStatus } from "../shared/group-goal-run.ts";
-import { intervalAllowsOccurrence, intervalHasRestrictions, isSameLocalDay, latestIntervalOccurrence } from "./routine-intervals.ts";
-import { initialOccurrence, limitResetOccurrence, mergeScheduleUpdate, nextOccurrence, RoutineScheduleError, type RoutineSchedule, type RoutineScheduleInput } from "./routine-schedules.ts";
+import { intervalHasRestrictions, latestIntervalOccurrence } from "./routine-intervals.ts";
+import { initialOccurrence, intervalDispatch, limitResetOccurrence, mergeScheduleUpdate, nextOccurrence, RoutineScheduleError, type RoutineSchedule, type RoutineScheduleInput } from "./routine-schedules.ts";
 import { runsOnce } from "../shared/limit-reset.ts";
 import {
   isRoutineProblemRun, type RoutineQuietFields, type RoutineQuietInput, type RoutineAccess, type RoutineChain, type RoutineCheck, type RoutineContextAttachment, type RoutineDelivery, type RoutineIntervalWindow, type RoutineRetryCause,
@@ -1083,36 +1083,13 @@ export class RoutineManager {
           ? this.routines.find((routine) => routine.id === run.routineId)
           : undefined;
         if (definition?.schedule.type === "interval") {
-          const latest = latestIntervalOccurrence(definition.schedule, now);
+          const decision = intervalDispatch(definition.schedule, now);
           let changed = false;
-          if (latest !== null && latest > run.scheduledFor) {
-            run.scheduledFor = latest;
-            changed = true;
-          }
-          const requiresCurrentDayOccurrence =
-            definition.schedule.weekdays !== undefined || definition.schedule.window !== undefined;
-          const mayDispatch = intervalAllowsOccurrence(definition.schedule, now) &&
-            (!requiresCurrentDayOccurrence || (latest !== null && isSameLocalDay(latest, now)));
-          if (!mayDispatch) {
-            const next = nextOccurrence(definition.schedule, now);
-            if (next === null) {
-              this.failRun(run, "The routine ended before this scheduled run could start", "missed", undefined, "missed");
-              continue;
-            }
-            if (run.retryAt !== next) {
-              run.retryAt = next;
-              changed = true;
-            }
-            if (changed) {
-              this.saveLater();
-              this.emitRun(run);
-            }
-            continue;
-          }
-          if (changed) {
-            this.saveLater();
-            this.emitRun(run);
-          }
+          if (decision.latest !== null && decision.latest > run.scheduledFor) { run.scheduledFor = decision.latest; changed = true; }
+          if (decision.kind === "ended") { this.failRun(run, "The routine ended before this scheduled run could start", "missed", undefined, "missed"); continue; }
+          if (decision.kind === "wait" && run.retryAt !== decision.retryAt) { run.retryAt = decision.retryAt; changed = true; }
+          if (changed) { this.saveLater(); this.emitRun(run); }
+          if (decision.kind === "wait") continue;
         }
         const checked = triggerSource === "webhook" || run.checkKey ? undefined : this.routines.find((routine) => routine.id === run.routineId && routine.checks);
         if (checked) {
