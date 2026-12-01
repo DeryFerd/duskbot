@@ -115,6 +115,21 @@ describe("what a bot may write as a skill", () => {
     expect(learning.draftVerdict(bot, { action: "create", skillMd: SKILL("expense-filing") })).toEqual({ ok: true });
   });
 
+  it("archives a bot's own skill made before the automation that now holds the same work, never a pinned or written one", () => {
+    const bot = newBot();
+    install(bot, "morning-web-brief", learnSource("conversation"));
+    install(bot, "web-brief-notes", learnSource("conversation"));
+    install(bot, "morning-brief", WRITTEN_SKILL_SOURCE);
+    install(bot, "expense-filing", learnSource("conversation"));
+    skillCurator.written(bot, "web-brief-notes", { pinned: true });
+    expect(learning.retireCopies(bot)).toEqual(["morning-web-brief"]);
+    expect(listSkills(bot).map((skill) => [skill.name, skill.enabled, skill.archived ?? false])).toEqual([
+      ["expense-filing", true, false], ["morning-brief", true, false], ["morning-web-brief", false, true], ["web-brief-notes", true, false],
+    ]);
+    expect(readSkillJournal(bot).at(-1)).toEqual(expect.objectContaining({ kind: "archived", name: "morning-web-brief", actor: "curator" }));
+    expect(learning.retireCopies(bot)).toEqual([]);
+  });
+
   it("refuses the review's bloated draft before anything is staged", () => {
     const bot = newBot();
     const bloated = SKILL("expense-filing", "x".repeat(3_100));

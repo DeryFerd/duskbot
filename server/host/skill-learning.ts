@@ -1,5 +1,5 @@
-import { skillCurator } from "../skill-curator.ts";
-import { checkSkillDraft, type DraftAutomation, type DraftVerdict } from "../skill-draft-check.ts";
+import { botMade, skillCurator } from "../skill-curator.ts";
+import { automationFor, checkSkillDraft, type DraftAutomation, type DraftVerdict } from "../skill-draft-check.ts";
 import { appendSkillJournal } from "../skill-journal.ts";
 import { REVIEW_SKILL_SOURCE } from "../skill-learn.ts";
 import type { ReviewChange, ReviewSkill } from "../skill-review.ts";
@@ -30,10 +30,32 @@ export function createSkillLearning(deps: SkillLearningDeps) {
           else appendSkillJournal({ botId, name, kind: "archived", actor: "curator", before: text, after: text });
         }
         for (const name of plan.restored) appendSkillJournal({ botId, name, kind: "restored", actor: "person", before: null, after: null });
+        retireCopies(botId);
       } catch (error) {
         console.warn(`skill curator: ${botId}: ${(error as Error).message}`);
       }
     }
+  }
+
+  /** Archives the bot's own skills that restate one of its automations, whichever came first: the automation's
+   * instructions are what runs, and a second copy drifts. Pinned skills stay. */
+  function retireCopies(botId: string): string[] {
+    const automations = deps.automations(botId);
+    if (!automations.length) return [];
+    const retired: string[] = [];
+    for (const skill of listSkills(botId)) {
+      if (!skill.enabled || skill.pinned || !botMade(skill) || !automationFor(skill.name, skill.description, automations)) continue;
+      const text = readSkillFile(botId, skill.name);
+      const result = setSkillEnabled(botId, skill.name, false);
+      if ("error" in result) {
+        console.warn(`skill curator: could not archive "${skill.name}" for ${botId}: ${result.error}`);
+        continue;
+      }
+      skillCurator.archive(botId, skill.name);
+      appendSkillJournal({ botId, name: skill.name, kind: "archived", actor: "curator", before: text, after: text });
+      retired.push(skill.name);
+    }
+    return retired;
   }
 
   /** Whether a bot may write this skill: not a copy of an automation or another skill, and only the rules a model needs. A
@@ -69,6 +91,8 @@ export function createSkillLearning(deps: SkillLearningDeps) {
     automations: deps.automations,
 
     draftVerdict,
+
+    retireCopies,
 
     /** Stages a review change as the review's own skill; `before` is the text an update replaces. */
     stage(botId: string, change: ReviewChange) {

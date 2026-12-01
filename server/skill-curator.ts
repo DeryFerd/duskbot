@@ -53,6 +53,8 @@ export interface SkillCurator {
   /** Bot-made skills idle long enough to sit at the end of the index. */
   stale(botId: string): Set<string>;
   usage(botId: string): Map<string, SkillUsage>;
+  /** Marks a skill archived now, unless it is pinned or already archived; the caller switches it off. */
+  archive(botId: string, name: string): boolean;
   /** The person switched an archived skill back on: it comes back pinned. */
   restore(botId: string, name: string): void;
   /** Moves the clocks forward and says which skills to switch off; the caller switches them off. */
@@ -135,6 +137,14 @@ export function createSkillCurator(options: { statePath: string; now?: () => num
         ...(clock.archivedAt ? { archivedAt: clock.archivedAt } : {}),
         ...(clock.pinned ? { pinned: true as const } : {}),
       }]));
+    },
+    archive(botId, name) {
+      const own = clocks(botId);
+      const clock = (own[name] ??= { seenAt: now() });
+      if (clock.pinned || clock.archivedAt) return false;
+      clock.archivedAt = now();
+      save();
+      return true;
     },
     restore(botId, name) {
       const own = state()[botId];

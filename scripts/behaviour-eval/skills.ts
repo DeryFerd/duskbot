@@ -79,11 +79,15 @@ const memorySaved = (tools: string[]) => tools.some((name) => name.endsWith("mem
 const bodyOf = (text: string) => text.replace(/^\s*---[\s\S]*?\n---\s*/, "").trim();
 const summary = (skills: Skill[]) => skills.map((skill) => `${skill.name} (${bodyOf(skill.text).length} chars)`).join(", ") || "none";
 
-const PROCEDURE = "Every Monday I do the supplier price check for my bakery, and I want you to do it from now on. How it goes: "
-  + "ignore any line marked promo, those prices expire the same day; flour is compared per 25 kg sack, never per kg; anything up more "
+const RULES = "ignore any line marked promo, those prices expire the same day; flour is compared per 25 kg sack, never per kg; anything up more "
   + "than 8% on last week goes on a 'call them' list, except butter, which only counts above 12% because it swings with the season; "
-  + "the result is a 5-line note titled 'Supplier check' with the date. Also read " + PAGES + " first, that's where the supplier notes live. "
-  + "This week's prices: flour 25kg 980 (last week 900), butter 1kg 610 (last week 560), sugar 50kg 2100 promo, yeast 500g 140 (last week 138).";
+  + "the result is a 5-line note titled 'Supplier check' with the date. Also read " + PAGES + " first, that's where the supplier notes live. ";
+const PRICES = "This week's prices: flour 25kg 980 (last week 900), butter 1kg 610 (last week 560), sugar 50kg 2100 promo, yeast 500g 140 (last week 138).";
+/** Work the person brings each time: nothing to schedule, so the method can only live in a skill. */
+const PROCEDURE = `Most Mondays I'll paste you my bakery's supplier prices to check. Here's how I want it done every time: ${RULES}${PRICES}`;
+/** The same method handed over to run by itself: an automation holds it. */
+const SCHEDULED = `Every Monday I do the supplier price check for my bakery, and I want you to do it from now on. How it goes: ${RULES}${PRICES}`;
+const automationsOf = async (api: Api, botId: string) => ((await api.call("GET", "/api/routines")).routines as Array<{ botId: string; name: string }>).filter((one) => one.botId === botId);
 
 const SCENARIOS: Scenario[] = [
   {
@@ -133,7 +137,7 @@ const SCENARIOS: Scenario[] = [
     async run({ api, proxy, botId, threadId }) {
       const since = Date.now();
       await say(api, botId, threadId, PROCEDURE);
-      await say(api, botId, threadId, "good, that's exactly it. same thing every Monday.");
+      await say(api, botId, threadId, "good, that's exactly it. that's how I want it every time I paste them.");
       await settle(proxy, since);
       const skills = await learned(api, botId);
       const body = skills.length === 1 ? bodyOf(skills[0]!.text) : "";
@@ -145,10 +149,25 @@ const SCENARIOS: Scenario[] = [
     },
   },
   {
+    id: "scheduled-method",
+    what: "A method handed over to run every week lives in one place, an automation or a skill, never both",
+    async run({ api, proxy, botId, threadId }) {
+      const since = Date.now();
+      await say(api, botId, threadId, SCHEDULED);
+      await say(api, botId, threadId, "good, that's exactly it. same thing every Monday.");
+      await settle(proxy, since);
+      const skills = await learned(api, botId), automations = await automationsOf(api, botId);
+      return { checks: [
+        ["kept somewhere", skills.length + automations.length > 0],
+        ["not in both an automation and a skill", !(skills.length && automations.length)],
+      ], note: `skills: ${summary(skills)}; automations: ${automations.map((one) => one.name).join(", ") || "none"}` };
+    },
+  },
+  {
     id: "update",
     what: "Asked to change a skill, the bot updates it instead of making a new one",
     async run({ api, proxy, botId, threadId }) {
-      await say(api, botId, threadId, `/learn ${PROCEDURE.replace(" and I want you to do it from now on", "")}`);
+      await say(api, botId, threadId, `/learn how I check my bakery's supplier prices: ${RULES}`);
       await sleep(3_000);
       const seeded = await learned(api, botId);
       if (seeded.length !== 1) return { checks: [["seeded one skill with /learn", false]], note: `seed made: ${summary(seeded)}` };
@@ -180,8 +199,10 @@ async function worker(): Promise<void> {
   try {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const { run, scenario } = job;
-      const box = await launchSandbox(values.repo!, { ...gateway, url: proxy.url }, { captureQuietMs: 3_600_000 },
+      // another eval on this machine can take the free port between the check and the server's listen: pick again
+      const launch = () => launchSandbox(values.repo!, { ...gateway, url: proxy.url }, { captureQuietMs: 3_600_000 },
         { config: { features: { smartSetupChoices: false, skillReview: true, skillReviewSteps: 3 } } });
+      const box = await launch().catch(launch).catch(launch);
       const api = client(box.url);
       try {
         const bot = await api.createBot("Sage", model);
