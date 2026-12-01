@@ -85,7 +85,12 @@ beforeEach(async () => {
     if (task) return switchResponse?.promise ?? json({ bot: bot(task[1]!, `fresh-${task[1]}`) });
     if (path === "/api/bots/bot/tasks" || path === "/api/groups/room/tasks") return newTaskResponse?.promise ?? json({});
     if (path.startsWith("/api/groups/room/tasks/room-b")) return json({ group: room("b", "fresh-room-b") });
-    if (path === "/api/bots/bot/messages" || path === "/api/groups/room/messages") sends.push(JSON.parse(String(init?.body)));
+    if (path === "/api/bots/bot/messages" || path === "/api/groups/room/messages") {
+      // a confirmed receipt, or the send is asked again and lands in a later test's sends
+      const sent = JSON.parse(String(init?.body)) as { threadId: string; sendId: string };
+      sends.push(sent);
+      return json({ ok: true, threadId: sent.threadId, message: { id: `sent-${sent.sendId}` } });
+    }
     if (path === "/api/instances") return json({ instances: [] });
     if (path.startsWith("/api/routines?since=")) return json({ routines: [], runs: [] });
     if (path === "/api/webhooks") return json({ webhooks: [], attempts: [] });
