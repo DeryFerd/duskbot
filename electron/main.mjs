@@ -2457,7 +2457,7 @@ function createWindow({ deferNavigation = false } = {}) {
               });
             }
             const [initialCapabilities, healthResponse, ownerMutationResponse] = await Promise.all([
-              window.duskDesktop.getCapabilities(),
+              (async () => { for (const end = Date.now() + 20000; ; await new Promise((wait) => setTimeout(wait, 250))) { const next = await window.duskDesktop.getCapabilities(); if (!["starting", "checking"].includes(next.localComputer?.status) || Date.now() > end) return next; } })(),
               fetch("/api/health"),
               fetch("/api/auth/stream-ticket", { method: "POST" }),
             ]);
