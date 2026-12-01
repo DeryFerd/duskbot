@@ -62,7 +62,7 @@ export function trigramMatchQuery(needle: string): string | null {
  * only a value with other characters (its byte length differs from its character length) pays for the JavaScript call.
  */
 const holdsNeedle = (column: string) =>
-  `(instr(lower(${column}), ?) > 0 OR (length(CAST(${column} AS BLOB)) <> length(${column}) AND instr(dusk_lower(${column}), ?) > 0))`;
+  `(lower(${column}) LIKE ? ESCAPE '\\' OR (length(CAST(${column} AS BLOB)) <> length(${column}) AND instr(dusk_lower(${column}), ?) > 0))`;
 
 export function searchMessagesInDatabase(database: DatabaseSync, query: string, limit = 40, threadId?: string): SearchHit[] {
   const needle = query.trim().toLowerCase();
@@ -78,7 +78,8 @@ export function searchMessagesInDatabase(database: DatabaseSync, query: string, 
       `   OR (kind = 'activity' AND tool_name IS NOT NULL AND tool_name NOT LIKE 'recovery:%' AND ${holdsNeedle("tool_name")})) ` +
       "ORDER BY at DESC LIMIT ?",
   );
-  const parameters = [...(threadId ? [threadId] : []), ...(trigrams ? [trigrams] : []), needle, needle, needle, needle, limit];
+  const pattern = `%${needle.replace(/([\\%_])/g, "\\$1")}%`;
+  const parameters = [...(threadId ? [threadId] : []), ...(trigrams ? [trigrams] : []), pattern, needle, pattern, needle, limit];
   const rows = statement.all(...parameters) as Array<{
     thread_id: string;
     id: string;
