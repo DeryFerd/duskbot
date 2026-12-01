@@ -47,7 +47,7 @@ brackets. Cloud is 20 Mbit/s.
 Without ffmpeg (`cloud-jpeg`, 80 ms): scroll 25.9 to 32.9 frames per second, the first press 176 to 94 ms, the rest within
 a few ms; its frame gap p95 rose from 53 to 79 ms because 20 Mbit/s carries only about 25 of its 100 KB frames a second
 and the window now waits for the link instead of the round trip. The loading bar row is the server's nav word before;
-after, the panel shows the bar when Enter is pressed (`BrowserPanel.loading.dom.test.ts`).
+after, the panel shows the bar when Enter is pressed (`src/components/BrowserPanel.loading.dom.test.ts`).
 
 Locally nothing moved beyond the run-to-run spread: a loopback stream already ran at Chromium's rate. Latency while
 holding the browser is the round trip plus about 15 ms on every path, so it is bounded by the network, not the code.
