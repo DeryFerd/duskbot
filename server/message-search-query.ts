@@ -93,7 +93,7 @@ const MAX_WINDOWS = 8;
 export function trigramMatchQuery(needle: string): string | null {
   const characters = Array.from(needle);
   const windows = characters.length - 2;
-  if (windows < 1 || needle.includes("̇")) return null;
+  if (windows < 1 || needle.includes("\u0307")) return null;
   const starts = new Set(Array.from({ length: Math.min(windows, MAX_WINDOWS) }, (_, i) =>
     windows <= MAX_WINDOWS ? i : Math.round((i * (windows - 1)) / (MAX_WINDOWS - 1))));
   const groups = [...starts].map((start) => {
@@ -106,21 +106,29 @@ export function trigramMatchQuery(needle: string): string | null {
   return groups.join(" AND ");
 }
 
+/**
+ * Whether a column, lowercased by JavaScript's toLowerCase() as the needle is, holds the needle. SQLite's own lower()
+ * folds A-Z only, so "Привет" would never find "Привет" with it alone; it agrees with toLowerCase() on ASCII text, so
+ * only a value with other characters (its byte length differs from its character length) pays for the JavaScript call.
+ */
+const holdsNeedle = (column: string) =>
+  `(instr(lower(${column}), ?) > 0 OR (length(CAST(${column} AS BLOB)) <> length(${column}) AND instr(dusk_lower(${column}), ?) > 0))`;
+
 export function searchMessagesInDatabase(database: DatabaseSync, query: string, limit = 40, threadId?: string): SearchHit[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
-  // SQLite's own lower() and LIKE fold ASCII letters only, so "Привет" would never find "Привет".
   database.function("dusk_lower", { deterministic: true }, (value) => (typeof value === "string" ? value.toLowerCase() : null));
-  const trigrams = trigramMatchQuery(needle);
+  // One conversation's rows are few and indexed by thread already; asking the trigram index first only adds its work.
+  const trigrams = threadId ? null : trigramMatchQuery(needle);
   const scope = threadId ? "thread_id = ? AND " : "";
   const candidates = trigrams ? "rowid IN (SELECT rowid FROM messages_search WHERE messages_search MATCH ?) AND " : "";
   const statement = database.prepare(
     "SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, json_extract(json, '$.from.name') AS from_name FROM messages " +
-      `WHERE ${scope}${candidates}((kind = 'text' AND text IS NOT NULL AND instr(dusk_lower(text), ?) > 0) ` +
-      "   OR (kind = 'activity' AND tool_name IS NOT NULL AND tool_name NOT LIKE 'recovery:%' AND instr(dusk_lower(tool_name), ?) > 0)) " +
+      `WHERE ${scope}${candidates}((kind = 'text' AND text IS NOT NULL AND ${holdsNeedle("text")}) ` +
+      `   OR (kind = 'activity' AND tool_name IS NOT NULL AND tool_name NOT LIKE 'recovery:%' AND ${holdsNeedle("tool_name")})) ` +
       "ORDER BY at DESC LIMIT ?",
   );
-  const parameters = [...(threadId ? [threadId] : []), ...(trigrams ? [trigrams] : []), needle, needle, limit];
+  const parameters = [...(threadId ? [threadId] : []), ...(trigrams ? [trigrams] : []), needle, needle, needle, needle, limit];
   const rows = statement.all(...parameters) as Array<{
     thread_id: string;
     id: string;
