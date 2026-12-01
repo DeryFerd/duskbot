@@ -14,7 +14,7 @@ async function fixture(t, options = {}) {
     sessionStatus: 200, invalidIdentity: false, invalidEntitlement: false, badUrl: false, failWrite: false, slowToken: null,
     entitlement: { plan: "free", status: "inactive", expiresAt: null, version: 0 }, timer: null, delay: null, cloud: undefined, expiresIn: 600,
     disk: { status: 404, body: "<!doctype html>not here" }, x: { status: 404, body: { error: "unsupported" } }, pages: { status: 404, body: { error: "unsupported" } }, xIndex: { status: 404, body: { error: "not_found" } }, sessionPage: null, sessionError: null, tokenPage: null, publicConfig: { status: 404, body: { error: "not_found" } },
-    offer: undefined, checkout: { status: 404, body: "<!doctype html>not here" }, comeback: { status: 200, body: { offer: null } }, interest: { status: 200, body: { ok: true } },
+    offer: undefined, checkout: { status: 404, body: "<!doctype html>not here" }, interest: { status: 200, body: { ok: true } },
     upgradePreview: { status: 404, body: { error: "not_found" } }, upgrade: { status: 404, body: { error: "not_found" } }, teams: undefined, teamPairing: { status: 404, body: { error: "not_found" } }, moved: { status: 404, body: { error: "not_found" } }, moveStatus: { status: 404, body: { error: "not_found" } },
     // the session's `clouds` absent, as an older Admin sends it
     clouds: undefined,
@@ -44,7 +44,7 @@ async function fixture(t, options = {}) {
     if (req.url === "/api/cloud/desktop/services/x-index" && req.headers.authorization === `Bearer ${accessToken}`) return send(f.xIndex.status, f.xIndex.body);
     if (req.url === "/api/cloud/desktop/moved" && req.method === "POST" && req.headers.authorization === `Bearer ${accessToken}`) return send(f.moved.status, f.moved.body);
     if (req.url === "/api/cloud/desktop/move-status" && req.method === "POST" && req.headers.authorization === `Bearer ${accessToken}`) return send(f.moveStatus.status, f.moveStatus.body);
-    for (const [route, answer] of [["/api/cloud/desktop/checkout", f.checkout], ["/api/cloud/desktop/comeback", f.comeback], ["/api/cloud/desktop/interest", f.interest],
+    for (const [route, answer] of [["/api/cloud/desktop/checkout", f.checkout], ["/api/cloud/desktop/interest", f.interest],
       ["/api/cloud/desktop/upgrade/preview", f.upgradePreview], ["/api/cloud/desktop/upgrade", f.upgrade]]) {
       if (req.url !== route || req.method !== "POST" || req.headers.authorization !== `Bearer ${accessToken}`) continue;
       if (typeof answer.body === "string") { res.writeHead(answer.status, { "content-type": "text/html" }); return res.end(answer.body); }
@@ -987,28 +987,6 @@ function renewingClouds(f, renewal = { trial: true, endsAt: null, keptDays: 3 })
   return [{ id: TEAM_CLOUD, name: "Acme", role: "member", teamId: "team-acme", primary: false, renewsAt: null, cancelAtPeriodEnd: false },
     { id: MY_CLOUD, name: "My Cloud", role: "owner", teamId: null, primary: true, renewsAt: renewal.endsAt === null ? f.now + 5 * DAY : null, cancelAtPeriodEnd: renewal.endsAt !== null, renewal }];
 }
-
-test("an ended Cloud's come-back offer is revealed once by the Admin for its own lapse, and a checkout can take it", async t => {
-  const f = await fixture(t);
-  f.clouds = [{ id: MY_CLOUD, name: "My Cloud", role: "owner", tier: "pro", runsOn: "cloud", status: "ended", origin: null, teamId: null, primary: true, stoppedAt: f.now - 3 * DAY,
-    comeback: { percent: 15, period: "sub_lapse1" } }];
-  await f.connect();
-  const asked = () => f.requests.filter(row => row.route === "/api/cloud/desktop/comeback");
-  assert.equal(await f.client.revealComeback("sub_other"), null, "a period the session never named");
-  assert.equal(asked().length, 0, "nothing asked for it");
-  f.comeback = { status: 200, body: { cloudContractVersion: 1, percent: 15, claimUntil: f.now + 48 * 3_600_000 } };
-  assert.deepEqual(await f.client.revealComeback("sub_lapse1"), { percent: 15, claimUntil: f.now + 48 * 3_600_000 });
-  assert.deepEqual(JSON.parse(asked().at(-1).body), { period: "sub_lapse1" });
-  f.comeback = { status: 200, body: { cloudContractVersion: 1, offer: null } };
-  assert.equal(await f.client.revealComeback("sub_lapse1"), null, "shown already: the Admin's no");
-  f.comeback = { status: 404, body: "<!doctype html>not here" };
-  assert.equal(await f.client.revealComeback("sub_lapse1"), null, "an older Admin: none, never an error");
-  f.checkout = { status: 200, body: { cloudContractVersion: 1, url: "https://test.checkout.dodopayments.com/session/cks_back" } };
-  assert.equal((await f.client.checkout("pro", "app_lapsed", { offer: "comeback" })).outcome, "opened");
-  assert.deepEqual(JSON.parse(f.requests.findLast(row => row.route === "/api/cloud/desktop/checkout").body), { plan: "pro", source: "app_lapsed", offer: "comeback" });
-  await f.client.checkout("pro", "app_lapsed");
-  assert.deepEqual(JSON.parse(f.requests.findLast(row => row.route === "/api/cloud/desktop/checkout").body), { plan: "pro", source: "app_lapsed" });
-});
 
 test("the plan's renewal comes from the session's own primary Cloud, for display only; the Cloud's id stays in main", async t => {
   const f = await fixture(t);

@@ -610,7 +610,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       return { outcome: outcome === "wrong-code" ? "expired" : outcome };
     }
   }
-  async function openCheckout(plan, source, { offer = null } = {}) {
+  async function openCheckout(plan, source) {
     if (typeof plan !== "string" || !TIER.test(plan) || !CHECKOUT_SOURCES.includes(source)) throw new Error("Invalid Cloud checkout.");
     const current = state();
     if (current.status === "signed-out" && !grant) return { outcome: "signing-in", state: await begin({ plan, source }) };
@@ -618,7 +618,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     const signedIn = grant;
     let destination;
     try {
-      const result = await request("checkout", { method: "POST", body: { plan, source, ...(offer === "comeback" ? { offer } : {}) }, token: signedIn.token });
+      const result = await request("checkout", { method: "POST", body: { plan, source }, token: signedIn.token });
       destination = checkoutDestination(result?.url, { fixture, staging, custom });
       if (result?.cloudContractVersion !== 1 || !destination) return { outcome: "failed", state: state() };
     } catch (error) {
@@ -1076,20 +1076,6 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       }
       if (grant === signedIn) await refresh().catch(() => {});
       return { outcome: "removed" };
-    },
-    /** The account's come-back offer for an ended Cloud's lapse (POST comeback), shown once: `{ percent, claimUntil }` the
-     * first time the person sees it, null after, or when there is none, the Admin is older, or it can't be asked. */
-    async revealComeback(period) {
-      const signedIn = grant;
-      if (typeof period !== "string" || !signedIn || state().status !== "connected") return null;
-      if (!value.clouds?.some(cloud => cloud.comeback?.period === period)) return null;
-      try {
-        const answer = await request("comeback", { method: "POST", body: { period }, token: signedIn.token });
-        const percent = answer?.percent, claimUntil = answer?.claimUntil;
-        return Number.isSafeInteger(percent) && percent >= 1 && percent <= 90 && Number.isSafeInteger(claimUntil) && claimUntil > now() ? { percent, claimUntil } : null;
-      } catch {
-        return null;
-      }
     },
     /** The Cloud being bought's checkout, again: the same page while it is kept here; false when there is none. */
     async reopenAdd() {

@@ -37,6 +37,20 @@ test("My Cloud that ended, asked for before the move: its own screen with the da
   assert.deepEqual([home.home.view().screen, home.fetched], ["ended", []]);
 });
 
+test("Buy back on an ended Cloud's screen opens the app's checkout for the plan it had; anything else goes to the Cloud page", async () => {
+  const w = world({ journal: null, state: { ...connected({ status: "stopped" }), clouds: [ENDED_HOME] }, url: `${LOCAL}/` });
+  await w.home.openCloud();
+  assert.equal(await w.home.buyBack(), "opened");
+  assert.deepEqual(w.checkouts, [["pro", "app_lapsed"]]);
+  const custom = world({ journal: null, state: { ...connected({ status: "stopped" }), clouds: [{ ...ENDED_HOME, tier: "custom" }] }, url: `${LOCAL}/` });
+  await custom.home.openCloud();
+  assert.equal(await custom.home.buyBack(), "unsupported", "a plan this app doesn't sell");
+  const unpaid = world({ journal: null, state: { ...connected({ status: "stopped" }), clouds: [{ ...ENDED_HOME, status: "payment_problem", payment: { fixBy: 1_900_000_000_000 } }] }, url: `${LOCAL}/` });
+  await unpaid.home.openCloud();
+  assert.equal(await unpaid.home.buyBack(), "unsupported", "a failed payment is bought back by its card");
+  assert.deepEqual([...custom.checkouts, ...unpaid.checkouts], []);
+});
+
 test("another Cloud of the person's own that isn't running shows what it is, never its address: ended, its checkout not finished, its payment", async () => {
   for (const [status, screen] of [["ended", "ended"], ["stopped", "ended"], ["checkout", "checkout"], ["payment_problem", "payment"]]) {
     const w = world({ state: { ...connected(), clouds: [{ ...CLIENT_A, status, ...(status === "checkout" ? { origin: null } : {}) }] } });
@@ -47,12 +61,8 @@ test("another Cloud of the person's own that isn't running shows what it is, nev
     assert.deepEqual(w.remembers, [{ cloud: "c-a" }], status);
   }
   assert.deepEqual(cloudScreen({ ...CLIENT_A, status: "setting_up", setup: { step: "starting" } }), { screen: "setup", step: "starting" }, "being set up: its setup, as before");
-  // when it stopped, for what shipped since; the plan it had and the come-back offer only for one that ended
-  const comeback = { percent: 15, period: "sub_1" }, stoppedAt = 1_800_000_000_000;
-  assert.deepEqual(cloudScreen({ ...CLIENT_A, status: "ended", stoppedAt, comeback }), { screen: "ended", name: "Client A", tier: "pro", stoppedAt, comeback });
-  assert.deepEqual(cloudScreen({ ...CLIENT_A, status: "payment_problem", stoppedAt, comeback, payment: { fixBy: 1_900_000_000_000 } }),
-    { screen: "payment", name: "Client A", deleteAt: 1_900_000_000_000, stoppedAt }, "a failed payment: no plan to buy again, no offer");
-  assert.deepEqual(cloudScreen({ ...CLIENT_A, status: "checkout", origin: null, stoppedAt, comeback }), { screen: "checkout", name: "Client A" });
+  assert.deepEqual(cloudScreen({ ...CLIENT_A, status: "payment_problem", payment: { fixBy: 1_900_000_000_000 } }), { screen: "payment", name: "Client A", deleteAt: 1_900_000_000_000 },
+    "a failed payment is bought back by its card, never a new plan");
   for (const status of ["ready", "offline"]) assert.equal(cloudScreen({ ...CLIENT_A, status }), null, `${status}: it opens`);
   // The running one opens as always.
   const w = world({ state: { ...connected(), clouds: [CLIENT_A] } });
