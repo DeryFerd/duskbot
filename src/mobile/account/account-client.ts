@@ -25,7 +25,8 @@ export function mobileProfile(account: unknown): Pick<MobileAccount, "name" | "a
   return { ...(name ? { name } : {}), ...mobileFace(account) };
 }
 /** `payment`: its renewal failed; it keeps running until `fixBy` */
-export type MobileCloud = { id: string; name: string; status: string; origin: string | null; primary: boolean; asleep: boolean; payment?: { fixBy: number; trial?: true } };
+/** `deleteAfter`: an ended one's data goes then; `stoppedAt`: when an ended or unpaid one stopped */
+export type MobileCloud = { id: string; name: string; status: string; origin: string | null; primary: boolean; asleep: boolean; payment?: { fixBy: number; trial?: true }; deleteAfter?: number; stoppedAt?: number };
 /** a team's dusk cloud this account is a member of, as the session lists it */
 export type MobileTeamCloud = { id: string; name: string; status: string; origin: string | null; asleep: boolean };
 /** one of the account's computers (a Mac, a pc or a server it linked), as the service lists it */
@@ -95,7 +96,10 @@ export function parseOwnClouds(input: unknown): MobileCloud[] {
     const asleep = entry.status === "ready" && object(entry.power) && (entry.power.state === "asleep" || entry.power.state === "waking");
     const fixBy = object(entry.payment) && Number.isSafeInteger(entry.payment.fixBy) && (entry.payment.fixBy as number) > 0 ? entry.payment.fixBy as number : null;
     const trial = object(entry.payment) && entry.payment.trial === true;
-    clouds.push({ id: entry.id, name, status: entry.status, origin: httpsOrigin(entry.origin), primary: entry.primary === true, asleep, ...(fixBy ? { payment: { fixBy, ...(trial ? { trial: true as const } : {}) } } : {}) });
+    const time = (value: unknown) => (Number.isSafeInteger(value) && (value as number) > 0 ? value as number : null);
+    const deleteAfter = entry.status === "ended" ? time(entry.deleteAfter) : null, stoppedAt = time(entry.stoppedAt);
+    clouds.push({ id: entry.id, name, status: entry.status, origin: httpsOrigin(entry.origin), primary: entry.primary === true, asleep, ...(fixBy ? { payment: { fixBy, ...(trial ? { trial: true as const } : {}) } } : {}),
+      ...(deleteAfter ? { deleteAfter } : {}), ...(stoppedAt ? { stoppedAt } : {}) });
   }
   return clouds.sort((a, b) => Number(b.primary) - Number(a.primary));
 }

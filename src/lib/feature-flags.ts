@@ -28,6 +28,12 @@ export function liveCallEnabled(): boolean {
   return import.meta.env?.VITE_DUSK_LIVE_CALL === "1";
 }
 
+/** The paused cloud's own screen (what shipped since, This computer, Come back and its one offer) in place of the
+ * one-line ended, unpaid and trial-ended screens, off: a build with `VITE_DUSK_LAPSED_SCREEN=1` shows it. */
+export function lapsedScreenEnabled(): boolean {
+  return import.meta.env?.VITE_DUSK_LAPSED_SCREEN === "1";
+}
+
 /** Voice calls with the built-in voice: on unless a build sets `VITE_DUSK_VOICE_CALL=0`. */
 export function voiceCallsEnabled(): boolean {
   return import.meta.env?.VITE_DUSK_VOICE_CALL !== "0";

@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { lapsedScreenEnabled } from "@/lib/feature-flags";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { HomeView, HomeBridge } from "../../electron/home-window.mjs";
 import { CloudAsleepHome } from "./CloudAsleepHome";
 import { CloudSetupSteps } from "./CloudSetupSteps";
+
+const LapsedHome = lazy(() => import("./LapsedHome"));
 
 const MACHINE: Record<string, LocaleKey> = {
   stopped: "cloudHome.stopped",
@@ -104,6 +107,9 @@ export function HomeScreen({ bridge, manage }: { bridge: HomeBridge; manage?: ()
   const button = text.action && text.action !== "sign-in" && text.action !== "manage" ? text.action : null;
   const removable = (view?.screen === "ended" || view?.screen === "payment" || view?.screen === "gone") && view.removable === true && typeof bridge.remove === "function";
   if (view?.screen === "asleep") return <CloudAsleepHome bridge={bridge} view={view} />;
+  if ((view?.screen === "ended" || view?.screen === "payment") && lapsedScreenEnabled()) {
+    return <Suspense fallback={null}><LapsedHome bridge={bridge} view={view} manage={manage} remove={removable ? <RemoveFromList name={view.name ?? t("cloudSetup.myCloud")} remove={() => bridge.remove!()} /> : null} /></Suspense>;
+  }
   return (
     <main data-home-screen={view?.screen ?? "opening"} className="flex min-h-screen items-center justify-center bg-app px-6 text-ink" style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
       <div className="flex w-full max-w-[420px] flex-col items-start gap-3" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>

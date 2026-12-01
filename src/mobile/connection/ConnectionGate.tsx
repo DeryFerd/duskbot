@@ -22,6 +22,7 @@ import { TranscriptShelfScope } from "@/state/transcript-scope";
 import { forgetTranscriptShelf } from "@/state/transcript-cache";
 import { reportPresence } from "./presence";
 import { registerPushForConnection } from "./push";
+import { LapsedPlace, useLapsedPlace } from "./LapsedPlace";
 import { Unreachable } from "./Unreachable";
 import { markCloudAsleep, noteCloudPageActivity, onCloudGone } from "@/lib/cloud-power";
 import { liveEventsHeardAt, retryLiveEventsNow } from "@/lib/live-events";
@@ -332,8 +333,11 @@ export function ConnectionGate({ children, forcePair }: { children: ReactNode; f
     </Suspense>
   );
   const onboarding = state.kind !== "ready" || (forcePair && !entered);
+  const lapsed = useLapsedPlace(state.kind === "offline" && !state.gone ? state.record : null);
   if (state.kind === "loading" && !incoming && !forcePair) return <div className="dusk-mobile flex size-full items-center justify-center bg-app"><MascotLoader naps={false} /></div>;
   if (state.kind === "offline" && !forcePair) {
+    const addPlace = () => { setAddingStep(account?.account ? "signin" : "welcome"); setAdding((n) => n + 1); };
+    if (!incoming && adding === 0 && lapsed) return <>{success}<LapsedPlace lapsed={lapsed} others={state.others} onSwitch={switchTo} onRetry={retry} onAddPlace={addPlace} /></>;
     if (!incoming && adding === 0) return <>{success}<Unreachable record={state.record} others={state.others} attempts={state.attempts} trying={state.trying} gone={state.gone === true} refused={state.refused === true} onRetry={retry} onSwitch={switchTo} onRemove={() => removeGone(state.record.id, state.others[0]?.id)}
       onLinkAgain={() => { setAddingStep("welcome"); setAdding((n) => n + 1); }}
       onAddPlace={() => { setAddingStep(account?.account ? "signin" : "welcome"); setAdding((n) => n + 1); }} /></>;

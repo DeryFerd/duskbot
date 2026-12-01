@@ -10442,5 +10442,21 @@
   "artifacts.pane.failedBody": "dusk bot couldn't reach its artifacts just now. Check your connection, then try again.",
   "artifacts.pane.retry": "Try again",
   "artifacts.pane.versionLabel": "Version {n}",
-  "artifacts.section.viewAll": "View all"
+  "artifacts.section.viewAll": "View all",
+  "lapsed.title": "Your cloud is paused",
+  "lapsed.kept": "Your bots and their chats are kept until {date}. Come back before then and everything is where you left it.",
+  "lapsed.keptPayment": "Your last payment didn't go through. Your bots and their chats are kept until {date}, so update your card to pick up where you left off.",
+  "lapsed.keptTrial": "Your free trial ended. Your bots and their chats are kept until {date}, so upgrade to pick up where you left off.",
+  "lapsed.keptNoDate": "Your bots and their chats are kept for now.",
+  "lapsed.comeBack": "Bring back my cloud",
+  "lapsed.comeBackOffer": "Bring back my cloud for {percent}% off",
+  "lapsed.here": "Use dusk bot on this computer",
+  "lapsed.since": "What's new since you left",
+  "lapsed.today": "Today",
+  "lapsed.offerTitle": "A lot has changed since you left",
+  "lapsed.offerBody": "Here's {percent}% off your next month if you come back now. Good until {date}.",
+  "lapsed.more": "And {count} more",
+  "lapsed.left": "Your cloud paused",
+  "lapsed.opened": "Finish checking out in your browser. Your cloud comes back as soon as it's paid.",
+  "lapsed.openPlace": "Open {name}"
 }
