@@ -63,17 +63,19 @@ export function trigramMatchQuery(needle: string): string | null {
 export function searchMessagesInDatabase(database: DatabaseSync, query: string, limit = 40, threadId?: string): SearchHit[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
-  const pattern = `%${needle.replace(/([\\%_])/g, "\\$1")}%`;
-  const trigrams = trigramMatchQuery(needle);
+  // SQLite's own lower() and LIKE fold ASCII letters only, so "Привет" would never find "Привет".
+  database.function("dusk_lower", { deterministic: true }, (value) => (typeof value === "string" ? value.toLowerCase() : null));
+  // "İ".toLowerCase() is "i" + U+0307, a pair no indexed text holds, so such a needle reads every row.
+  const trigrams = needle.includes("̇") ? null : trigramMatchQuery(needle);
   const scope = threadId ? "thread_id = ? AND " : "";
   const candidates = trigrams ? "rowid IN (SELECT rowid FROM messages_search WHERE messages_search MATCH ?) AND " : "";
   const statement = database.prepare(
     "SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, json_extract(json, '$.from.name') AS from_name FROM messages " +
-      `WHERE ${scope}${candidates}((kind = 'text' AND text IS NOT NULL AND lower(text) LIKE ? ESCAPE '\\') ` +
-      "   OR (kind = 'activity' AND tool_name IS NOT NULL AND tool_name NOT LIKE 'recovery:%' AND lower(tool_name) LIKE ? ESCAPE '\\')) " +
+      `WHERE ${scope}${candidates}((kind = 'text' AND text IS NOT NULL AND instr(dusk_lower(text), ?) > 0) ` +
+      "   OR (kind = 'activity' AND tool_name IS NOT NULL AND tool_name NOT LIKE 'recovery:%' AND instr(dusk_lower(tool_name), ?) > 0)) " +
       "ORDER BY at DESC LIMIT ?",
   );
-  const parameters = [...(threadId ? [threadId] : []), ...(trigrams ? [trigrams] : []), pattern, pattern, limit];
+  const parameters = [...(threadId ? [threadId] : []), ...(trigrams ? [trigrams] : []), needle, needle, limit];
   const rows = statement.all(...parameters) as Array<{
     thread_id: string;
     id: string;

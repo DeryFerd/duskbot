@@ -36,10 +36,19 @@ it("finds a message whose text changed after it was indexed, and forgets a delet
   expect(searchMessagesInDatabase(db, "session").map((hit) => hit.messageId)).toEqual([]);
 });
 
-// SQLite's lower() and LIKE fold ASCII letters only; anything else must match exactly.
 const asciiLower = (value: string) => value.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 
-const searchCharacter = fc.constantFrom(...Array.from("aAbBcC%_\\\"'ÉéßİıﬁΣσς😀: "), "recovery:");
+it("finds a word in any alphabet whatever its letters' case", () => {
+  const db = emptyDatabase();
+  ensureMessageSearchIndex(db);
+  addMessage(db, "ru", 1, "text", "Привет, команда");
+  addMessage(db, "fr", 2, "text", "école ouverte");
+  for (const [query, found] of [["Привет", "ru"], ["привет", "ru"], ["ПРИВЕТ", "ru"], ["École", "fr"]] as const) {
+    expect(searchMessagesInDatabase(db, query).map((hit) => hit.messageId)).toEqual([found]);
+  }
+});
+
+const searchCharacter = fc.constantFrom(...Array.from("aAbBcCkK%_\\\"'ÉéПпßẞİıΣσςǄǅǆﬁKÅΩ😀: "), "recovery:");
 const searchText = fc.array(searchCharacter, { maxLength: 12 }).map((parts) => parts.join(""));
 const message = fc.record({
   kind: fc.constantFrom("text", "activity", "digest"),
@@ -47,7 +56,7 @@ const message = fc.record({
   tool: fc.option(searchText, { nil: undefined }),
 });
 
-it("the trigram index never changes which messages a search finds", () => {
+it("finds exactly the messages whose lowercased text holds the lowercased query, through the trigram index or without it", () => {
   fc.assert(
     fc.property(
       fc.array(message, { maxLength: 12 }),
@@ -73,9 +82,9 @@ it("the trigram index never changes which messages a search finds", () => {
         const expected = needle
           ? all.flatMap((row, index) => {
               if (deleted.has(index)) return [];
-              const textHit = row.kind === "text" && row.text !== null && asciiLower(row.text).includes(needle);
+              const textHit = row.kind === "text" && row.text !== null && row.text.toLowerCase().includes(needle);
               const toolHit = row.kind === "activity" && row.tool !== undefined &&
-                !asciiLower(row.tool).startsWith("recovery:") && asciiLower(row.tool).includes(needle);
+                !asciiLower(row.tool).startsWith("recovery:") && row.tool.toLowerCase().includes(needle);
               return textHit || toolHit ? [`m${index}`] : [];
             })
           : [];
