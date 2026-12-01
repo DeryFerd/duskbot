@@ -43,7 +43,7 @@ import { createOrganizationEntry, isOrganizationDeepLink, takeOrganizationDeepLi
 import { FRAME_BY_DEFAULT, widenedBounds, windowBackground, windowChromeOptions } from "./window-chrome.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createStartupScreen, expectedLoadMs, rememberLoad, startupDark } from "./startup-screen.mjs";
-import { createStartupTrace } from "./startup-trace.mjs";
+import { createStartupTrace } from "./startup-trace.mjs"; import { heldUntilReleased } from "./held-until-released.mjs";
 import { devUserDataDir } from "./dev-defaults.mjs";
 import { createDevServerChild, devOwnServerWanted, devServerConflictMessage, watchServerSource } from "./dev-server-child.mjs"; import { desktopLogDir } from "./dev-log-dir.mjs";
 import { createSystemTray } from "./system-tray.mjs";
@@ -954,21 +954,23 @@ function ensureCloudAccount() {
     // every browser sign-in (Google, Apple, a magic link) goes through the website with this app's sign-in code, so a new
     // account gets the website's first steps there, and this app signs itself in when the website approves it
     openBrowser: url => shell.openExternal(url), awaitingWake: () => cloudPower.awaiting(), appLinks: false,
-    onState: state => {
-      if (state?.account && state.status === "connected") desktopPrefs?.markSignedIn(); cloudSync.accountChanged(state.account?.id ?? null); rememberCloudHome(state);
-      rememberedHome = rememberedCloudHome(rememberedHome, state);
-      cloudPower.changed(); try { void oneHome.kick(); void homeWindow.changed(); announceAddedCloud(state); railChanged(); accountEnroll.onState(state); accountGate.changed(state); void botsElsewhere.remember(); void vpsCloudMove?.kick(); void vpsCloudMove?.signedInNow?.(); serverEnroll?.onState(state); } catch {}
-      // a server's install line that waited on the account: made at once now (vpsLink may not exist yet at launch)
-      try { if (state?.account && state.status === "connected") void vpsLink?.accountReady?.(); } catch {}
-      void includedX.onState(state); void includedPages.onState(state); void includedXIndex.onState(state); void includedArtifacts.onState(state); accounts.tell();
-      refreshCloudMenus();
-      announceCloudReady(state);
-      if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.mainFrame.url.startsWith(`${rendererOrigin()}/`) &&
-        !activeRemote(environmentsState) && !desktopRemoteAccess) mainWindow.webContents.send("cloud-account:state-changed", state);
-    },
+    onState: state => accountStates.deliver(state),
   });
   return cloudAccount;
 }
+
+const accountStates = heldUntilReleased(function applyAccountState(state) {
+  if (state?.account && state.status === "connected") desktopPrefs?.markSignedIn(); cloudSync.accountChanged(state.account?.id ?? null); rememberCloudHome(state);
+  rememberedHome = rememberedCloudHome(rememberedHome, state);
+  cloudPower.changed(); try { void oneHome.kick(); void homeWindow.changed(); announceAddedCloud(state); railChanged(); accountEnroll.onState(state); accountGate.changed(state); void botsElsewhere.remember(); void vpsCloudMove?.kick(); void vpsCloudMove?.signedInNow?.(); serverEnroll?.onState(state); } catch {}
+  // a server's install line that waited on the account: made at once now (vpsLink may not exist yet at launch)
+  try { if (state?.account && state.status === "connected") void vpsLink?.accountReady?.(); } catch {}
+  void includedX.onState(state); void includedPages.onState(state); void includedXIndex.onState(state); void includedArtifacts.onState(state); accounts.tell();
+  refreshCloudMenus();
+  announceCloudReady(state);
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.mainFrame.url.startsWith(`${rendererOrigin()}/`) &&
+    !activeRemote(environmentsState) && !desktopRemoteAccess) mainWindow.webContents.send("cloud-account:state-changed", state);
+});
 
 /** The free trial's popup, at most once a day per notice across this computer's page and the Cloud's. */
 let trialNotices = null;
@@ -3522,6 +3524,9 @@ app.whenReady().then(async () => {
     ? cuaWanted.promise.then((wanted) => wanted ? startCua() : { mode: "unavailable", reason: "startup-failed" }).catch((e) => { console.error("[cua] start failed:", e); return { mode: "unavailable", reason: String(e) }; })
     : Promise.resolve({ mode: "unavailable", reason: "unsupported-platform" });
   if (app.isPackaged && !desktopRemoteAccess) prepareMainWindow();
+  // Fresh local use never makes a Cloud request; start only restores a grant, beside the server start: the first screen waits on it, and `accountStates` holds its states until that server is up.
+  if (accountApp() || accountGateNeeded()) { cloudAccountRestoring = true;
+    cloudAccountStarted = ensureCloudAccount().start().catch(() => {}).then(() => accountRing()?.start()).finally(() => { cloudAccountRestoring = false; }); }
   if (desktopRemoteAccess) {
     try {
       desktopCompanionRelay = await startDesktopCompanionRelay({
@@ -3610,13 +3615,8 @@ app.whenReady().then(async () => {
     } finally { localRuntimeStarting = null; }
   }
   startupTrace.mark(serverReady ? "server" : "server-failed"); if (!serverReady) skipCua();
-  if (desktopShutdownStarted) return;
+  if (desktopShutdownStarted) return; accountStates.release();
   if (app.isPackaged && !desktopRemoteAccess) void ensureManagedDesktop().start().then(() => companyBackupSchedule.start()).catch(() => {});
-  // Fresh local use never makes a Cloud request; start only restores an existing grant.
-  if (accountApp() || accountGateNeeded()) {
-    cloudAccountRestoring = true;
-    cloudAccountStarted = ensureCloudAccount().start().catch(() => {}).then(() => accountRing()?.start()).finally(() => { cloudAccountRestoring = false; });
-  }
   void cloudAccountStarted.then(() => { void oneHome.kick(); void homeWindow.refresh(); void vpsCloudMove?.kick(); if (cloudAccount) serverEnroll?.onState(cloudAccount.state()); void viaMacFollow(); }); void ownHome?.kick();
   if (!desktopRemoteAccess && serverReady && companionEnabledAtRest() && !oneHome.away() && !ownHome?.away() && !cleanWorkspace.marker().frozen) {
     // Retries stop once the person turns the phone off, starts it by hand or quits.
