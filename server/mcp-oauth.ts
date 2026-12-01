@@ -459,8 +459,8 @@ export class McpOAuthManager {
     const client = this.recordClient(name, record);
     if (!tokens.refresh || !record.tokenEndpoint || !client) {
       if (stillValid) return tokens.access;
-      // a lent token that ran out waits for the next one from its holder: it was never this place's to refresh
-      if (record.lent) return null;
+      // a lent token is never this place's to refresh: the holder's next one replaces this entry (borrow), which
+      // needs-sign-in lets through, and until then callers hear that this place has no access
       this.markNeedsSignIn(name, record.url);
       return null;
     }
