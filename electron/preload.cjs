@@ -888,6 +888,8 @@ const bridge = {
     },
     retry: () => ipcRenderer.invoke("home:retry"),
     remove: () => ipcRenderer.invoke("home:remove"),
+    buyBack: () => isLocalPage || navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("home:buy-back") : Promise.reject(new Error("Choose Buy back to continue.")),
     signIn: () => isLocalPage || navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("home:sign-in") : Promise.reject(new Error("Choose Sign in to sign in again.")),
     repair: () => ipcRenderer.invoke("home:repair"),

@@ -91,7 +91,6 @@ export interface TeamInvite {
 export interface TeamLeave { id: string; cloudId: string; email: string; at: number; doneAt: number | null; tries: number; nextAt: number }
 export const WINBACK_SKIPS = ["resumed", "new_plan", "closed", "gone", "late"] as const;
 export interface StoredWinback { id: string; accountId: string; subscriptionId: string; cancelledAt: number; sentAt: number | null; skipped: (typeof WINBACK_SKIPS)[number] | null }
-export interface StoredComebackOffer { id: string; accountId: string; period: string; shownAt: number; claimUntil: number; checkoutId: string | null }
 export interface BillingState {
   teamInvites?: TeamInvite[];
   teamLeaves?: TeamLeave[];
@@ -114,9 +113,6 @@ export interface BillingState {
   /** the one email a week after a person turned their plan's renewal off: due `cancelledAt` + WINBACK.afterDays, sent
    *  (`sentAt`) or let go (`skipped`) once, per subscription */
   winbacks?: StoredWinback[];
-  /** the come-back offer the app revealed to a lapsed paying customer, once per ended subscription (`period`); a checkout
-   *  started before `claimUntil` carries the discount code */
-  comebackOffers?: StoredComebackOffer[];
   /** the stay-on discount, at most one per account */
   retentionDiscounts?: Array<{ id: string; accountId: string; subscriptionId: string; code: string; percent: number; cycles: number; at: number }>;
 }
@@ -162,7 +158,6 @@ const valid = shape({
   // a newer build may write reasons, steps, offers and outcomes this one does not know: these rows only count, so they never stop the store loading
   retention: optional(array(shape({ id: str, accountId: str, subscriptionId: str, reason: str, step: str, outcome: str, at: int }))),
   retentionDiscounts: optional(array(shape({ id: str, accountId: str, subscriptionId: str, code: str, percent: int, cycles: int, at: int }))),
-  comebackOffers: optional(array(shape({ id: str, accountId: str, period: str, shownAt: int, claimUntil: int, checkoutId: nullable(str) }))),
   winbacks: optional(array(shape({ id: str, accountId: str, subscriptionId: str, cancelledAt: int, sentAt: nullable(int), skipped: nullable(one(...WINBACK_SKIPS)) }))),
   feedback: array(shape({ id: str, accountId: str, cloudId: nullable(str), subscriptionId: nullable(str), answer: str, expected: optional(str), improve: optional(str), offer: optional(str), outcome: optional(str), at: int })),
 });

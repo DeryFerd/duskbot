@@ -6,6 +6,8 @@
       "date": "2026-12-01",
       "title": "A faster phone, a smoother browser, and fixes",
       "items": [
+        {"text": "A paused dusk cloud says so, with the date its bots and chats are kept until and a button to buy it back.", "area": "all", "kind": "better", "icon": "cloud"},
+        {"text": "Text on iPhone no longer grows each time you come back to the app.", "area": "phone", "kind": "fixed", "icon": "phone"},
         { "text": "The phone opens about twice as fast, and a notification opens its chat sooner.", "area": "phone", "kind": "new", "icon": "bolt" },
         { "text": "Hold a chat and pick Reorder chats to drag your phone's list into any order, the same order as your Mac.", "area": "phone", "kind": "new", "icon": "chat" },
         { "text": "The bot's browser scrolls up to twice as smoothly over a cloud connection, and your first click lands faster.", "area": "all", "kind": "better", "icon": "eye" },
