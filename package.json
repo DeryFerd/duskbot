@@ -201,6 +201,7 @@
     "electron": "^43.8.1",
     "electron-builder": "^26.15.3",
     "esbuild": "^0.28.2",
+    "fast-check": "^4.11.0",
     "happy-dom": "^21.0.4",
     "lucide-react": "^0.539.0",
     "oxlint": "1.80.0",
