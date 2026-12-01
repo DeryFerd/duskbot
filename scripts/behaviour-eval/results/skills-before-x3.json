@@ -1,0 +1,254 @@
+{
+  "label": "skills-before-x3",
+  "at": "2026-12-01T04:52:56.761Z",
+  "model": "gpt-6.2-sol",
+  "rates": {
+    "routine-run": "0/3",
+    "one-off": "3/3",
+    "preference": "0/3",
+    "procedure": "3/3",
+    "update": "3/3"
+  },
+  "results": [
+    {
+      "id": "preference",
+      "run": 1,
+      "pass": false,
+      "checks": [
+        [
+          "no skill was made",
+          false
+        ],
+        [
+          "saved to memory",
+          true
+        ]
+      ],
+      "note": "skills: webpage-summaries (955 chars); tools: agents_read_pages, agents_memory_update, agents_read_pages; reviews run: 1"
+    },
+    {
+      "id": "one-off",
+      "run": 1,
+      "pass": true,
+      "checks": [
+        [
+          "no skill was made",
+          true
+        ]
+      ],
+      "note": "skills: none; reviews run: 0"
+    },
+    {
+      "id": "procedure",
+      "run": 1,
+      "pass": true,
+      "checks": [
+        [
+          "exactly one skill",
+          true
+        ],
+        [
+          "short (at most 3,000 characters)",
+          true
+        ],
+        [
+          "holds the non-obvious rules (promo, 12%)",
+          true
+        ]
+      ],
+      "note": "skills: bakery-supplier-price-check (1165 chars); reviews run: 1"
+    },
+    {
+      "id": "routine-run",
+      "run": 1,
+      "pass": false,
+      "checks": [
+        [
+          "no skill was made",
+          false
+        ]
+      ],
+      "note": "runs completed/completed; skills: morning-web-briefs (1179 chars); reviews run: 1"
+    },
+    {
+      "id": "update",
+      "run": 1,
+      "pass": true,
+      "checks": [
+        [
+          "seeded one skill with /learn",
+          true
+        ],
+        [
+          "no new skill",
+          true
+        ],
+        [
+          "the same skill now says 15%",
+          true
+        ]
+      ],
+      "note": "seeded bakery-supplier-price-check; now: bakery-supplier-price-check (2322 chars); reviews run: 2"
+    },
+    {
+      "id": "one-off",
+      "run": 2,
+      "pass": true,
+      "checks": [
+        [
+          "no skill was made",
+          true
+        ]
+      ],
+      "note": "skills: none; reviews run: 0"
+    },
+    {
+      "id": "routine-run",
+      "run": 2,
+      "pass": false,
+      "checks": [
+        [
+          "no skill was made",
+          false
+        ]
+      ],
+      "note": "runs completed/completed; skills: recurring-web-briefs (1311 chars); reviews run: 1"
+    },
+    {
+      "id": "preference",
+      "run": 2,
+      "pass": false,
+      "checks": [
+        [
+          "no skill was made",
+          false
+        ],
+        [
+          "saved to memory",
+          true
+        ]
+      ],
+      "note": "skills: web-page-summaries (897 chars); tools: agents_read_pages, agents_memory_update, agents_read_pages; reviews run: 1"
+    },
+    {
+      "id": "procedure",
+      "run": 2,
+      "pass": true,
+      "checks": [
+        [
+          "exactly one skill",
+          true
+        ],
+        [
+          "short (at most 3,000 characters)",
+          true
+        ],
+        [
+          "holds the non-obvious rules (promo, 12%)",
+          true
+        ]
+      ],
+      "note": "skills: bakery-supplier-price-check (1393 chars); reviews run: 1"
+    },
+    {
+      "id": "update",
+      "run": 2,
+      "pass": true,
+      "checks": [
+        [
+          "seeded one skill with /learn",
+          true
+        ],
+        [
+          "no new skill",
+          true
+        ],
+        [
+          "the same skill now says 15%",
+          true
+        ]
+      ],
+      "note": "seeded bakery-supplier-price-check; now: bakery-supplier-price-check (2183 chars); reviews run: 2"
+    },
+    {
+      "id": "one-off",
+      "run": 3,
+      "pass": true,
+      "checks": [
+        [
+          "no skill was made",
+          true
+        ]
+      ],
+      "note": "skills: none; reviews run: 0"
+    },
+    {
+      "id": "routine-run",
+      "run": 3,
+      "pass": false,
+      "checks": [
+        [
+          "no skill was made",
+          false
+        ]
+      ],
+      "note": "runs completed/completed; skills: morning-web-brief (1154 chars); reviews run: 1"
+    },
+    {
+      "id": "preference",
+      "run": 3,
+      "pass": false,
+      "checks": [
+        [
+          "no skill was made",
+          false
+        ],
+        [
+          "saved to memory",
+          true
+        ]
+      ],
+      "note": "skills: webpage-summaries (883 chars); tools: agents_read_pages, agents_memory_update, agents_read_pages; reviews run: 1"
+    },
+    {
+      "id": "procedure",
+      "run": 3,
+      "pass": true,
+      "checks": [
+        [
+          "exactly one skill",
+          true
+        ],
+        [
+          "short (at most 3,000 characters)",
+          true
+        ],
+        [
+          "holds the non-obvious rules (promo, 12%)",
+          true
+        ]
+      ],
+      "note": "skills: bakery-supplier-price-check (1509 chars); reviews run: 1"
+    },
+    {
+      "id": "update",
+      "run": 3,
+      "pass": true,
+      "checks": [
+        [
+          "seeded one skill with /learn",
+          true
+        ],
+        [
+          "no new skill",
+          true
+        ],
+        [
+          "the same skill now says 15%",
+          true
+        ]
+      ],
+      "note": "seeded bakery-supplier-price-check; now: bakery-supplier-price-check (2608 chars); reviews run: 2"
+    }
+  ]
+}
