@@ -10,6 +10,11 @@ export interface ToolCompaction {
   stripSchemaDescriptions?: boolean;
 }
 
+export interface ToolDirectoryLimits {
+  maxTools: number;
+  maxChars: number;
+}
+
 export interface ToolSchemaProfile {
   id: ToolSchemaProfileId;
   /** The provider as the person knows it, for log lines and the note a shortened tool carries. */
@@ -24,6 +29,8 @@ export interface ToolSchemaProfile {
   alwaysLoadMeta?: string;
   /** Shrinks verbose descriptions and non-constraining schema prose to fit an engine's shared eager tool budget. */
   compact?: ToolCompaction;
+  /** Remote MCP catalogs larger than these limits collapse to the proxy's 3-tool directory to stay within an engine's shared eager budget. */
+  directoryLimits?: ToolDirectoryLimits;
 }
 
 const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
@@ -42,6 +49,7 @@ const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
     re2Patterns: true,
     alwaysLoadMeta: "antigravity/alwaysLoad",
     compact: { maxDescriptionChars: 120, stripAnnotations: true, stripSchemaDescriptions: true },
+    directoryLimits: { maxTools: 8, maxChars: 12_000 },
   },
 };
 

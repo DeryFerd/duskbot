@@ -419,6 +419,40 @@ describe("remote MCP tool directory", () => {
     });
   });
 
+  it("collapses a medium remote catalog to the 3-tool directory under the antigravity profile", async () => {
+    const medium = Array.from({ length: 12 }, (_, index) => ({
+      name: `tool_${index}`,
+      description: `Runs action ${index}.`,
+      inputSchema: { type: "object", properties: {} },
+    }));
+    fake = await startFakeHttpMcp({ tools: medium });
+    start(mcpStdioServer(spec(fake.url), { directory: { name: "whop" } })!, { ...process.env, [TOOL_SCHEMA_PROFILE_ENV]: "antigravity" });
+    await initialize();
+    const listed = (await request("tools/list")).result.tools as Array<{ name: string; description: string; _meta?: Record<string, unknown> }>;
+    expect(listed.map((tool) => tool.name)).toEqual([SEARCH_TOOL, DESCRIBE_TOOL, CALL_TOOL]);
+    for (const tool of listed) {
+      expect(tool._meta).toEqual({ "antigravity/alwaysLoad": true });
+      expect(tool.description.length).toBeLessThanOrEqual(120);
+    }
+    const called = await call(CALL_TOOL, { name: "tool_0", arguments: {} });
+    expect(called.result.isError).toBeUndefined();
+    expect(fake.calls).toEqual([{ name: "tool_0", arguments: {} }]);
+  });
+
+  it("keeps a small compact remote catalog directly listed under the antigravity profile", async () => {
+    const small = Array.from({ length: 4 }, (_, index) => ({
+      name: `small_${index}`,
+      description: `Small action ${index}.`,
+      inputSchema: { type: "object", properties: {} },
+    }));
+    fake = await startFakeHttpMcp({ tools: small });
+    start(mcpStdioServer(spec(fake.url), { directory: { name: "whop" } })!, { ...process.env, [TOOL_SCHEMA_PROFILE_ENV]: "antigravity" });
+    await initialize();
+    const direct = (await request("tools/list")).result.tools as Array<{ name: string; _meta?: Record<string, unknown> }>;
+    expect(direct.map((tool) => tool.name)).toEqual(small.map((tool) => tool.name));
+    for (const tool of direct) expect(tool._meta).toEqual({ "antigravity/alwaysLoad": true });
+  });
+
   it("lists no more of a remote server's tools than its share of the model's tool limit", async () => {
     const tools = ["a", "b", "c"].map((name) => ({ name, inputSchema: { type: "object" } }));
     fake = await startFakeHttpMcp({ tools });
