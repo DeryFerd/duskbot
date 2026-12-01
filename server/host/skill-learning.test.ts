@@ -1,12 +1,16 @@
 import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { WRITTEN_SKILL_SOURCE } from "../../shared/written-skill.ts";
+import { skillCurator } from "../skill-curator.ts";
 import { readSkillJournal } from "../skill-journal.ts";
 import { learnSource, REVIEW_SKILL_SOURCE } from "../skill-learn.ts";
 import type { ReviewChange } from "../skill-review.ts";
-import { applyStagedSkillWrite, listSkills, readSkillFile, stageSkillWrite } from "../skills.ts";
+import { applyStagedSkillWrite, listSkills, readSkillFile, setSkillEnabled, stageSkillWrite } from "../skills.ts";
 import { workspaceDir } from "../workspace.ts";
 import { createSkillLearning } from "./skill-learning.ts";
+
+const AUTOMATIONS = [{ name: "Morning web brief", instructions: "Read the two pages, check my automations, write a three-line brief." }];
 
 const SKILL = (name: string, step = "Do the thing.") => `---\nname: ${name}\ndescription: Does ${name}.\n---\n\n# ${name}\n\n## Procedure\n1. ${step}\n`;
 const bots: string[] = [];
@@ -27,7 +31,7 @@ function install(botId: string, name: string, source: string, step?: string) {
 }
 
 describe("what the background review may change", () => {
-  const learning = createSkillLearning({ enabled: () => true, botIds: () => [], withLibrary: (_botId, own) => own });
+  const learning = createSkillLearning({ enabled: () => true, botIds: () => [], withLibrary: (_botId, own) => own, automations: () => AUTOMATIONS });
 
   it("shows only its own skills as editable, never one the person made with /learn", () => {
     const bot = newBot();
@@ -58,20 +62,63 @@ describe("what the background review may change", () => {
     expect(readSkillJournal(bot).map((row) => [row.kind, row.actor])).toEqual([["created", "review"], ["undone", "person"]]);
   });
 
-  it("archives a learned skill unused for 30 days by switching it off", () => {
+  it("archives every bot-made skill left unused by switching it off, never a pinned one or one the person wrote, and lists it as archived", () => {
     const bot = newBot();
     install(bot, "weekly-report", REVIEW_SKILL_SOURCE);
+    install(bot, "chat-notes", learnSource("conversation"));
     install(bot, "my-invoices", learnSource("conversation"));
+    install(bot, "written-one", WRITTEN_SKILL_SOURCE);
+    skillCurator.written(bot, "my-invoices", { pinned: true });
     const realNow = Date.now;
-    const curating = createSkillLearning({ enabled: () => true, botIds: () => [bot], withLibrary: (_botId, own) => own });
+    const curating = createSkillLearning({ enabled: () => true, botIds: () => [bot], withLibrary: (_botId, own) => own, automations: () => [] });
     try {
       curating.curate();
-      Date.now = () => realNow() + 31 * 24 * 60 * 60_000;
+      Date.now = () => realNow() + 22 * 24 * 60 * 60_000;
       curating.curate();
     } finally {
       Date.now = realNow;
     }
-    expect(listSkills(bot).map((skill) => [skill.name, skill.enabled])).toEqual([["my-invoices", true], ["weekly-report", false]]);
-    expect(readSkillJournal(bot).at(-1)).toEqual(expect.objectContaining({ kind: "archived", name: "weekly-report" }));
+    expect(listSkills(bot).map((skill) => [skill.name, skill.enabled, skill.archived ?? false])).toEqual([
+      ["chat-notes", false, true], ["my-invoices", true, false], ["weekly-report", false, true], ["written-one", true, false],
+    ]);
+    expect(readSkillJournal(bot).filter((row) => row.kind === "archived").map((row) => row.name).sort()).toEqual(["chat-notes", "weekly-report"]);
+  });
+
+  it("follows the switch: archiving stops when bots may not write skills", () => {
+    const bot = newBot();
+    install(bot, "chat-notes", learnSource("conversation"));
+    const realNow = Date.now;
+    const off = createSkillLearning({ enabled: () => false, botIds: () => [bot], withLibrary: (_botId, own) => own, automations: () => [] });
+    try {
+      Date.now = () => realNow() + 400 * 24 * 60 * 60_000;
+      off.curate();
+    } finally {
+      Date.now = realNow;
+    }
+    expect(listSkills(bot)[0]).toEqual(expect.objectContaining({ enabled: true }));
+  });
+});
+
+describe("what a bot may write as a skill", () => {
+  const learning = createSkillLearning({ enabled: () => true, botIds: () => [], withLibrary: (_botId, own) => own, automations: () => AUTOMATIONS });
+
+  it("refuses a skill that restates one of its automations, and one that repeats a skill it has, even a switched-off one", () => {
+    const bot = newBot();
+    install(bot, "supplier-price-check", learnSource("conversation"));
+    const archive = setSkillEnabled(bot, "supplier-price-check", false);
+    expect(archive).not.toHaveProperty("error");
+    const routine = learning.draftVerdict(bot, { action: "create", skillMd: SKILL("morning-web-brief") });
+    expect(routine).toEqual({ ok: false, reason: expect.stringContaining('the automation "Morning web brief"') });
+    const twin = learning.draftVerdict(bot, { action: "create", skillMd: "---\nname: supplier-check\ndescription: Does supplier-price-check.\n---\n\n# Supplier check\n" });
+    expect(twin).toEqual({ ok: false, reason: expect.stringContaining('"supplier-price-check" already covers this kind of work') });
+    expect(learning.draftVerdict(bot, { action: "update", targetName: "supplier-price-check", skillMd: SKILL("supplier-price-check", "Skip promo lines.") })).toEqual({ ok: true });
+    expect(learning.draftVerdict(bot, { action: "create", skillMd: SKILL("expense-filing") })).toEqual({ ok: true });
+  });
+
+  it("refuses the review's bloated draft before anything is staged", () => {
+    const bot = newBot();
+    const bloated = SKILL("expense-filing", "x".repeat(3_100));
+    expect(learning.stage(bot, { action: "create", name: "expense-filing", skillMd: bloated, gist: "" })).toEqual({ error: expect.stringContaining("characters") });
+    expect(listSkills(bot)).toEqual([]);
   });
 });

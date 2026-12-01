@@ -1,14 +1,18 @@
 import { skillCurator } from "../skill-curator.ts";
+import { checkSkillDraft, type DraftAutomation, type DraftVerdict } from "../skill-draft-check.ts";
 import { appendSkillJournal } from "../skill-journal.ts";
 import { REVIEW_SKILL_SOURCE } from "../skill-learn.ts";
 import type { ReviewChange, ReviewSkill } from "../skill-review.ts";
-import { listSkills, readSkillFile, setSkillEnabled, stageSkillWrite } from "../skills.ts";
+import { listSkills, readSkillFile, setSkillEnabled, STAGED_SKILL_FILE_MAX_BYTES, stageSkillWrite } from "../skills.ts";
 
 export interface SkillLearningDeps {
+  /** Whether bots may write skills at all; archiving follows it. */
   enabled: () => boolean;
   botIds: () => string[];
   /** The bot's own and team-library skills as the review may see them. */
   withLibrary: (botId: string, own: ReviewSkill[]) => ReviewSkill[];
+  /** The bot's routines, webhooks and app-event automations: their instructions already hold their steps. */
+  automations: (botId: string) => DraftAutomation[];
 }
 
 export function createSkillLearning(deps: SkillLearningDeps) {
@@ -32,21 +36,45 @@ export function createSkillLearning(deps: SkillLearningDeps) {
     }
   }
 
+  /** Whether a bot may write this skill: not a copy of an automation or another skill, and only the rules a model needs. A
+   * SKILL.md past the store's own cap is left to the store, whose refusal says how to move detail into references. */
+  function draftVerdict(botId: string, draft: { action: "create" | "update"; skillMd: string; targetName?: string; asked?: boolean }): DraftVerdict {
+    if (Buffer.byteLength(draft.skillMd, "utf8") > STAGED_SKILL_FILE_MAX_BYTES) return { ok: true };
+    const own = listSkills(botId);
+    const others = deps.withLibrary(botId, own.map((skill) => ({ name: skill.name, description: skill.description, editable: false, enabled: skill.enabled, sha256: skill.sha256 })))
+      .filter((skill) => skill.name !== draft.targetName)
+      .map((skill) => ({ name: skill.name, description: skill.description, ...(own.find((one) => one.name === skill.name)?.archived ? { archived: true } : {}) }));
+    return checkSkillDraft({
+      action: draft.action,
+      skillMd: draft.skillMd,
+      previous: draft.action === "update" && draft.targetName ? readSkillFile(botId, draft.targetName) : null,
+      skills: others,
+      automations: deps.automations(botId),
+      ...(draft.asked ? { asked: true } : {}),
+    });
+  }
+
   return {
     /** Only skills a review wrote and nobody changed since are the review's to update: never the person's own or a team skill. */
     reviewSkills(botId: string): ReviewSkill[] {
       const own = listSkills(botId).map((skill) => {
         const editable = skill.editable && skill.enabled && skill.source === REVIEW_SKILL_SOURCE;
         return { name: skill.name, description: skill.description, editable, enabled: skill.enabled, sha256: skill.sha256,
-          ...(editable ? { body: readSkillFile(botId, skill.name) } : {}) };
+          ...(skill.archived ? { archived: true } : {}), ...(editable ? { body: readSkillFile(botId, skill.name) } : {}) };
       });
       const ownNames = new Set(own.map((skill) => skill.name));
       return deps.withLibrary(botId, own).map((skill) => (ownNames.has(skill.name) ? skill : { ...skill, editable: false, body: null }));
     },
 
+    automations: deps.automations,
+
+    draftVerdict,
+
     /** Stages a review change as the review's own skill; `before` is the text an update replaces. */
     stage(botId: string, change: ReviewChange) {
       if (change.action === "update" && !reviewOwns(botId, change.name)) return { error: "only a skill the review wrote itself can be updated by it" };
+      const verdict = draftVerdict(botId, { action: change.action, skillMd: change.skillMd, ...(change.action === "update" ? { targetName: change.name } : {}) });
+      if (!verdict.ok) return { error: verdict.reason };
       const before = change.action === "update" ? readSkillFile(botId, change.name) : null;
       const staged = stageSkillWrite(botId, {
         action: change.action,
@@ -59,7 +87,6 @@ export function createSkillLearning(deps: SkillLearningDeps) {
     },
 
     applied(botId: string, threadId: string, change: ReviewChange, before: string | null): void {
-      skillCurator.written(botId, change.name);
       appendSkillJournal({ botId, name: change.name, kind: change.action === "create" ? "created" : "updated", actor: "review", threadId,
         before, after: change.skillMd });
     },

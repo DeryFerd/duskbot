@@ -405,7 +405,7 @@ import { createSkillsLibraryHost } from "./host/skills-library.ts";
 import { skillExport } from "./skill-export.ts";
 import { pickBotName } from "./names.ts";
 import { botSkillTemplateSchema, newBotDefaultsSchema } from "./new-bot-defaults.ts";
-import { expandLearnTurnText, learnSource } from "./skill-learn.ts";
+import { expandLearnTurnText, learnSource, parseLearnCommand, parseSaveRunRequest } from "./skill-learn.ts";
 import { skillCurator, skillsReadInTurn } from "./skill-curator.ts"; import { createSkillLearning } from "./host/skill-learning.ts";
 import { connectedAppsForSetup, expandSetupTurnText, setupModeActive, setupSystemPrompt, type SetupConnectedApps } from "./setup-mode.ts"; import { forgetSetupPresser, setupPresser, setupTurnText, takeSetupRequest } from "./setup-request.ts"; import { setupSuggestionsFor } from "./setup-suggestions.ts"; import { createSetupRequestRoutes } from "./routes/setup-request.ts";
 import type { SkillRequestCardData } from "../shared/skill-request.ts";
@@ -5620,8 +5620,10 @@ bus.subscribe((event: RuntimeEvent) => {
   }
 });
 
-const skillLearning = createSkillLearning({ enabled: () => skillReviewEnabled(cfg), botIds: () => store.bots.map((bot) => bot.id),
-  withLibrary: (botId, own) => skillsHost.reviewSkills(botId, own) });
+const skillLearning = createSkillLearning({ enabled: () => skillAuthoringEnabled(cfg), botIds: () => store.bots.map((bot) => bot.id),
+  withLibrary: (botId, own) => skillsHost.reviewSkills(botId, own),
+  automations: (botId) => [...(routines?.listRoutines() ?? []), ...(appTriggers.manager?.list() ?? []), ...webhooks.list()]
+    .filter((automation) => automation.botId === botId).map((automation) => ({ name: automation.name, instructions: automation.prompt })) });
 const skillReview = createSkillReview({
   enabled: () => skillReviewEnabled(cfg),
   threshold: () => skillReviewSteps(cfg),
@@ -5634,6 +5636,7 @@ const skillReview = createSkillReview({
     return { messages: store.activePath(threadId), room: Boolean(owned.group), routine: learningOrigins.routineName(threadId) };
   },
   skills: (botId) => skillLearning.reviewSkills(botId),
+  automations: (botId) => skillLearning.automations(botId),
   currentSha: (botId, name) => listSkills(botId).find((skill) => skill.name === name)?.sha256 ?? skillsHost.sharedSha(botId, name),
   apply: (botId, threadId, change) => {
     const bot = store.bot(botId), direct = bot && appliesDirectly(botId, threadId);
@@ -12399,13 +12402,21 @@ function applyOwnStagedSkill(
   learnedBy?: "review",
 ): ReturnType<typeof applySkillWriteWithReceipt> & { shared?: string; shareError?: string } {
   const previous = previousSkillVersion(from.id, staged);
+  const asked = !learnedBy && personAskedToLearn(threadId);
   const applied = applySkillWriteWithReceipt(from.id, staged, () => {
     const receipt = appendSkillRequestCard({ botId: from.id, threadId, staged, applied: true, previous, ...(learnedBy ? { learnedBy } : {}) });
     appendDecision(DATA_DIR, { threadId, requestId: receipt.requestId, botId: from.id, botName: from.name,
       tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: direct });
   });
   if ("error" in applied) rejectStagedSkillWrite(from.id, staged.id);
+  else skillCurator.written(from.id, staged.name, { pinned: asked });
   return "error" in applied ? applied : skillsHost.afterOwnApply(from.id, threadId, staged, applied);
+}
+
+/** The turn's ask was /learn or a run saved from its card: the person wanted this skill. */
+function personAskedToLearn(threadId: string): boolean {
+  const asked = store.activePath(threadId).findLast((message) => message.role === "user" && message.kind === "text")?.text ?? "";
+  return Boolean(parseLearnCommand(asked) ?? parseSaveRunRequest(asked));
 }
 
 function appendSkillRequestCard(args: {
@@ -14908,6 +14919,11 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
         }
         const references = parseSkillManageReferences(body.references);
         if ("error" in references) return json(res, 400, references);
+        if (action === "create" && routines?.runForThread(fromThreadId)) {
+          return json(res, 422, { error: "This is a routine run: the routine's saved instructions already hold these steps, so it is not saved as a skill. Finish the run." });
+        }
+        const verdict = skillLearning.draftVerdict(from.id, { action, skillMd, ...(targetName ? { targetName } : {}), asked: personAskedToLearn(fromThreadId) });
+        if (!verdict.ok) return json(res, 422, { error: `Not saved: ${verdict.reason}.` });
         if (action === "update" && skillsHost.editable(from.id, targetName)) return references.length ? json(res, 400, { error: "A skill shared through the team library cannot keep reference files yet; put that guidance in SKILL.md." }) : json(res, ...skillsHost.harnessUpdate(from, fromThreadId, targetName, skillMd, body.gist, body.base_revision, direct));
         const staged = stageSkillWrite(from.id, {
           action,

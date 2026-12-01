@@ -452,6 +452,13 @@ export interface SkillListing {
   compatibility?: string;
   warnings: string[];
   skippedFiles: string[];
+  /** Turns that read the skill, and the last one. */
+  uses?: number;
+  lastUsedAt?: number;
+  /** Switched off by the curator for going unused; switching it on restores it. */
+  archived?: true;
+  /** Never archived: the person asked for it or brought it back. */
+  pinned?: true;
 }
 
 function skillContentMatches(botId: string, name: string, entry: SkillManifestEntry): boolean {
@@ -485,8 +492,18 @@ function skillListing(botId: string, name: string, entry: SkillManifestEntry): S
 
 export function listSkills(botId: string): SkillListing[] {
   const manifest = readManifest(botId);
+  const usage = skillCurator.usage(botId);
   return Object.entries(manifest)
-    .map(([name, entry]) => skillListing(botId, name, entry))
+    .map(([name, entry]) => {
+      const listing = skillListing(botId, name, entry), used = usage.get(name);
+      return used ? {
+        ...listing,
+        ...(used.uses ? { uses: used.uses } : {}),
+        ...(used.usedAt ? { lastUsedAt: used.usedAt } : {}),
+        ...(used.archivedAt && !listing.enabled ? { archived: true as const } : {}),
+        ...(used.pinned ? { pinned: true as const } : {}),
+      } : listing;
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
