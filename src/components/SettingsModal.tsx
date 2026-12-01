@@ -10,7 +10,7 @@ import { REDUCED, SHEET_EXIT, sheetLeave, WIPE } from "@/lib/motion-presets";
 import { MotionDiv, useMotionReduced } from "./ui/SheetMotion";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { currentPhonePairingTarget, phonePairingSettingsAction } from "@/lib/phone-pairing";
-import { phoneAppEnabled } from "@/lib/feature-flags";
+import { artifactsEnabled, phoneAppEnabled } from "@/lib/feature-flags";
 import { AdminOnly } from "./AdminOnly";
 import { SlackWorkspaceCard } from "./slack/SlackWorkspaceCard";
 import { KeysPage } from "./keys/KeysPage";
@@ -125,7 +125,7 @@ export function SettingsModal() {
     general: true, appearance: true, texting: true, companion: true, remote: true, computer: true, logins: true, updates: true,
     advanced: true, apps: true, looks: true, bots: true, data: true, builder: true, about: true, engines: true, connections: true,
     skills: true, usage: true, backups: true, import: true, experimental: true, voice: true, transfer: vpsLinkAvailable(),
-    artifacts: Boolean(window.duskDesktop) || phoneApp(),
+    artifacts: artifactsEnabled(state.config) && (Boolean(window.duskDesktop) || phoneApp()),
     desktopWorkspaces: Boolean(window.duskDesktop?.environments),
     organization: Boolean(window.duskDesktop?.organization),
     cloudAccount: Boolean(window.duskDesktop?.cloudAccount || (window.duskDesktop?.cloudPlan && cloudHome)),

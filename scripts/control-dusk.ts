@@ -275,6 +275,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   if (parentEnv.DUSK_TEST_DESKTOP_CUA_CONNECTION) childEnv.DUSK_TEST_DESKTOP_CUA_CONNECTION = parentEnv.DUSK_TEST_DESKTOP_CUA_CONNECTION;
   // The artifacts access a signed-in app hands its server; alone it needs no owner token, so the UI checks can drive the fixture.
   if (parentEnv.DUSK_TEST_DESKTOP_ARTIFACTS_ACCESS) childEnv.DUSK_TEST_DESKTOP_ARTIFACTS_ACCESS = parentEnv.DUSK_TEST_DESKTOP_ARTIFACTS_ACCESS;
+  // Artifacts ship off; DUSK_ARTIFACTS=1 on the launcher turns them on in the fixture.
+  if (parentEnv.DUSK_ARTIFACTS === "1") childEnv.DUSK_ARTIFACTS = "1";
   return childEnv;
 }
 

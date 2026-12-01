@@ -30,7 +30,7 @@ import { canCancelLiveTool, sendCancelTool } from "@/lib/cancel-tool";
 import { ThreadRefText } from "./ThreadRefs";
 import { handoffWorkIds, RoomWorkingLines, roomWorkingIds } from "./RoomWorkingLines";
 import { roomRetryRequest, roomRetryText } from "@/lib/room-retry";
-import { showToolCallsEnabled } from "@/lib/feature-flags";
+import { artifactsEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
 import { DigestChip } from "./DigestChip";
 import { roomActivityVisible } from "@/lib/room-activity";
 import { StatusActivityRow } from "@/components/StatusActivityRow"; import { BugReportNote } from "@/components/BugReportNote";
@@ -356,7 +356,7 @@ export const Transcript = memo(function Transcript({
   seamId?: string | null;
 }) {
   const { state, dispatch } = useStore();
-  const showToolCalls = showToolCallsEnabled(state.config);
+  const showToolCalls = showToolCallsEnabled(state.config), artifacts = artifactsEnabled(state.config);
   const openedAt = useThreadOpenedAt(group.threadId);
   const today = localDay(Date.now());
   const canReact = useCanReact(group.threadId);
@@ -438,7 +438,7 @@ export const Transcript = memo(function Transcript({
       null
     ) : m.kind === "digest" ? (
       showToolCalls ? <DigestChip message={m} /> : null
-    ) : m.publishedPage ? <PublishedPageCard message={m} /> : m.document ? <DocumentCard message={m} /> : m.artifact ? <ArtifactCard message={m} /> : m.kind === "text" && (m.text || m.attachments?.length) ? (
+    ) : m.publishedPage ? <PublishedPageCard message={m} /> : m.document ? <DocumentCard message={m} /> : m.artifact && artifacts ? <ArtifactCard message={m} /> : m.kind === "text" && (m.text || m.attachments?.length) ? (
       !user && isPureLeakedBotText(m.text) && !m.attachments?.length ? null : (
         <RoomTextMessage
           group={group}

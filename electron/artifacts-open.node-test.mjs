@@ -4,7 +4,7 @@ import { createArtifactsOpener, usercontentFromShell } from "./artifacts-open.mj
 
 const ID = `a${"b".repeat(21)}`, BASE = "https://artifacts.dusk.bot", SHELL = '<head><meta name="dusk-usercontent" content="opaque https://usercontent.dusk.bot" /></head>';
 
-function fixture({ base = BASE, shell = SHELL, handoff = { opened: true }, link = "https://dusk.bot/handoff#t=x", windowFails = false } = {}) {
+function fixture({ base = BASE, shell = SHELL, handoff = { opened: true }, link = "https://dusk.bot/handoff#t=x", windowFails = false, enabled = true } = {}) {
   const asked = [], windows = [], external = [], fetched = [];
   const opener = createArtifactsOpener({
     electron: { BrowserWindow: class {}, session: {}, shell: { openExternal: async (url) => { external.push(url); } } },
@@ -15,6 +15,7 @@ function fixture({ base = BASE, shell = SHELL, handoff = { opened: true }, link 
     artifactsUrl: () => base,
     fetch: async (url) => { fetched.push(url); return new Response(shell, { status: shell === null ? 503 : 200 }); },
     createWindow: (input) => { if (windowFails) throw new Error("no window"); windows.push(input); },
+    enabled,
   });
   return { opener, asked, windows, external, fetched };
 }
@@ -24,6 +25,12 @@ test("reads the user-content host from the shell's meta, and nothing else", () =
   assert.equal(usercontentFromShell('<meta name="dusk-usercontent" content="site https://x.example/path">'), "https://x.example");
   assert.equal(usercontentFromShell('<meta name="dusk-usercontent" content="__DUSK_USERCONTENT__">'), null);
   assert.equal(usercontentFromShell('<meta name="dusk-usercontent" content="opaque javascript:alert(1)">'), null);
+});
+
+test("Artifacts off: opens nothing, no handoff, no window, no browser", async () => {
+  const f = fixture({ enabled: false });
+  await assert.rejects(f.opener(ID), /Unknown account page/);
+  assert.deepEqual([f.asked, f.windows, f.external, f.fetched], [[], [], [], []]);
 });
 
 test("opens the signed-in handoff link in the artifacts window, never the system browser", async () => {

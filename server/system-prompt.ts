@@ -304,8 +304,11 @@ export const HOST_SHELL_PROMPT =
 export function longCommandsPrompt(computer: ComputerPromptKind | null): string {
   return LONG_COMMANDS_TEXT + (computer === "vm-private" || computer === "vm-shared" ? VM_LONG_COMMANDS_TEXT : "");
 }
-export const WIDGET_PROMPT =
-  " A pick from a few options goes as tap-to-answer buttons (show_widget); a change to something that exists as a form prefilled with how it is now. Data and comparisons go in a markdown table; a plan, report or table over about 15 rows in a document (create_document); only a big piece to keep, share or co-edit, or a site or app, as an artifact (create_artifact). Before any purchase, booking, subscription or payment, call confirm_purchase and wait for their tap.";
+/** `artifacts`: the bot has create_artifact (DUSK_ARTIFACTS). */
+export const widgetPrompt = (artifacts: boolean): string =>
+  " A pick from a few options goes as tap-to-answer buttons (show_widget); a change to something that exists as a form prefilled with how it is now. Data and comparisons go in a markdown table; a plan, report or table over about 15 rows in a document (create_document)" +
+  (artifacts ? "; only a big piece to keep, share or co-edit, or a site or app, as an artifact (create_artifact)" : "") +
+  ". Before any purchase, booking, subscription or payment, call confirm_purchase and wait for their tap.";
 const APPLIED_RESULT_PROMPT =
   " Follow the tool result: an applied change (your skills, profile or model, or as a Chief a teammate's) is done, with an Undo for the person, so carry on without asking again; a pending one, or a card waiting for their OK, is proposed, never done: say it waits for them and end the turn. Never claim one before it applied, and Full Access never widens another bot's permissions.";
 const AUTOMATION_COMPLETION_PROMPT =

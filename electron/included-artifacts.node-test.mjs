@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createIncludedArtifactsSync } from "./included-artifacts.mjs";
+import { artifactsEnabled, createDesktopIncludedArtifacts, createIncludedArtifactsSync } from "./included-artifacts.mjs";
 
 const signedIn = (deviceId = "dev-1") => ({ status: "connected", deviceId });
 
@@ -62,4 +62,34 @@ test("a restarted server gets the held token again while it is still good", asyn
   f.tick(3_700_000);
   f.sync.serverStarted();
   assert.equal(f.sent.length, 2);
+});
+
+test("Artifacts are off unless DUSK_ARTIFACTS is 1", () => {
+  assert.equal(artifactsEnabled({}), false);
+  assert.equal(artifactsEnabled({ DUSK_ARTIFACTS: "0" }), false);
+  assert.equal(artifactsEnabled({ DUSK_ARTIFACTS: "true" }), false);
+  assert.equal(artifactsEnabled({ DUSK_ARTIFACTS: "1" }), true);
+});
+
+test("Artifacts off: the desktop sync never asks for a token or messages the server", async () => {
+  let asked = 0, posted = 0;
+  const sync = createDesktopIncludedArtifacts({
+    account: () => ({ artifactsAccess: async () => { asked += 1; return { url: "https://artifacts.dusk.bot", token: "t", expiresAt: Date.now() + 3_600_000 }; } }),
+    server: () => ({ postMessage: () => { posted += 1; } }), log: () => {}, enabled: false,
+  });
+  await sync.onState(signedIn());
+  sync.serverStarted();
+  assert.deepEqual([asked, posted, sync.url()], [0, 0, null]);
+});
+
+test("Artifacts on: the desktop sync hands the signed-in token to the server", async () => {
+  const posted = [];
+  const sync = createDesktopIncludedArtifacts({
+    account: () => ({ artifactsAccess: async () => ({ url: "https://artifacts.dusk.bot", token: "t", expiresAt: Date.now() + 3_600_000 }) }),
+    server: () => ({ postMessage: (message) => posted.push(message) }), log: () => {}, enabled: true,
+  });
+  await sync.onState(signedIn());
+  sync.close();
+  assert.deepEqual(posted, [{ type: "duskbot:included-artifacts", access: { url: "https://artifacts.dusk.bot", token: "t" } }]);
+  assert.equal(sync.url(), "https://artifacts.dusk.bot");
 });

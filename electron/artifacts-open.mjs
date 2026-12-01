@@ -2,6 +2,7 @@
 // artifacts window (its own partition, WebRTC held to proxied UDP). Without a signed-in artifacts service to name the
 // hosts, or when the window can't open, the handoff goes to the system browser as before.
 import { createArtifactsWindow } from "./artifacts-window.mjs";
+import { artifactsEnabled } from "./included-artifacts.mjs";
 
 const ARTIFACT_ID = /^a[a-z0-9]{21}$/;
 const SHELL_TIMEOUT_MS = 8_000;
@@ -21,9 +22,10 @@ export function usercontentFromShell(html) {
 /**
  * @param {{ electron: { BrowserWindow: any, session: any, shell: { openExternal(url: string): unknown } },
  *   account: () => { webHandoff(input: object): Promise<any>, accountOrigin(): string },
- *   artifactsUrl: () => string | null, fetch?: typeof fetch, log?: (line: string) => void, createWindow?: typeof createArtifactsWindow }} options
+ *   artifactsUrl: () => string | null, fetch?: typeof fetch, log?: (line: string) => void, createWindow?: typeof createArtifactsWindow,
+ *   enabled?: boolean }} options
  */
-export function createArtifactsOpener({ electron, account, artifactsUrl, fetch: http = fetch, log = () => {}, createWindow = createArtifactsWindow }) {
+export function createArtifactsOpener({ electron, account, artifactsUrl, fetch: http = fetch, log = () => {}, createWindow = createArtifactsWindow, enabled = artifactsEnabled() }) {
   /** @type {Map<string, string>} */
   const usercontent = new Map();
   const hostsOf = async (base) => {
@@ -34,6 +36,7 @@ export function createArtifactsOpener({ electron, account, artifactsUrl, fetch: 
     return origin;
   };
   return async function openArtifact(artifactId) {
+    if (!enabled) throw new Error("Unknown account page.");
     if (!ARTIFACT_ID.test(artifactId)) throw new Error("Invalid artifact.");
     const client = account();
     const base = artifactsUrl();

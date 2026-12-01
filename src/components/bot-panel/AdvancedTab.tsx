@@ -7,6 +7,7 @@ import { wakeSystemControls } from "@/lib/system-control";
 import { VoiceChatCard } from "./DetailsTab";
 import { LibrarySection } from "./LibraryTab";
 import { ArtifactsSection, conversationArtifacts } from "../artifacts/ArtifactsSection";
+import { artifactsEnabled } from "@/lib/feature-flags";
 import { FilesSection, useFiles } from "../documents/FilesSection";
 import { takePanelModalRequest, usePanelModalRequest, type SheetPage } from "./modals/panel-modal";
 import type { SimplePageId } from "./page-registry";
@@ -27,7 +28,8 @@ export function AdvancedTab({ bot, derived, onOpen }: {
   derived: ReturnType<typeof useBotSettingsDerived>;
   onOpen: (page: SimplePageId) => void;
 }) {
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
+  const artifacts = artifactsEnabled(state.config);
   const request = usePanelModalRequest();
   const link = usePanelLink();
   const files = useFiles(bot, onOpen);
@@ -56,8 +58,8 @@ export function AdvancedTab({ bot, derived, onOpen }: {
   return (
     <PanelSections data-panel-tabpanel="advanced">
       <FilesSection bot={bot} files={files} onOpen={onOpen} />
-      <LibrarySection bot={bot} onOpen={onOpen} quietWhenEmpty={Boolean(files.documents?.length) || phoneApp() || conversationArtifacts(visibleMessages(bot)).length > 0} />
-      <ArtifactsSection bot={bot} />
+      <LibrarySection bot={bot} onOpen={onOpen} quietWhenEmpty={Boolean(files.documents?.length) || phoneApp() || (artifacts && conversationArtifacts(visibleMessages(bot)).length > 0)} />
+      {artifacts && <ArtifactsSection bot={bot} />}
       <VoiceChatCard bot={bot} patch={derived.patch} />
       <SettingsPage bot={bot} derived={derived} onOpen={openPage} />
       {shownPage && (

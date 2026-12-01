@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ToolCallContext } from "./agents-call.ts";
 import { ARTIFACT_TOOL_DEFINITIONS, ARTIFACT_TOOL_NAMES, callArtifactTool } from "./agents-artifact-tools.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
+import { AGENTS_MCP_ENV } from "./agents-mcp-env.ts";
+import { agentsServerEnv } from "../agents-turn.ts";
+import { artifactsEnabled } from "../artifacts/access.ts";
 
 function context(answer: { ok: boolean; body: Record<string, unknown> }) {
   const sent: Array<{ path: string; body: unknown }> = [];
@@ -35,8 +38,23 @@ describe("artifact tools", () => {
     expect(description("update_artifact")).toContain("never remaking it");
   });
 
-  it("are in the default catalog", () => {
-    const names = availableTools(catalogProfileFromEnv({})).map((tool) => tool.name);
-    for (const name of ARTIFACT_TOOL_NAMES) expect(names).toContain(name);
+  it("are in the catalog only with DUSK_ARTIFACTS=1", () => {
+    const names = (env: NodeJS.ProcessEnv) => availableTools(catalogProfileFromEnv(env)).map((tool) => tool.name);
+    for (const env of [{}, { DUSK_ARTIFACTS: "0" }, { DUSK_ARTIFACTS: "true" }]) {
+      for (const name of ARTIFACT_TOOL_NAMES) expect(names(env), JSON.stringify(env)).not.toContain(name);
+    }
+    for (const name of ARTIFACT_TOOL_NAMES) expect(names({ DUSK_ARTIFACTS: "1" })).toContain(name);
+  });
+
+  it("reach the agents server only from the harness's own switch", () => {
+    const env = (artifacts?: boolean) => agentsServerEnv({ threadId: "t", bot: { id: "b" }, room: false, teamComputer: false,
+      host: { skillAuthoring: false, cloudHome: false, team: false, voiceNotes: false, x: false, research: false, artifacts } }, { generation: "g", depth: 0, skillAuthoring: false }, () => "bearer", "http://127.0.0.1:9");
+    expect(env().DUSK_ARTIFACTS).toBe("0");
+    expect(env(true).DUSK_ARTIFACTS).toBe("1");
+    expect(AGENTS_MCP_ENV).toContain("DUSK_ARTIFACTS");
+  });
+
+  it("follow DUSK_ARTIFACTS on the server, off unless it is 1", () => {
+    expect([artifactsEnabled({}), artifactsEnabled({ DUSK_ARTIFACTS: "0" }), artifactsEnabled({ DUSK_ARTIFACTS: "1" })]).toEqual([false, false, true]);
   });
 });

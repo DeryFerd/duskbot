@@ -7,6 +7,10 @@ import { ARTIFACT_TOKEN } from "../../shared/artifacts.ts";
 
 export const ARTIFACTS_TOKEN_PATH = "/api/cloud/artifacts/token";
 export const ARTIFACTS_DESKTOP_PATH = "/api/cloud/desktop/services/artifacts";
+/** "1" turns Artifacts on: the bot tools and their prompt line, the harness routes and the apps' pane and card. Unset, a
+ * release shows and does none of it. The desktop's main process reads the same name for its token sync and opener. */
+export const ARTIFACTS_ENV = "DUSK_ARTIFACTS";
+export const artifactsEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => env[ARTIFACTS_ENV] === "1";
 // `*.localhost` is loopback by RFC 6761; the artifacts service runs on artifacts.localhost in development
 const loopback = (hostname: string) => ["127.0.0.1", "localhost", "[::1]"].includes(hostname) || hostname.endsWith(".localhost");
 

@@ -2,6 +2,9 @@
 // fetched from the account service and handed to the local server over the private parent port
 // (server/artifacts/access.ts), then fetched again before it ends. Kept in memory only; a sign-out clears it.
 
+/** DUSK_ARTIFACTS=1 turns Artifacts on; the local server reads the same switch from the environment it inherits. */
+export const artifactsEnabled = (env = process.env) => env.DUSK_ARTIFACTS === "1";
+
 const signedInDevice = (state) => state?.status === "connected" && typeof state.deviceId === "string" ? state.deviceId : null;
 const RENEW_BEFORE_MS = 10 * 60_000, RETRY_MS = 60_000, MIN_WAIT_MS = 30_000;
 
@@ -65,9 +68,10 @@ export function createIncludedArtifactsSync({ fetchAccess, send, now = Date.now,
 
 /**
  * @param {{ account: () => { artifactsAccess(): Promise<{ url: string; token: string; expiresAt: number } | null> } | null,
- *   server: () => { postMessage(message: unknown): void } | null, log: (line: string) => void }} options
+ *   server: () => { postMessage(message: unknown): void } | null, log: (line: string) => void, enabled?: boolean }} options
  */
-export function createDesktopIncludedArtifacts({ account, server, log }) {
+export function createDesktopIncludedArtifacts({ account, server, log, enabled = artifactsEnabled() }) {
+  if (!enabled) return { onState: async () => {}, serverStarted: () => {}, close: () => {}, url: () => null };
   return createIncludedArtifactsSync({
     fetchAccess: () => account()?.artifactsAccess() ?? Promise.resolve(null),
     send: (access, note) => {

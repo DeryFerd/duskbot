@@ -60,7 +60,7 @@ import { workingMood } from "@/lib/working-mood";
 import { WorkingMascot } from "./WorkingMascot";
 import { BrowserPartLine } from "./BrowserPartLine";
 import { browserPartFor } from "@/lib/browser-part";
-import { advancedFeature, liveCallEnabled, voiceCallsEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
+import { advancedFeature, artifactsEnabled, liveCallEnabled, voiceCallsEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
 import { normalizeState } from "@/lib/mascot";
 import { peerLine, peerRequest, type PeerLine } from "@/lib/peer-message";
 import { replyHidesLine, showWorkingDots } from "@/lib/turn-tail";
@@ -186,14 +186,14 @@ interface ChatRows {
   shows: ChatShows;
 }
 
-type ChatShows = { context: boolean; compactions: boolean; sources: boolean; trace: boolean; model: boolean; usage: boolean; timing: boolean; modelLabel: (id: string) => string };
+type ChatShows = { context: boolean; compactions: boolean; sources: boolean; trace: boolean; model: boolean; usage: boolean; timing: boolean; artifacts: boolean; modelLabel: (id: string) => string };
 
 function useChatShows(config: ConfigStatus | null | undefined, instances: readonly InstanceInfo[]): ChatShows {
   const context = advancedFeature(config, "advancedContext"), compactions = advancedFeature(config, "advancedCompactions");
   const sources = advancedFeature(config, "replySources"), trace = advancedFeature(config, "advancedTrace");
-  const model = advancedFeature(config, "advancedModelName"), usage = advancedFeature(config, "advancedTurnUsage"), timing = advancedFeature(config, "advancedTurnTiming");
-  return useMemo(() => ({ context, compactions, sources, trace, model, usage, timing, modelLabel: (id: string) => modelName(id, instances) }),
-    [context, compactions, sources, trace, model, usage, timing, instances]);
+  const model = advancedFeature(config, "advancedModelName"), usage = advancedFeature(config, "advancedTurnUsage"), timing = advancedFeature(config, "advancedTurnTiming"), artifacts = artifactsEnabled(config);
+  return useMemo(() => ({ context, compactions, sources, trace, model, usage, timing, artifacts, modelLabel: (id: string) => modelName(id, instances) }),
+    [context, compactions, sources, trace, model, usage, timing, artifacts, instances]);
 }
 
 const ChatRowsContext = createContext<ChatRows | null>(null);
@@ -949,7 +949,7 @@ const MessagesList = memo(function MessagesList({
             default: {
               if (m.publishedPage) return <PublishedPageCard message={m} />;
               if (m.document) return <DocumentCard message={m} />;
-              if (m.artifact) return <ArtifactCard message={m} />;
+              if (m.artifact && shows.artifacts) return <ArtifactCard message={m} />;
               return (
                 <Bubble
                   message={m}
