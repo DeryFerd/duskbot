@@ -336,5 +336,6 @@ if (!process.env.DUSK_CHAOS_DIR) {
 } else {
   process.env.DUSK_CHAOS_PARENT = String(process.pid);
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
-  main().catch((error) => { console.error(error); process.exit(2); });
+  // the results are written by then; a socket or timer some scenario left open would otherwise hold the run until CI's job limit
+  main().then(() => process.exit(process.exitCode ?? 0), (error) => { console.error(error); process.exit(2); });
 }
