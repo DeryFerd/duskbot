@@ -24,7 +24,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import { redactSecretsInText } from "./redact.ts";
-import { skillCurator } from "./skill-curator.ts"; import { skillReadingHow, type SkillReading } from "../shared/skill-command.ts";
+import { skillCurator, withUsage, type ListedUsage } from "./skill-curator.ts"; import { skillReadingHow, type SkillReading } from "../shared/skill-command.ts";
 import { LEARN_SOURCE_PREFIX } from "./skill-learn.ts";
 import { libraryDescriptionsAt, librarySkillFilePath, listLibrarySkills, type LibrarySkillListing } from "./skill-library.ts";
 import { readManagedLinks, writeManagedLinks } from "./skill-link-registry.ts";
@@ -440,7 +440,7 @@ export function syncSkillLinks(
   }
 }
 
-export interface SkillListing {
+export interface SkillListing extends ListedUsage {
   name: string;
   description: string;
   enabled: boolean;
@@ -452,13 +452,6 @@ export interface SkillListing {
   compatibility?: string;
   warnings: string[];
   skippedFiles: string[];
-  /** Turns that read the skill, and the last one. */
-  uses?: number;
-  lastUsedAt?: number;
-  /** Switched off by the curator for going unused; switching it on restores it. */
-  archived?: true;
-  /** Never archived: the person asked for it or brought it back. */
-  pinned?: true;
 }
 
 function skillContentMatches(botId: string, name: string, entry: SkillManifestEntry): boolean {
@@ -494,16 +487,7 @@ export function listSkills(botId: string): SkillListing[] {
   const manifest = readManifest(botId);
   const usage = skillCurator.usage(botId);
   return Object.entries(manifest)
-    .map(([name, entry]) => {
-      const listing = skillListing(botId, name, entry), used = usage.get(name);
-      return used ? {
-        ...listing,
-        ...(used.uses ? { uses: used.uses } : {}),
-        ...(used.usedAt ? { lastUsedAt: used.usedAt } : {}),
-        ...(used.archivedAt && !listing.enabled ? { archived: true as const } : {}),
-        ...(used.pinned ? { pinned: true as const } : {}),
-      } : listing;
-    })
+    .map(([name, entry]) => withUsage(skillListing(botId, name, entry), usage.get(name)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

@@ -1,7 +1,7 @@
 import { botMade, skillCurator } from "../skill-curator.ts";
 import { automationFor, checkSkillDraft, type DraftAutomation, type DraftVerdict } from "../skill-draft-check.ts";
 import { appendSkillJournal } from "../skill-journal.ts";
-import { REVIEW_SKILL_SOURCE } from "../skill-learn.ts";
+import { parseLearnCommand, parseSaveRunRequest, REVIEW_SKILL_SOURCE } from "../skill-learn.ts";
 import type { ReviewChange, ReviewSkill } from "../skill-review.ts";
 import { listSkills, readSkillFile, setSkillEnabled, STAGED_SKILL_FILE_MAX_BYTES, stageSkillWrite } from "../skills.ts";
 
@@ -13,10 +13,18 @@ export interface SkillLearningDeps {
   withLibrary: (botId: string, own: ReviewSkill[]) => ReviewSkill[];
   /** The bot's routines, webhooks and app-event automations: their instructions already hold their steps. */
   automations: (botId: string) => DraftAutomation[];
+  /** The text of the conversation's latest message from the person. */
+  lastAsk?: (threadId: string) => string;
+  routineRun?: (threadId: string) => boolean;
 }
 
 export function createSkillLearning(deps: SkillLearningDeps) {
   const reviewOwns = (botId: string, name: string) => listSkills(botId).find((skill) => skill.name === name)?.source === REVIEW_SKILL_SOURCE;
+  /** The turn's ask was /learn or a run saved from its card: the person wanted this skill. */
+  const askedToLearn = (threadId: string) => {
+    const asked = deps.lastAsk?.(threadId) ?? "";
+    return Boolean(parseLearnCommand(asked) ?? parseSaveRunRequest(asked));
+  };
 
   function curate(): void {
     if (!deps.enabled()) return;
@@ -93,6 +101,20 @@ export function createSkillLearning(deps: SkillLearningDeps) {
     draftVerdict,
 
     retireCopies,
+
+    /** Why skill_manage may not save this draft in this conversation, said to the bot, or null when it may. */
+    refusal(botId: string, threadId: string, draft: { action: "create" | "update"; skillMd: string; targetName?: string }): string | null {
+      if (draft.action === "create" && deps.routineRun?.(threadId)) {
+        return "This is a routine run: the routine's saved instructions already hold these steps, so it is not saved as a skill. Finish the run.";
+      }
+      const verdict = draftVerdict(botId, { ...draft, asked: askedToLearn(threadId) });
+      return verdict.ok ? null : `Not saved: ${verdict.reason}.`;
+    },
+
+    /** A bot's skill write applied: its clock restarts, pinned when the person asked for it. */
+    wrote(botId: string, threadId: string, name: string, byReview: boolean): void {
+      skillCurator.written(botId, name, { pinned: !byReview && askedToLearn(threadId) });
+    },
 
     /** Stages a review change as the review's own skill; `before` is the text an update replaces. */
     stage(botId: string, change: ReviewChange) {

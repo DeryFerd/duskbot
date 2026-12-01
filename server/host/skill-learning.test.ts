@@ -130,6 +130,21 @@ describe("what a bot may write as a skill", () => {
     expect(learning.retireCopies(bot)).toEqual([]);
   });
 
+  it("refuses a new skill inside a routine run, and pins one the person asked for with /learn", () => {
+    const bot = newBot();
+    const asks: Record<string, string> = { run: "Morning brief", chat: "do the invoices", learn: "/learn how I file invoices" };
+    const host = createSkillLearning({ enabled: () => true, botIds: () => [], withLibrary: (_botId, own) => own, automations: () => [],
+      lastAsk: (threadId) => asks[threadId] ?? "", routineRun: (threadId) => threadId === "run" });
+    expect(host.refusal(bot, "run", { action: "create", skillMd: SKILL("expense-filing") })).toMatch(/^This is a routine run/);
+    expect(host.refusal(bot, "run", { action: "update", targetName: "expense-filing", skillMd: SKILL("expense-filing") })).toBeNull();
+    expect(host.refusal(bot, "chat", { action: "create", skillMd: SKILL("expense-filing", "x".repeat(3_100)) })).toMatch(/^Not saved: the skill is \d+ characters/);
+    expect(host.refusal(bot, "learn", { action: "create", skillMd: SKILL("expense-filing", "x".repeat(3_100)) })).toBeNull();
+    host.wrote(bot, "learn", "asked-for", false);
+    host.wrote(bot, "chat", "chat-made", false);
+    host.wrote(bot, "learn", "review-made", true);
+    expect([...skillCurator.usage(bot)].map(([name, used]) => [name, used.pinned ?? false])).toEqual([["asked-for", true], ["chat-made", false], ["review-made", false]]);
+  });
+
   it("refuses the review's bloated draft before anything is staged", () => {
     const bot = newBot();
     const bloated = SKILL("expense-filing", "x".repeat(3_100));

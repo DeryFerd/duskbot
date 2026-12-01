@@ -47,6 +47,28 @@ export interface SkillUsage {
   pinned?: true;
 }
 
+/** What a skill listing says about its use. */
+export interface ListedUsage {
+  /** Turns that read the skill, and the last one. */
+  uses?: number;
+  lastUsedAt?: number;
+  /** Switched off by the curator for going unused or for restating an automation; switching it on restores it. */
+  archived?: true;
+  /** Never archived: the person asked for it or brought it back. */
+  pinned?: true;
+}
+
+export function withUsage<T extends { enabled: boolean }>(listing: T, used: SkillUsage | undefined): T & ListedUsage {
+  if (!used) return listing;
+  return {
+    ...listing,
+    ...(used.uses ? { uses: used.uses } : {}),
+    ...(used.usedAt ? { lastUsedAt: used.usedAt } : {}),
+    ...(used.archivedAt && !listing.enabled ? { archived: true as const } : {}),
+    ...(used.pinned ? { pinned: true as const } : {}),
+  };
+}
+
 export interface SkillCurator {
   written(botId: string, name: string, options?: { pinned?: boolean }): void;
   used(botId: string, names: readonly string[]): void;
