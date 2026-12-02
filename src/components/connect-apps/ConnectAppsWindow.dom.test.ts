@@ -124,6 +124,15 @@ describe("the Connect Apps window", () => {
     await act(async () => { root.render(createElement(ConnectAppsWindow, { page: { kind: "home" }, nonce: 2, onClose, onTemplates: vi.fn() })); });
     expect(scrim().hasAttribute("data-handoff")).toBe(true);
     expect(dialog().getAttribute("data-wipe-in")).toBe("pop");
+    // the slide plays once: a page swapped in after it (an app's details, a category) stays still
+    const inside = scrim().querySelector(".ca-layout > :not(.ca-close) *")!;
+    const page = inside.closest(".ca-layout > *")!;
+    const end = (target: Element) => act(async () => { target.dispatchEvent(new AnimationEvent("animationend", { bubbles: true, animationName: "window-page-pop-in" })); });
+    await end(inside);
+    expect(scrim().querySelector(".ca-dialog")!.getAttribute("data-wipe-in"), "an animation inside a page is not the slide").toBe("pop");
+    await end(page);
+    expect(scrim().querySelector(".ca-dialog")!.hasAttribute("data-wipe-in")).toBe(false);
+    expect(scrim().hasAttribute("data-handoff")).toBe(true);
   });
 
   it("opens on Grok's home: the title, what is connected, search, chips and the sections, recommendations first", () => {

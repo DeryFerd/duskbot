@@ -48,6 +48,18 @@ describe("Templates opened from Connect apps", () => {
     expect(takeConnectAppsReturn()).toBe(true);
   });
 
+  it("slides its page in once: a page swapped in after the slide (a preview, back to the list) stays still", async () => {
+    await open(true);
+    const page = sheet().querySelector("header")!;
+    const end = (target: Element, animationName: string) => act(async () => { target.dispatchEvent(new AnimationEvent("animationend", { bubbles: true, animationName })); });
+    await end(page.querySelector("h2")!, "overlay-fade-in");
+    expect(sheet().getAttribute("data-wipe-in"), "an animation inside a page is not the slide").toBe("push");
+    await end(page, "window-page-push-in");
+    expect(sheet().hasAttribute("data-wipe-in")).toBe(false);
+    expect(scrim().style.paddingTop, "still in Connect apps' place").toBe("0px");
+    expect(backToConnectApps()).not.toBeNull();
+  });
+
   it("opened from anywhere else keeps its own place, has no arrow back and plays no page slide", async () => {
     await open(false);
     expect(scrim().style.paddingTop).toBe(`${glassPopupTopInset()}px`);

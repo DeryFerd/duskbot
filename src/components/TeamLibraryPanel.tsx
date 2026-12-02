@@ -84,6 +84,8 @@ export function TeamLibraryPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<TeamTab>("explore");
   const [handoff] = useState(takeTemplatesHandoff);
+  // the page slides in once, on arrival from Connect apps; a page swapped in later (a preview, back to the list) stays still
+  const [slideIn, setSlideIn] = useState(handoff);
   const [pending, setPending] = useState<PendingTeamImport | null>(null);
   const [source, setSource] = useState<ImportSource>("file");
   const [githubUrl, setGithubUrl] = useState("");
@@ -416,7 +418,8 @@ export function TeamLibraryPanel({
         className="templates-sheet settings-dialog"
         // Connect apps' window is 700px inside its 1px edge
         style={{ height: handoff ? "min(702px, 100vh - 32px)" : "min(700px, 100vh - 32px)" }}
-        data-wipe-in={handoff ? "push" : undefined}
+        data-wipe-in={slideIn ? "push" : undefined}
+        onAnimationEnd={(event) => { if ((event.target as Element).parentElement === event.currentTarget) setSlideIn(false); }}
       >
         <header className="settings-pane-header" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
           <div className="min-w-0">
