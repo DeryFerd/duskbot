@@ -65,7 +65,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 const render = () => act(async () => {
-  root.render(createElement(ComputerTab, { bot: BOT, derived: DERIVED, onOpen: vi.fn() }));
+  root.render(createElement(ComputerTab, { bot: BOT, derived: DERIVED }));
 });
 
 describe("ComputerTab browser sign-in takeover on server/cloud bots", () => {

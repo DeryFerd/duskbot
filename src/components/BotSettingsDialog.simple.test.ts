@@ -212,7 +212,7 @@ const askedModal = () => {
 };
 const library = (bot: Bot) => capture(() => LibraryPage({ bot }));
 const librarySection = (bot: Bot) => capture(() => LibrarySection({ bot, onOpen }));
-const computer = (bot: Bot) => capture(() => ComputerTab({ bot, derived: derived(), onOpen }));
+const computer = (bot: Bot) => capture(() => ComputerTab({ bot, derived: derived() }));
 const find = (rendered: { nodes: Node[] }, attr: string, value: unknown = true) => {
   const found = rendered.nodes.find((node) => node.props[attr] === value);
   if (!found) throw new Error(`no node with ${attr}=${String(value)}`);
@@ -354,14 +354,14 @@ describe("the bot panel in Simple mode", () => {
     expect(rendered.html).not.toContain(">Advanced features<");
   });
 
-  it("offers where the bot works under Access on a desktop, where the Computer tab has no such row, and not on dusk cloud", () => {
+  it("offers where the bot works under Access, on a desktop and on dusk cloud, and the Computer tab has no such row", () => {
     const bot = makeBot();
     const rendered = settingsPage(bot);
     expect(rendered.html).toContain('data-panel-page="where"');
     click(find(rendered, "data-panel-page", "where"));
     expect(onOpen).toHaveBeenLastCalledWith("where");
     fixture.storeState = { ...fixture.storeState, config: { cloudHome: true } };
-    expect(settingsPage(bot).html).not.toContain('data-panel-page="where"');
+    expect(settingsPage(bot).html).toContain('data-panel-page="where"');
   });
 
   it("drills into a page and back, naming where Back goes", () => {
@@ -379,10 +379,6 @@ describe("the bot panel in Simple mode", () => {
     (ofType(panel(bot), AdvancedTab)!.props.onOpen as (page: string) => void)("memory");
     expect(header(panel(bot))).toEqual({ back: "Advanced", title: "What it remembers" });
     goBack(panel(bot));
-
-    selectTab(panel(bot), "computer");
-    (ofType(panel(bot), ComputerTab)!.props.onOpen as (page: string) => void)("browser");
-    expect(header(panel(bot))).toEqual({ back: "Computer", title: "Signed-in sites" });
   });
 
   it("goes back on Escape from a page, and leaves Escape to the dialog on a tab", () => {
@@ -853,15 +849,10 @@ describe("the Computer tab", () => {
     expect(has(rendered, "data-local-browser-first")).toBe(false);
   });
 
-  it("on dusk cloud has a Where it works row naming the bot's place, which opens the Where it works sheet", () => {
+  it("on dusk cloud has no Where it works row either", () => {
     fixture.otherServer = null;
     fixture.storeState = { ...fixture.storeState, config: { ...(fixture.storeState.config as object), cloudHome: true } };
-    const rendered = computer(makeBot());
-    const row = find(rendered, "data-panel-page", "where");
-    expect(row.props).toMatchObject({ title: "Where Scout works", value: "Let it choose" });
-    click(row);
-    expect(onOpen).toHaveBeenCalledWith("where");
-    expect(find(computer(makeBot({ computer: "vm" })), "data-panel-page", "where").props.value).toBe("Private desktop");
+    expect(has(computer(makeBot()), "data-panel-page", "where")).toBe(false);
   });
 
   it.each([["this computer", null], ["a server", "Studio VPS"]] as const)("on %s has no Where it works row, only the browser and the cloud card", (_where, server) => {

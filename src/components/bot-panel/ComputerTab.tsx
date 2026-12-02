@@ -18,10 +18,9 @@ import { LocalComputerAutoWarning } from "../LocalComputerAutoWarning";
 import { usePlaceViews } from "../PlaceChip";
 import type { BotPatch, useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { BotServerField } from "../bot-settings/AccessSection";
-import type { SimplePageId } from "./page-registry";
 import type { InlineReport } from "../ComputerPanel";
 import { deviceWord } from "../vps-link/parts";
-import { Card, NavRow, NoteRow, RadioRow } from "./rows";
+import { Card, NoteRow, RadioRow } from "./rows";
 import { CloudHopScene } from "../CloudMoveScene";
 import { mdPrimaryCls } from "../ui/GrokDialog";
 import { CloudDesktopListRow, useCloudDesktop, type CloudDesktopRow } from "./CloudDesktop";
@@ -269,15 +268,15 @@ export function CloudCtaCard({ bot, group, stage, cloudDesktop }: { bot: Bot; gr
 export { hasDuskCloud } from "@/lib/cloud-move";
 
 /** One small disclosure for what a person rarely needs: the computer's own words for a problem, and its settings. */
-export function ComputerTab({ bot, derived, onOpen, cloudFor }: {
-  bot: Bot; derived: Derived; onOpen: (page: SimplePageId) => void;
+export function ComputerTab({ bot, derived, cloudFor }: {
+  bot: Bot; derived: Derived;
   /** the bots the cloud card speaks for: this bot alone by default, a group chat's bots on one member, none on the rest */
   cloudFor?: readonly Bot[];
 }) {
   const { state } = useStore();
   const { capabilities } = useDesktopCapabilities();
   const picker = usePlacePicker(bot, derived);
-  const { current, currentLabel, liveSurface, warning, cloudDesktop } = picker;
+  const { current, liveSurface, warning, cloudDesktop } = picker;
   const otherServer = useOtherServerName();
   const [screenBox, setScreenBox] = useState<HTMLElement | null>(null);
   const onScreen = useOnScreen(screenBox, phoneApp() ? PHONE_LEAVE_MS : 0);
@@ -337,10 +336,6 @@ export function ComputerTab({ bot, derived, onOpen, cloudFor }: {
           {cloudOffer}
         </>}
       </>}
-      {addComputer && <div className="mt-3">
-        <NavRow data-panel-page="where" title={t("botPanel.ui.computerSimpleWhereWorks", { name: bot.name })}
-          value={currentLabel ?? t("computer.simple.dest.letItChoose")} onClick={() => onOpen("where")} />
-      </div>}
       {cloudDesktop && stage === "manage" && <Card><CloudDesktopListRow cloudDesktop={cloudDesktop} /></Card>}
       {warning}
     </div>

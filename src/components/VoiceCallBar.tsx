@@ -24,7 +24,7 @@ import { VoiceCallWave, type WaveFrame, type WaveSource } from "./VoiceCallWave"
 /** The sheet curve's exit (spec: sheetOut): accelerating, gone in 200 ms. */
 const LEAVE_MS = 200;
 /** Borderless tonal contrast: the pill is a step of ink over the page, its buttons another step. */
-const TONE = "bg-[color-mix(in_srgb,var(--color-ink)_5.5%,var(--color-app))]";
+export const CALL_TONE = "bg-[color-mix(in_srgb,var(--color-ink)_5.5%,var(--color-app))]";
 const BUTTON_TONE = "bg-ink/[0.07] text-ink-secondary hover:bg-ink/[0.11] hover:text-ink";
 const VOICE_SERVICES: Record<string, string> = {
   elevenlabs: "ElevenLabs", fish: "Fish Audio", openai: "OpenAI", system: "system", chatterbox: "Chatterbox",
@@ -315,7 +315,7 @@ function CallPill({ bot, snap, session, wave, transcript, voice, speed, account,
       aria-label={t("call.callWith", { name: bot.name })}
       data-voice-call={snap.phase}
       data-turn-ms={snap.lastTurn ? `${snap.lastTurn.endpoint},${snap.lastTurn.transcribed},${snap.lastTurn.sent},${snap.lastTurn.firstAudio}` : undefined}
-      className={cn("voice-call-pill pointer-events-auto relative flex h-[52px] max-w-full items-center gap-1 rounded-full py-1.5 pl-1.5 pr-1.5 text-ink sm:h-14 sm:gap-1.5 sm:py-2 sm:pl-2 sm:pr-2", TONE, leaving && "voice-call-pill-out")}
+      className={cn("voice-call-pill pointer-events-auto relative flex h-[52px] max-w-full items-center gap-1 rounded-full py-1.5 pl-1.5 pr-1.5 text-ink sm:h-14 sm:gap-1.5 sm:py-2 sm:pl-2 sm:pr-2", CALL_TONE, leaving && "voice-call-pill-out")}
     >
       <div ref={face} data-call-face="" className="shrink-0 origin-bottom will-change-transform">
         <BotAvatar bot={bot} size={narrow ? 32 : 40} state={mascotMood(snap)} animated />
@@ -493,7 +493,7 @@ function CallSettings({ voice, speed, closing, narrow, account, onVoice, onSpeed
 function HeardLine({ snap }: { snap: CallSnapshot }) {
   const text = snap.phase === "hearing" ? snap.heard : "";
   return (
-    <div className={cn("voice-call-heard pointer-events-none max-w-[min(520px,90%)] truncate rounded-full px-3.5 py-1.5 text-[13px] text-ink-secondary [direction:rtl]", TONE, text ? "opacity-100" : "opacity-0")}>
+    <div className={cn("voice-call-heard pointer-events-none max-w-[min(520px,90%)] truncate rounded-full px-3.5 py-1.5 text-[13px] text-ink-secondary [direction:rtl]", CALL_TONE, text ? "opacity-100" : "opacity-0")}>
       <bdi dir="ltr">{text || " "}</bdi>
     </div>
   );
