@@ -7,7 +7,7 @@ import type { CallPlayer, SystemVoice } from "./player";
 const QUIET = 0.0005;
 const VOICE = 0.05;
 
-function harness(opts: { heard?: string[]; micError?: MicError; model?: "ready" | "downloading"; listener?: boolean; language?: string; serverHears?: boolean; accountVoice?: boolean } = {}) {
+function harness(opts: { heard?: string[]; micError?: MicError; model?: "ready" | "downloading"; listener?: boolean; language?: string; serverHears?: boolean; accountVoice?: boolean; accountService?: boolean } = {}) {
   let clock = 0;
   let feed: ((frame: Float32Array) => void) | null = null;
   const heard = [...(opts.heard ?? ["what's on my calendar"])];
@@ -77,7 +77,7 @@ function harness(opts: { heard?: string[]; micError?: MicError; model?: "ready" 
     decide(requestId, allow) { this.decided.push([requestId, allow]); },
     answer(messageId, text) { this.answered.push([messageId, text]); },
   };
-  const session = new VoiceCallSession({ id: "bot-1", threadId: "thread-1" }, actions, { voice: "af_heart", speed: 1, io, language: opts.language, serverHears: opts.serverHears, accountVoice: opts.accountVoice });
+  const session = new VoiceCallSession({ id: "bot-1", threadId: "thread-1" }, actions, { voice: "af_heart", speed: 1, io, language: opts.language, serverHears: opts.serverHears, accountVoice: opts.accountVoice, accountService: opts.accountService });
   const frames = async (amplitude: number, count: number) => {
     for (let i = 0; i < count; i += 1) {
       clock += 32;
@@ -151,6 +151,33 @@ describe("VoiceCallSession", () => {
     expect(actions.sent).toEqual([]);
     await advance(600);
     expect(actions.sent.map(([text]) => text)).toEqual(["so um"]);
+  });
+
+  it("sends a question as soon as the person stops", async () => {
+    const { session, actions, frames, settle } = harness({ heard: ["What's on my calendar tomorrow?"] });
+    await session.start();
+    await frames(QUIET, 15);
+    await frames(VOICE, 25);
+    await frames(QUIET, 22);
+    await settle();
+    expect(actions.sent.map(([text]) => text)).toEqual(["What's on my calendar tomorrow?"]);
+    expect(session.timings[0]!.sent).toBeLessThan(700);
+  });
+
+  it("sends a finished sentence after a short beat, and a breath before then still joins it", async () => {
+    const { session, actions, frames, settle } = harness({ heard: ["Book a table for two.", "Make it eight pm."] });
+    await session.start();
+    await frames(QUIET, 15);
+    await frames(VOICE, 25);
+    await frames(QUIET, 24);
+    await settle();
+    expect(actions.sent).toEqual([]);
+    await frames(VOICE, 25);
+    await frames(QUIET, 40);
+    await settle();
+    expect(actions.sent.map(([text]) => text)).toEqual(["Book a table for two. Make it eight pm."]);
+    expect(session.timings[0]!.sent).toBeGreaterThanOrEqual(800);
+    expect(session.timings[0]!.sent).toBeLessThan(1_000);
   });
 
   it("waits out a pause for breath mid-sentence and sends the whole sentence once", async () => {
@@ -378,6 +405,28 @@ describe("VoiceCallSession", () => {
       await render("привет");
       expect(requests).toContain("POST /api/tts/speak");
       expect(requests).not.toContain("POST /api/voice/local/speak");
+    });
+
+    it("speaks with the voice service set up in Settings while the built-in voice downloads, for the whole call", async () => {
+      const { session, systemVoice, render, requests } = harness({ model: "downloading", accountVoice: true, accountService: true });
+      await session.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(systemVoice()?.use()).toBe(false);
+      await render("hi there");
+      expect(requests).toContain("POST /api/tts/speak");
+      await vi.advanceTimersByTimeAsync(1_600);
+      requests.length = 0;
+      await render("still me");
+      expect(requests).toEqual(["POST /api/tts/speak"]);
+      session.close();
+    });
+
+    it("leans on the computer's own voice while the built-in one downloads when Settings has no voice service", async () => {
+      const { session, systemVoice } = harness({ model: "downloading", accountVoice: true });
+      await session.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(systemVoice()?.use()).toBe(true);
+      session.close();
     });
 
     it("an English call still hears and speaks with the built-in voice", async () => {

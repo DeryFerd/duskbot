@@ -31,6 +31,11 @@ const VOICE_SERVICES: Record<string, string> = {
   xai: "Grok", gemini: "Gemini", deepgram: "Deepgram", cartesia: "Cartesia",
 };
 
+/** The server speaks with a voice service, not the computer's own voice standing in. */
+function voiceServiceSpeaks(tts: { ready?: boolean; provider?: string; standIn?: string } | undefined): boolean {
+  return tts?.ready === true && (tts.provider ?? "elevenlabs") !== "system" && tts.standIn !== "system";
+}
+
 function useSession(session: VoiceCallSession): CallSnapshot {
   return useSyncExternalStore((fn) => session.subscribe(fn), () => session.state, () => session.state);
 }
@@ -100,6 +105,7 @@ export function VoiceCall({ bot }: { bot: Bot }) {
         voice: voiceForBot(id), speed: callSpeedFor(voicePrefs(id), callPrefs().speed), accountVoiceId: botRef.current.voice,
         language: callLanguage({ bot: callLanguageFor(voicePrefs(id)), voiceInput: voiceInputPrefs().language, app: languageChoice() ?? configRef.current?.language, device: globalThis.navigator?.language }),
         serverHears: voiceInputPrefs().engine !== "system" && serverListeningReady(configRef.current), accountVoice: configRef.current?.tts?.ready === true,
+        accountService: voiceServiceSpeaks(configRef.current?.tts),
       },
     );
     next.skipSteps(visibleMessages(botRef.current).filter((m) => m.kind === "activity").map((m) => m.id));

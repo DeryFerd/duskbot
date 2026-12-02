@@ -23,8 +23,14 @@ hash-checked (`scripts/mirror-voice-models.sh` puts them on dusk.bot).
   voice and speed, transcript, mute, hang up. Without the transcript the chat
   steps back behind the bot.
 - Talking over the bot dips it at once and stops it after a further 160 ms of
-  voice; a short noise only dips it. A turn that ends on "and", "um" and the
-  like waits 900 ms for the rest.
+  voice; a short noise only dips it. A turn goes by how finished it sounds
+  (`src/lib/voice-call/turn-end.ts`): a question as soon as the turn detector
+  ends it (about 0.6 s after the last word), a full sentence 0.85 s after, words
+  with no ending 1.2 s after, a trailing "and" or "um" 2.2 s after. Words said
+  before then join the same line.
+- Until the built-in voice has downloaded, a voice service set up in Settings
+  (ElevenLabs, Fish Audio…) speaks for the whole call; with none, the
+  computer's own voice does.
 - A call starts as soon as the microphone opens. Until a half of the models has
   arrived, the computer's own voice speaks (the best Premium or Enhanced system
   voice) and its own recognizer hears (the dictation helper; none on Linux

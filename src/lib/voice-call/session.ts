@@ -8,7 +8,8 @@ import { playChime, type ChimeKind } from "./chime";
 import { SYSTEM_ENDPOINT_MS, SystemListener, systemListenerAvailable, systemSpeak, systemVoiceAvailable } from "./fallback";
 import { builtInVoiceKnows } from "./language";
 import { CallPlayer, type PlayerEvents, type Prepare, type Render, type SystemVoice } from "./player";
-import { crestOf, levelDb, soundsUnfinished, Vad } from "./vad";
+import { turnQuietMs } from "./turn-end";
+import { crestOf, levelDb, Vad } from "./vad";
 
 export type CallPhase = "connecting" | "listening" | "hearing" | "thinking" | "speaking" | "error";
 export type CallErrorKind = "microphone-blocked" | "microphone-missing" | "microphone-failed" | "voice-failed" | "unsupported";
@@ -76,10 +77,6 @@ type ModelPhase = { phase: "missing" | "ready" | "downloading" | "failed"; hear?
 const PRE_ROLL_FRAMES = 10;
 const PARTIAL_EVERY_MS = 700;
 const BARGE_CONFIRM_MS = 160;
-/** Quiet this long after the last word sends a turn; a short pause for breath mid-sentence never does. */
-const TURN_QUIET_MS = 1_200;
-/** A turn that stops on "and" or "um" waits longer for the rest. */
-const UNFINISHED_QUIET_MS = 2_200;
 const STEP_GAP_MS = 6_000;
 const REPLY_WAIT_MS = 15_000;
 
@@ -143,6 +140,11 @@ export class VoiceCallSession {
   private readonly hearing: "built-in" | "server" | "system";
   private readonly builtInSpeaks: boolean;
   private readonly accountVoice: boolean;
+  private readonly accountService: boolean;
+  /** A voice service that stood in while the built-in voice downloaded keeps the call, so the voice never changes
+   * mid-call. */
+  private accountKept = false;
+  private voiceKnown = false;
 
   constructor(
     private readonly bot: { id: string; threadId: string },
@@ -153,7 +155,9 @@ export class VoiceCallSession {
       /** A key on the server can turn speech into text. */
       serverHears?: boolean;
       /** A voice is set up in Settings. */
-      accountVoice?: boolean },
+      accountVoice?: boolean;
+      /** That voice is a voice service (ElevenLabs, Fish Audio…), not the computer's own. */
+      accountService?: boolean },
   ) {
     this.accountVoiceId = opts.accountVoiceId;
     this.language = opts.language;
@@ -161,6 +165,7 @@ export class VoiceCallSession {
     this.hearing = knows ? "built-in" : opts.serverHears ? "server" : "system";
     this.builtInSpeaks = knows;
     this.accountVoice = opts.accountVoice === true;
+    this.accountService = this.accountVoice && opts.accountService === true;
     this.io = { ...defaultIo(), ...opts.io };
     this.voice = opts.voice;
     this.speed = opts.speed;
@@ -199,7 +204,9 @@ export class VoiceCallSession {
   }
 
   private speaksWithAccount(): boolean {
-    return this.voice === "account" || (!this.builtInSpeaks && this.accountVoice);
+    if (this.voice === "account" || (!this.builtInSpeaks && this.accountVoice)) return true;
+    if (this.accountService && this.voiceKnown && !this.halves.speak) this.accountKept = true;
+    return this.accountKept;
   }
 
   /** Whether the page's own turns are turned into text, rather than the computer's recognizer hearing on its own. */
@@ -256,11 +263,13 @@ export class VoiceCallSession {
     if (this.holdTimer) clearTimeout(this.holdTimer);
     this.holdTimer = null;
     if (!this.heardPrefix || !this.heldAt || this.utterance || this.closed) return;
-    const quiet = soundsUnfinished(this.heardPrefix) ? UNFINISHED_QUIET_MS : TURN_QUIET_MS;
+    const quiet = turnQuietMs(this.heardPrefix);
     const lastWord = Math.max(this.vad.lastVoiceAt, this.heldAt.stoppedAt);
     this.holdTimer = setTimeout(() => {
       this.holdTimer = null;
       if (this.utterance || this.closed || !this.heldAt) return;
+      // a voice just starting again counts from its own last sound
+      if (this.vad.lastVoiceAt > lastWord) return this.armHold();
       const said = this.heardPrefix;
       const at = this.heldAt;
       this.heardPrefix = "";
@@ -344,6 +353,7 @@ export class VoiceCallSession {
   private take(model: ModelPhase): void {
     const hear = this.hearing === "built-in" && (model.phase === "ready" || model.hear === true);
     const speak = this.builtInSpeaks && (model.phase === "ready" || model.speak === true);
+    this.voiceKnown = true;
     if (hear === this.halves.hear && speak === this.halves.speak) return;
     this.halves = { hear, speak };
     for (const fn of Array.from(this.waiting)) fn();
