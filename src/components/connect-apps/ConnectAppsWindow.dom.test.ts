@@ -56,6 +56,7 @@ vi.mock("../EmailCard", () => ({ EmailCard: () => null }));
 vi.mock("./connector-helpers", () => ({ botsUsingService: () => [], connectorSetupNotice: () => null }));
 
 import { ConnectAppsWindow } from "./ConnectAppsWindow";
+import { markConnectAppsReturn } from "../SidebarTemplates";
 import { ApiError } from "@/state/api";
 import { managedCustomAuthReason } from "../../../shared/connector-availability";
 
@@ -112,6 +113,19 @@ afterEach(() => {
 });
 
 describe("the Connect Apps window", () => {
+  it("back from Templates' arrow takes the dim over in place and slides its page in from the left; an open from anywhere else does neither", async () => {
+    // the first window's close leaves an exit copy on the page for a moment
+    const scrim = () => document.querySelector<HTMLElement>(".ca-scrim:not([data-exit-ghost])")!;
+    expect(scrim().hasAttribute("data-handoff")).toBe(false);
+    expect(dialog().hasAttribute("data-wipe-in")).toBe(false);
+    act(() => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    markConnectAppsReturn();
+    await act(async () => { root.render(createElement(ConnectAppsWindow, { page: { kind: "home" }, nonce: 2, onClose, onTemplates: vi.fn() })); });
+    expect(scrim().hasAttribute("data-handoff")).toBe(true);
+    expect(dialog().getAttribute("data-wipe-in")).toBe("pop");
+  });
+
   it("opens on Grok's home: the title, what is connected, search, chips and the sections, recommendations first", () => {
     expect(dialog().getAttribute("aria-label")).toBe("Connect apps");
     expect(button("Your plugins")?.textContent).toContain("1 connected");
