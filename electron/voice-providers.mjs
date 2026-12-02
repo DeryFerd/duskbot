@@ -25,6 +25,19 @@ const languageOf = (tag) => {
   return /^[a-z]{2,3}$/.test(primary) ? primary : "";
 };
 
+const SARVAM_LANGUAGES = new Set([
+  "en", "hi", "bn", "kn", "ml", "mr", "od", "pa", "ta", "te", "gu",
+  "as", "ur", "ne", "kok", "ks", "sd", "sa", "sat", "mni", "brx", "mai", "doi",
+]);
+
+/** Sarvam Saaras takes `*-IN` BCP 47 codes (`od-IN` for Odia, `en-IN` for English) or `unknown` to auto-detect. */
+function sarvamLanguage(tag) {
+  const primary = languageOf(tag);
+  if (primary === "or") return "od-IN";
+  if (SARVAM_LANGUAGES.has(primary)) return `${primary}-IN`;
+  return "unknown";
+}
+
 /** One fetch with the shared failure mapping; returns the Response only when it is ok. */
 async function send(doFetch, url, init, service) {
   let response;
@@ -176,13 +189,25 @@ export async function transcribeClip(request) {
     else query.set("detect_language", "true");
     url = `https://api.deepgram.com/v1/listen?${query}`;
     init = { method: "POST", headers: { authorization: `Token ${key}`, "content-type": "audio/wav" }, body: wav };
+  } else if (provider === "sarvam") {
+    const form = new FormData();
+    form.append("file", wavBlob(wav), "audio.wav");
+    form.append("model", model);
+    form.append("mode", "transcribe");
+    form.append("language_code", sarvamLanguage(request.language));
+    url = "https://api.sarvam.ai/speech-to-text";
+    init = { method: "POST", headers: { "api-subscription-key": key }, body: form };
   } else {
     throw new VoiceProviderError("not-set-up", "This speech service is not available here.");
   }
 
   const response = await send(doFetch, url, { ...init, signal }, service);
   const body = await json(response, service);
-  const text = provider === "deepgram" ? body?.results?.channels?.[0]?.alternatives?.[0]?.transcript : body?.text;
+  const text = provider === "deepgram"
+    ? body?.results?.channels?.[0]?.alternatives?.[0]?.transcript
+    : provider === "sarvam"
+      ? body?.transcript
+      : body?.text;
   return typeof text === "string" ? text.trim() : "";
 }
 
