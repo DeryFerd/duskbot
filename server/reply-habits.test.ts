@@ -17,7 +17,7 @@ it("prefers batches for independent searches and keeps a native batching fallbac
 it("paces a turn in separate messages and leaves the steps to the status line", () => {
   expect(REPLY_HABITS_PROMPT).toContain("gets the answer at once, in one message, with no ack first");
   expect(REPLY_HABITS_PROMPT).toContain("Promise a check only when a tool you have will do it");
-  expect(REPLY_HABITS_PROMPT).toContain("at most one every 90 seconds");
+  expect(REPLY_HABITS_PROMPT).toContain("at most one a minute");
   expect(REPLY_HABITS_PROMPT).toContain("put a line holding only --- between them");
   expect(REPLY_HABITS_PROMPT).toContain("add a message starting \"Sources:\"");
   expect(TOOL_HABITS_PROMPT).toContain("Do not narrate steps; the status line shows what you are doing. Keep it current with set_status");
@@ -105,6 +105,16 @@ it("sounds like a friend, not a help desk: no stock phrases or flattery, wit onl
     expect(habits).toContain("saying what went wrong as they saw it, never how it happened inside");
     expect(habits).not.toContain(String.fromCharCode(0x2014));
   }
+});
+
+it("answers a short or yes or no question in a line or two, never a definition paragraph", () => {
+  for (const quick of [false, true]) {
+    const habits = replyHabitsPrompt(quick);
+    expect(habits).toContain("A short or yes/no one gets a sentence or two, no definition");
+    expect(habits).toContain("\"know smm panels?\" \"Yeah, sites selling followers in bulk\"");
+    expect(habits).not.toContain("half a minute");
+  }
+  expect(CHARACTER_PROMPT).toContain("a short question gets a short answer");
 });
 
 it("without a tool that runs code, never claims a run and does the job another way instead of refusing", () => {
