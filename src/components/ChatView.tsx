@@ -1185,7 +1185,9 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   // the bubble the line hangs under keeps its pinched corner until the line has finished leaving, as grok's does
   const presenceLingers = useLingering(presenceVisible, STATUS_EXIT_MS);
   const expandedTail = following && latestVisibleIndex >= 0 && latestVisibleIndex < tailWindowStart(messages.length);
-  const paintedMessages = useFirstPaintRows(transcriptKey, windowedMessages, expandedTail || Boolean(focus && !focus.consumed) || laterCount > 0, scrollRef, following);
+  // a chat with a New line mounts whole, as a search jump does: it may open at that line rather than the newest row
+  const opensAtUnread = unreadDivider.messageId !== null;
+  const paintedMessages = useFirstPaintRows(transcriptKey, windowedMessages, expandedTail || Boolean(focus && !focus.consumed) || laterCount > 0 || opensAtUnread, scrollRef, following && !opensAtUnread);
   const lastShownRow = windowedMessages.findLast((message) => !quietRow(message, showToolCalls));
   const lastRowIsBubble = Boolean(lastShownRow && isBotTextRow(lastShownRow, bot.id));
   const presenceUnderBubble = lastRowIsBubble;

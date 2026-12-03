@@ -31,6 +31,7 @@ import { useStore } from "@/state/store";
 import { phoneApp } from "@/lib/store-app";
 
 export const AUTO_EXPAND_TOP_THRESHOLD = 250;
+const UNREAD_LINE_GAP = 12;
 
 /** A row's drawn box: a `display: contents` row has none of its own, so its last drawn child stands for it, the
  * message itself rather than a day line or stamp above it, which a page landing above can take away. */
@@ -268,7 +269,12 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   };
   useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, holdAtReply, holdAnchorRow);
 
-  useEffect(() => setBottomFollow(true), [transcriptKey, setBottomFollow]);
+  const openedAtUnread = useRef<{ key: string; at: string } | null>(null);
+  useEffect(() => {
+    const held = openedAtUnread.current;
+    if (held?.key === transcriptKey) openedAtUnread.current = { ...held, key: "" };
+    else setBottomFollow(true);
+  }, [transcriptKey, setBottomFollow]);
 
   const appliedFocus = useRef<number | null>(null);
   useEffect(() => {
@@ -346,6 +352,23 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     previousScrollTop.current = el.scrollTop;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list
   }, [transcriptKey, messages.length, ...pinOn]);
+
+  // a chat opened with more unread than fits starts at its New line, so the first unread message is the first one read
+  const divider = state.unreadDivider;
+  const unreadId = divider && divider.threadId === threadId ? divider.messageId : null;
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !unreadId || openedAtUnread.current?.at === unreadId || !followRef.current) return;
+    const line = el.querySelector<HTMLElement>("[data-unread-divider]");
+    if (!line) return;
+    openedAtUnread.current = { key: "", at: unreadId };
+    const top = line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - UNREAD_LINE_GAP;
+    if (top >= el.scrollHeight - el.clientHeight - BOTTOM_FOLLOW_THRESHOLD) return;
+    openedAtUnread.current = { key: transcriptKey, at: unreadId };
+    setBottomFollow(false);
+    el.scrollTop = Math.max(0, top);
+    previousScrollTop.current = el.scrollTop;
+  }, [transcriptKey, unreadId, messages.length, setBottomFollow]);
 
   const pageTo = (next: { start: number; end: number | null }, edge: "top" | "bottom" = "top") => {
     const { start, end, total } = shownWindow.current;
