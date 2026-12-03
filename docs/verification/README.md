@@ -81,6 +81,7 @@ Use only mapped, tested commands:
 - [Reactions](reactions.md)
 - [Slack bots: own apps, Socket Mode, threaded replies](slack-bots.md)
 - [SMS (Twilio) chat channel](sms.md)
+- [Email chat channel](email-chat.md)
 - [Task fidelity: right place, right route, draft first](task-fidelity.md)
 - [Browser bench: hard real-world pages through the real browser](browser-bench.md)
 - [Browser feel: frame rate and latency of the live view](browser-feel.md)

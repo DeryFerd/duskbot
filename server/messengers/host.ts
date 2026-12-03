@@ -1,8 +1,8 @@
-// What server/index.ts needs from a bot's own chat-app accounts (Telegram, Discord, SMS), in one object: the owner
+// What server/index.ts needs from a bot's own chat-app accounts (Telegram, Discord, SMS, Email), in one object: the owner
 // routes, the chat_app_bots tool's internal route, the public webhook door, log redaction and the background work.
 // Security: tokens stay in this process and the encrypted store. Only the person who sends the pairing code, people
 // they let in and group chats they let in reach the bot; everyone else is turned away and listed for the owner, and on
-// SMS never answered. Turns from anyone but the owner in a direct chat run as outside work. A messenger conversation
+// SMS or Email never answered. Turns from anyone but the owner in a direct chat run as outside work. A messenger conversation
 // never manages messengers.
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -14,8 +14,10 @@ import { HELD_SECRET_MASK } from "../redact.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
 import type { SavedSecretsKey } from "../saved-secrets.ts";
-import { createMessengerBridge, personLetIn, type MessengerBridgeDeps, type MessengerTransport } from "./bridge.ts";
+import type { ChatAddressView, ChatDelivery } from "../bot-mail.ts";
+import { conversationKey, createMessengerBridge, personLetIn, type MessengerBridgeDeps, type MessengerTransport } from "./bridge.ts";
 import { createDiscordApi, createDiscordGateway, createDiscordTransport, deferDiscordChoice, readDiscordInteraction, readDiscordReaction, discordInviteUrl, discordMe, DiscordError, DISCORD_TOKEN, readDiscordMessage, type DiscordApi } from "./discord.ts";
+import { createEmailTransport, readChatMail, type ChatMailbox } from "./email.ts";
 import { MessengerSecretStore, MessengerSecretsUnavailable, type MessengerLink } from "./secrets.ts";
 import {
   createSmsTransport, createTwilioApi, normalizeE164, parseTwilioForm, pastedTwilioCredentials, readHookBody, readSmsWebhook, smsHookAnswer, smsMe,
@@ -47,6 +49,10 @@ export interface MessengerHostDeps extends Pick<MessengerBridgeDeps, "createThre
   hookBase(): string | null;
   /** The public https origin Twilio posts texts to (a Cloud home's, or a self-hosted server's), or null. */
   smsHookBase?(): string | null;
+  /** The bot's chat email address at the mail edge; null where this server has none. */
+  mailChat?(): MailChat | null;
+  /** The person's connected mailboxes that can send, which Email replies go out from. */
+  chatMailbox?: ChatMailbox & { addresses(): string[] };
   /** A delivery came in through the public door (a Cloud home counts it as activity). */
   arrived?(): void;
   /** Why this conversation may not manage the bot's chat apps (a guest's, an automation's), or null. */
@@ -68,6 +74,16 @@ export interface SmsConnectInput {
   /** E.164; may be left out when the Twilio account has one number. */
   phoneNumber?: string;
 }
+
+export interface MailChat {
+  open(botId: string): Promise<ChatAddressView>;
+  close(botId: string): void;
+  address(botId: string): ChatAddressView | null;
+  edgeDomain: string;
+}
+
+const EMAIL_ADDRESS = /^[^\s@<>()",;:]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+const NO_MAIL_EDGE = "Email chat needs dusk bot's mail address service, which this server doesn't have.";
 
 export class MessengerError extends Error {
   readonly status: number;
@@ -126,6 +142,15 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     telegram: createTelegramTransport(telegram, token("telegram")),
     discord: createDiscordTransport(discord, token("discord")),
     sms: createSmsTransport(twilio, smsCredentials, { log }),
+    email: createEmailTransport({
+      state, log,
+      mailbox: deps.chatMailbox ?? { sender: () => null, send: async () => {} },
+      route: (botId) => {
+        const one = link(botId, "email");
+        return one ? { ...(one.owner ? { owner: one.owner.id } : {}), ...(one.mailbox ? { mailbox: one.mailbox } : {}), botName: deps.bot(botId)?.name ?? "your bot" } : null;
+      },
+      edgeDomain: () => deps.mailChat?.()?.edgeDomain ?? "",
+    }),
   };
 
   const bridge = createMessengerBridge({
@@ -291,27 +316,46 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     }
   }
 
+  async function startEmail(botId: string): Promise<void> {
+    const chat = deps.mailChat?.();
+    if (!chat || !link(botId, "email") || chat.address(botId)) return;
+    await chat.open(botId).catch(() => log("A bot's chat email address could not be opened."));
+  }
+
+  /** Email's state is its address's: registered with the mail edge, or why not yet. */
+  function emailRuntime(botId: string): Runtime {
+    const chat = deps.mailChat?.();
+    if (!chat) return { state: "error", error: NO_MAIL_EDGE };
+    const view = chat.address(botId);
+    if (!view) return { state: "connecting", delivery: "webhook" };
+    if (view.reachable) return { state: "online", delivery: "webhook" };
+    return view.problem ? { state: "error", delivery: "webhook", error: view.problem } : { state: "connecting", delivery: "webhook" };
+  }
+
   async function start(botId: string, platform: MessengerPlatform, explicit: boolean): Promise<void> {
     if (platform === "telegram") await startTelegram(botId, explicit);
     else if (platform === "discord") startDiscord(botId);
+    else if (platform === "email") await startEmail(botId);
     else await startSms(botId, explicit);
   }
 
   function status(botId: string, platform: MessengerPlatform): MessengerStatus {
     const one = link(botId, platform);
     if (!one) return { platform, state: "not_connected", allowed: [], knocked: [] };
-    const run = runtime.get(runKey(botId, platform)) ?? { state: "connecting" as const };
-    const handle = platform === "telegram" ? `@${one.account.username}` : platform === "sms" ? (one.phoneNumber ?? one.account.username) : one.account.name;
+    const run = platform === "email" ? emailRuntime(botId) : runtime.get(runKey(botId, platform)) ?? { state: "connecting" as const };
+    const chatAddress = platform === "email" ? deps.mailChat?.()?.address(botId)?.address ?? one.account.username : "";
+    const handle = platform === "telegram" ? `@${one.account.username}` : platform === "sms" ? (one.phoneNumber ?? one.account.username)
+      : platform === "email" ? chatAddress : one.account.name;
     const openUrl = platform === "telegram"
       ? `https://t.me/${one.account.username}`
       : platform === "sms"
         ? `sms:${one.phoneNumber ?? one.account.id}`
-        : discordInviteUrl(one.account.appId ?? one.account.id);
+        : platform === "email" ? `mailto:${chatAddress}` : discordInviteUrl(one.account.appId ?? one.account.id);
     const pairing = one.pairCode && !one.owner
       ? (platform === "telegram" ? { pairUrl: `https://t.me/${one.account.username}?start=${one.pairCode}`, pairCode: one.pairCode } : { pairCode: one.pairCode })
       : {};
     return {
-      platform, state: run.state, handle, openUrl, ...pairing,
+      platform, state: run.state, handle, openUrl, ...(one.mailbox ? { mailbox: one.mailbox } : {}), ...pairing,
       ...(one.owner ? { owner: one.owner } : {}), allowed: one.allowed,
       knocked: state.knocks(botId, platform).map(({ id, kind, name, at }) => ({ id, kind, name, at })).sort((a, b) => b.at - a.at),
       ...(run.delivery ? { delivery: run.delivery } : {}), ...(run.state === "error" && run.error ? { error: run.error } : {}),
@@ -321,6 +365,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
 
   async function connect(botId: string, platform: MessengerPlatform, raw: string, carried: { allowed?: MessengerLink["allowed"] } = {}): Promise<MessengerStatus> {
     if (platform === "sms") throw new MessengerError(400, "SMS connects with a Twilio Account SID and Auth Token, not a bot token.");
+    if (platform === "email") throw new MessengerError(400, "Email connects with the person's own connected mailbox, not a bot token.");
     if (!deps.bot(botId)) throw new MessengerError(404, "No such bot.");
     const value = raw.trim();
     const shape = platform === "telegram" ? TELEGRAM_TOKEN : DISCORD_TOKEN;
@@ -381,8 +426,45 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     return status(botId, "sms");
   }
 
+  /** The bot's chat address takes mail, and replies go out from the person's own mailbox once they claim it by sending
+   * the code from their own address. */
+  async function connectEmail(botId: string, input: { mailbox?: string }): Promise<MessengerStatus> {
+    if (!deps.bot(botId)) throw new MessengerError(404, "No such bot.");
+    const chat = deps.mailChat?.();
+    if (!chat) throw new MessengerError(503, NO_MAIL_EDGE);
+    const senders = deps.chatMailbox?.addresses() ?? [];
+    const wanted = input.mailbox?.trim().toLowerCase();
+    if (!senders.length) throw new MessengerError(409, "Connect your own mailbox first (Connected apps, Email), so the bot's replies come from your address.");
+    const mailbox = wanted ? senders.find((one) => one.toLowerCase() === wanted) : senders.length === 1 ? senders[0] : undefined;
+    if (wanted && !mailbox) throw new MessengerError(422, `${input.mailbox} isn't a connected mailbox that can send. Connected: ${senders.join(", ")}.`);
+    if (!mailbox) throw new MessengerError(422, `Say which mailbox the replies go out from: ${senders.join(", ")}.`);
+    let view: ChatAddressView;
+    try { view = await chat.open(botId); }
+    catch (error) { throw new MessengerError((error as { status?: number }).status ?? 502, error instanceof Error ? error.message : "The chat address could not be opened."); }
+    const old = link(botId, "email");
+    secrets.put({
+      botId, platform: "email", token: old?.token ?? randomBytes(24).toString("base64url"),
+      account: { id: view.handle, username: view.address, name: mailbox }, mailbox, allowed: old?.allowed ?? [], connectedAt: Date.now(),
+      ...(old?.owner ? { owner: old.owner } : { pairCode: pairCode() }),
+    });
+    return status(botId, "email");
+  }
+
+  /** One message for a bot's chat address from the mail edge; resolves to why it was dropped, or null. */
+  async function emailDelivery(botId: string, delivery: ChatDelivery): Promise<string | null> {
+    const chat = deps.mailChat?.();
+    if (!chat || !secrets.ready() || !link(botId, "email")) return "email chat is off";
+    const read = await readChatMail(delivery, { botId, edgeDomain: chat.edgeDomain, sentByBot: (id) => state.mailWasSent(id), now: Date.now });
+    if (typeof read === "string") return read;
+    const key = conversationKey("email", botId, read.thread.chatId);
+    if (state.mailThread(key)?.messageId !== read.thread.messageId) state.setMailThread(key, read.thread);
+    await bridge.receive(read.message);
+    return null;
+  }
+
   async function disconnect(botId: string, platform: MessengerPlatform): Promise<MessengerStatus> {
     const one = link(botId, platform);
+    if (platform === "email") deps.mailChat?.()?.close(botId);
     stopRunner(botId, platform);
     runtime.delete(runKey(botId, platform));
     bridge.forgetBot(botId, platform);
@@ -396,9 +478,12 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     if (!one) throw new MessengerError(409, `This bot has no ${MESSENGER_LABELS[platform]} bot connected.`);
     const wanted = who.trim().replace(/^@/, "").toLowerCase();
     const phone = platform === "sms" ? normalizeE164(who) : null;
-    const knocked = state.knocks(botId, platform).find((entry) => entry.id === who.trim() || entry.id === (phone ?? "") || entry.name.toLowerCase() === wanted || entry.name.toLowerCase().replace(/^#/, "") === wanted);
-    const id = knocked?.id ?? phone ?? who.trim();
-    if (platform === "sms") {
+    const mail = platform === "email" ? who.trim().toLowerCase() : null;
+    const knocked = state.knocks(botId, platform).find((entry) => entry.id === who.trim() || entry.id === (phone ?? mail ?? "") || entry.name.toLowerCase() === wanted || entry.name.toLowerCase().replace(/^#/, "") === wanted);
+    const id = knocked?.id ?? phone ?? mail ?? who.trim();
+    if (platform === "email") {
+      if (!EMAIL_ADDRESS.test(id)) throw new MessengerError(400, `No one called "${who}" has mailed the bot yet. Ask them to mail it once, then let them in, or give their email address.`);
+    } else if (platform === "sms") {
       if (!E164_PHONE.test(id)) throw new MessengerError(400, `No one called "${who}" has texted the bot yet. Ask them to text it once, then let them in, or give their number in E.164 (+1…).`);
     } else if (!/^-?\d{1,24}$/.test(id)) {
       throw new MessengerError(400, `No one called "${who}" has messaged the bot yet. Ask them to message it once, then let them in by name, or give their numeric ${MESSENGER_LABELS[platform]} id.`);
@@ -415,7 +500,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     const one = link(botId, platform);
     if (!one) throw new MessengerError(409, `This bot has no ${MESSENGER_LABELS[platform]} bot connected.`);
     const wanted = who.trim().replace(/^@/, "").toLowerCase();
-    if (one.owner && (one.owner.id === who.trim() || one.owner.name?.toLowerCase() === wanted)) {
+    if (one.owner && (one.owner.id === who.trim() || one.owner.id === who.trim().toLowerCase() || one.owner.name?.toLowerCase() === wanted)) {
       secrets.patch(botId, platform, { owner: undefined, pairCode: pairCode() });
       return status(botId, platform);
     }
@@ -480,7 +565,8 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     phoneNumber: z.string().min(1).max(20).optional(),
   });
   const allowBody = z.strictObject({ id: z.string().min(1).max(200), kind: z.enum(["person", "chat"]).optional() });
-  const ROUTE = /^\/api\/bots\/([\w-]{1,128})\/messengers(?:\/(telegram|discord|sms)(?:\/allowed(?:\/([^/]{1,200}))?)?)?$/;
+  const emailConnectBody = z.strictObject({ mailbox: z.string().min(3).max(320).optional() });
+  const ROUTE = /^\/api\/bots\/([\w-]{1,128})\/messengers(?:\/(telegram|discord|sms|email)(?:\/allowed(?:\/([^/]{1,200}))?)?)?$/;
 
   const routes: RouteHandler = async ({ req, res, path, method, auth, json, readBody }) => {
     const match = ROUTE.exec(path);
@@ -505,6 +591,11 @@ export function createMessengerHost(deps: MessengerHostDeps) {
       if (method === "GET") return json(res, 200, status(botId, platform));
       if (method === "DELETE") return json(res, 200, await disconnect(botId, platform));
       if (method !== "PUT") return json(res, 405, { error: "method not allowed" });
+      if (platform === "email") {
+        const body = emailConnectBody.safeParse(await readBody(req, 4096) ?? {});
+        if (!body.success) return json(res, 400, { error: "Send mailbox: the connected address replies go out from, when there is more than one." });
+        return json(res, 200, await connectEmail(botId, body.data));
+      }
       if (platform === "sms") {
         const body = smsConnectBody.safeParse(await readBody(req, 4096));
         if (!body.success) return json(res, 400, { error: "Send accountSid and authToken, and phoneNumber when the account has more than one." });
@@ -526,11 +617,12 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     who: z.string().max(200).optional(),
     text: z.string().max(4000).optional(),
     phoneNumber: z.string().max(20).optional(),
+    mailbox: z.string().max(320).optional(),
   });
 
   /** The owner's own direct chat with this chat-app bot. */
   async function ownerChat(platform: MessengerPlatform, one: MessengerLink & { owner: NonNullable<MessengerLink["owner"]> }): Promise<string> {
-    if (platform === "telegram" || platform === "sms") return one.owner.id;
+    if (platform !== "discord") return one.owner.id;
     const channel = await discord.call<{ id?: string }>(one.token, "POST", "/users/@me/channels", { recipient_id: one.owner.id });
     if (!channel?.id) throw new DiscordError(502, "Discord did not open a direct message with the owner.");
     return channel.id;
@@ -541,7 +633,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
       ? "This conversation already is a chat-app chat: answer here and it reaches them."
       : deps.sendRefusal?.(ctx.botId, ctx.threadId) ?? null;
     if (refused) return ctx.json(ctx.res, 403, { error: refused });
-    if (!isMessengerPlatform(platform)) return ctx.json(ctx.res, 400, { error: "platform is telegram, discord or sms." });
+    if (!isMessengerPlatform(platform)) return ctx.json(ctx.res, 400, { error: "platform is telegram, discord, sms or email." });
     if (!text?.trim()) return ctx.json(ctx.res, 400, { error: "send needs text: the message for the person." });
     const label = MESSENGER_LABELS[platform];
     const one = link(ctx.botId, platform);
@@ -577,6 +669,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
       if (one.state === "not_connected") return `${label}: not connected.`;
       const lines = [`${label}: ${one.handle}, ${one.state === "error" ? `not working: ${one.error}` : one.state === "online" ? "working" : "starting"}.`];
       if (one.pairUrl) lines.push(`Not claimed yet. Give the person this link to open on the phone or computer they use ${label} on: ${one.pairUrl}`);
+      else if (one.pairCode && one.platform === "email") lines.push(`Not claimed yet. From their own email address, the person mails this code to ${one.handle} (as the subject or the whole message): ${one.pairCode}. Only that address can mail the bot until they let others in. Replies go out from ${one.mailbox}, only to them.`);
       else if (one.pairCode && one.platform === "sms") lines.push(`Not claimed yet. From their own phone, the person texts this code to ${one.handle}: ${one.pairCode}. Only that phone can text the bot until they let others in.`);
       else if (one.pairCode) lines.push(`Not claimed yet. The person sends this code to the bot in a direct message on ${label}: ${one.pairCode}. Add it to a server with ${one.openUrl}`);
       else lines.push(`Owner: ${one.owner?.name ?? "someone"}. Open: ${one.openUrl}`);
@@ -591,16 +684,20 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     if (ctx.method !== "POST") return ctx.json(ctx.res, 405, { error: "method not allowed" });
     const parsed = toolBody.safeParse(await ctx.readBody());
     if (!parsed.success) return ctx.json(ctx.res, 400, { error: "Use chat_app_bots with action and the fields it lists." });
-    const { action, platform, token: raw, who, text, phoneNumber } = parsed.data;
+    const { action, platform, token: raw, who, text, phoneNumber, mailbox } = parsed.data;
     if (action === "status") return ctx.json(ctx.res, 200, { text: describe(ctx.botId) });
     if (action === "send") return sendToOwner(ctx, platform, text);
     const refused = state.isMessengerThread(ctx.threadId)
       ? "A conversation that came in from a chat app can't change the bot's chat apps. The owner does it in dusk bot."
       : deps.toolRefusal?.(ctx.botId, ctx.threadId) ?? null;
     if (refused) return ctx.json(ctx.res, 403, { error: refused });
-    if (!isMessengerPlatform(platform)) return ctx.json(ctx.res, 400, { error: "platform is telegram, discord or sms." });
+    if (!isMessengerPlatform(platform)) return ctx.json(ctx.res, 400, { error: "platform is telegram, discord, sms or email." });
     try {
       if (action === "connect") {
+        if (platform === "email") {
+          await connectEmail(ctx.botId, mailbox ? { mailbox } : {});
+          return ctx.json(ctx.res, 200, { text: `Connected. ${describe(ctx.botId)}` });
+        }
         if (platform === "sms") {
           const { accountSid, authToken } = pastedTwilioCredentials(deps.messages(ctx.threadId).filter((m) => m.role === "user" && typeof m.text === "string").map((m) => m.text as string));
           if (!accountSid || !authToken) return ctx.json(ctx.res, 400, { error: "The person's Twilio Account SID (AC…) and Auth Token aren't both in their messages here. Ask them to paste both from the Twilio Console's home page." });
@@ -657,6 +754,8 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     platformOf: (threadId: string) => state.platformOf(threadId),
     connect,
     connectSms,
+    connectEmail,
+    emailDelivery,
     allow,
     disconnect,
     status: statuses,

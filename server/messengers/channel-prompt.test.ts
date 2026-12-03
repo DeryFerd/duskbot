@@ -7,6 +7,7 @@ describe("channelPrompt", () => {
     expect(channelPrompt("discord")).toContain("You are replying in Discord");
     expect(channelPrompt("discord")).toContain("Wrap a bare link in <>");
     expect(channelPrompt("sms")).toContain("You are replying by SMS");
+    expect(channelPrompt("email")).toContain("You are replying by email");
     expect(channelPrompt(null)).toBe("");
   });
 });
