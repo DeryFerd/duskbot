@@ -16,7 +16,7 @@ import { toolDetailPreview } from "../tool-summary.ts";
 import { ChatToolMountError, ChatToolSessionError, chatToolNotices, mountChatTools, type ChatToolDefinition, type ChatToolSession, type ChatToolResult } from "./chat-mcp-tools.ts";
 import { noteToolBudget } from "../tool-budgets.ts";
 import { assertImageTransport, chatImageBudget, chatToolImages, chatUserContent, type ChatContentPart } from "./chat-images.ts";
-import { trimBrowserContext } from "./chat-context-trim.ts";
+import { trimBrowserContext } from "./chat-context-trim.ts"; import { boundTurnResults } from "./chat-turn-budget.ts";
 import { promptHalves, volatileContextNote, withContextNote } from "./prompt-split.ts";
 import { createChatToolApproval, refusal } from "./chat-tool-approval.ts";
 import { chatToolBatches } from "./chat-tool-batches.ts";
@@ -569,7 +569,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       const seenCalls = new Set<string>();
       let nudges = 0, effectful = 0, toolsRan = 0, toolFailedEver = false, claimNudged = false, lastReply = "", cutContinues = 0;
       const said: string[] = []; let unread: string[] = [];
-      let callsAtNudge = -1; const gates = new TurnGates(priorSteps), repeats = new ChatRepeatGuard({ stops: Boolean(options.localModel) });
+      let callsAtNudge = -1; const gates = new TurnGates(priorSteps); gates.recap = turn.asksAboutChat === true; const repeats = new ChatRepeatGuard({ stops: Boolean(options.localModel) });
       let unreadable: false | "call" | "reasoning" = false, askedAgain = false, nudged = false, forceTool = false, forced: "required" | undefined;
       const gatewaySession = conversationSession(turn.threadId), backups = new TurnBackups(turn.chatBackups); let carrier: ChatBackup | undefined, modelChecked = false, serverModels: string[] | undefined;
       try {
@@ -593,7 +593,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
           unread = turnEntry.asides.splice(0);
           if (unread.length) messages.push({ role: "user", content: unread.join("\n\n") });
           turnEntry.ending = round === MAX_CHAT_ROUNDS - 1;
-          if (round > 0) retainImages.release(trimBrowserContext(messages));
+          if (round > 0) { retainImages.release(trimBrowserContext(messages)); boundTurnResults(messages, messages.indexOf(request)); }
           native("out", options.nativeLog.outgoing(turn, messages, model, tools.definitions));
           let attempt = 0, resized = false;
           let completion: Completion;
@@ -759,7 +759,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
               messages.push(assistantReply(carrier?.model ?? model, completion, completion.text), { role: "user", content: NUDGE_ANNOUNCED_ACTION });
               continue;
             }
-            if (turnEntry.asides.length || (!claimNudged && tools.definitions.some((tool) => tool.function.name !== ASK_USER_TOOL) && options.nudgeAnnouncedAction !== false && claimsUnmadeChange(completion.text, effectful))) {
+            if (turnEntry.asides.length || (!claimNudged && !turn.asksAboutChat && tools.definitions.some((tool) => tool.function.name !== ASK_USER_TOOL) && options.nudgeAnnouncedAction !== false && claimsUnmadeChange(completion.text, effectful))) {
               messages.push(assistantReply(carrier?.model ?? model, completion, reply), ...(turnEntry.asides.length ? [] : [{ role: "user" as const, content: NUDGE_CLAIMED_CHANGE }]));
               claimNudged ||= !turnEntry.asides.length; if (claimNudged) gates.applied.add("unbacked_claim");
               continue;
