@@ -91,6 +91,8 @@ export interface ChannelRouteDeps {
   drainQueuedChannelSends(): void;
   clearTurnDigestState(threadId: string): void;
   closeOpenApprovals(threadId: string): void;
+  /** Stops the threads and jobs a room's turns in this thread opened. */
+  stopRoomWorkers(threadId: string): Promise<unknown>;
   revokeInternalCapabilitiesForThread(threadId: string): void;
   stagedSkillCleanupsForThread(threadId: string): Array<{ botId: string; stagedId: string }>;
   rejectDeletedThreadSkillStages(cleanups: Array<{ botId: string; stagedId: string }>): void;
@@ -104,7 +106,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     groupSpeakers, groupTurnOperations, lastReply, cloudThreadRefusal, messageSender, usageTriggerFor, publicGroupState,
     groupWithThread, updateChannel, groupIsWorking, groupThreadIsWorking, readCursor, pageSize, messagePage,
     resolveReplyTarget, runningTurnInstance, startGroupTurn, engineSteersImages, applyRoomHoldsFromMessage, cancelGroupTurnOperations,
-    drainQueuedChannelSends, clearTurnDigestState, closeOpenApprovals, revokeInternalCapabilitiesForThread,
+    drainQueuedChannelSends, clearTurnDigestState, closeOpenApprovals, stopRoomWorkers, revokeInternalCapabilitiesForThread,
     stagedSkillCleanupsForThread, rejectDeletedThreadSkillStages,
   } = deps;
   const DESKTOP_MANAGED = deps.desktopManaged;
@@ -603,6 +605,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         revokeInternalCapabilitiesForThread(threadId);
         await instance?.adapter.interruptTurn(threadId).catch(() => {});
         closeOpenApprovals(threadId);
+        await stopRoomWorkers(threadId);
       }
       return json(res, 200, { ok: true });
     }

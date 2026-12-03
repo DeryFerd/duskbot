@@ -13440,7 +13440,7 @@ ROUTES.push(createChannelRoutes({
   cancelGroupTurnOperations,
   drainQueuedChannelSends,
   clearTurnDigestState,
-  closeOpenApprovals,
+  closeOpenApprovals, stopRoomWorkers: (threadId) => turnWorkers.stopRoom(threadId),
   revokeInternalCapabilitiesForThread,
   stagedSkillCleanupsForThread,
   rejectDeletedThreadSkillStages,

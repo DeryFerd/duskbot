@@ -434,12 +434,11 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const opened = `Opened thread #${threadTitle} ${where} [thread id: ${threadId}].`;
     if (r.self === true) {
       if (r.state === "running") {
-        return { text: `${opened} It is running now, in parallel with this conversation, and its result stays in that thread: it will not be delivered here. Mention it to the person as #${threadTitle}; use list_threads in a later turn to see how it is going.` };
+        return { text: `${opened} It is running now, apart from this room, and its result posts here in the room when it ends. Mention it to the person as #${threadTitle}.` };
       }
       if (r.state === "queued") {
         const position = Number(r.position) || 1;
-        const limit = Number(r.limit) || 0;
-        return { text: `${opened} You are at your limit of ${limit} threads running at once, so it is ${ordinal(position)} in line and starts as soon as one of them finishes: nothing more to do. Mention it to the person as #${threadTitle}.` };
+        return { text: `${opened} It is ${ordinal(position)} in line and starts by itself once this room's turn and any thread ahead of it end: nothing more to do. Its result posts here in the room. Mention it to the person as #${threadTitle}.` };
       }
       return { text: `${opened} It could not start: ${String(r.error ?? "unknown reason")}. The thread exists but nothing is running in it; tell the person.`, isError: true };
     }
