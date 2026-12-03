@@ -129,7 +129,14 @@ export function useShortcuts({ platform, state, dispatch, place, connections, lo
     }
     if (action.place !== here) {
       const elsewhere = action === held ? undefined : linked.find((one) => one.environmentId === action.place);
-      if (elsewhere) { hold(action); void switchTo(elsewhere.id); }
+      if (elsewhere) {
+        if (hold(action)) void switchTo(elsewhere.id);
+        else {
+          const message = t("mobile.shortcut.handoffFailed");
+          dispatch({ type: "error", message });
+          void systemDialogs()?.alert({ title: message, confirmLabel: t("common.ok"), singleAction: true, tone: "neutral" });
+        }
+      }
       return;
     }
     const bot = now.bots.find((one) => one.id === action.botId);
@@ -159,10 +166,12 @@ export function useShortcuts({ platform, state, dispatch, place, connections, lo
 }
 
 /** a run kept across the reload that switches places; one that still finds no place after it is dropped */
-function hold(action: ShortcutAction) {
-  try { sessionStorage.setItem(HELD_KEY, JSON.stringify(action)); } catch {
-    // pictures past the storage quota: the words still go
-    if (action.kind === "share" && action.text) try { sessionStorage.setItem(HELD_KEY, JSON.stringify({ ...action, images: [] })); } catch { /* storage unavailable */ }
+function hold(action: ShortcutAction): boolean {
+  try {
+    sessionStorage.setItem(HELD_KEY, JSON.stringify(action));
+    return true;
+  } catch {
+    return false;
   }
 }
 

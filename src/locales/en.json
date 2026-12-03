@@ -8465,6 +8465,7 @@
   "mobile.select.copyAll": "Copy all",
   "mobile.message.share": "Share",
   "mobile.share.botUnavailable": "That bot is no longer available. Share again after opening the right bot.",
+  "mobile.shortcut.handoffFailed": "Couldn't carry that action to the other place. Open the place first, then try again.",
   "mobile.link.open": "Open link",
   "mobile.link.copy": "Copy link",
   "mobile.link.share": "Share link",
