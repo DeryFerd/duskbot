@@ -14,6 +14,9 @@ describe("claimedDeeds", () => {
     ["Your Acme Robotics briefing is ready. The call is with Lena.", ["save"]],
     ["I sent it to Grace when the draft was ready.", ["send"]],
     ["Your invoice is sent.", ["send"]],
+    ["I renamed the project folder to dusk-bot.", ["save"]],
+    ["Updated the README with the new steps.", ["save"]],
+    ["I've installed the package and edited the config.", ["save"]],
   ])("hears %s", (text, deeds) => {
     expect(claimedDeeds(text)).toEqual(deeds);
   });

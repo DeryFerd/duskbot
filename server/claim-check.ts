@@ -26,6 +26,8 @@ const VERBS: Record<Exclude<Deed, "setup">, string> = {
 };
 /** "The token is sent as a header" says how something works, not what the bot did. */
 const HOW = String.raw`\s+(?:as|via|over|through|per|whenever|automatically|each time|every time|with (?:each|every)|on (?:each|every)|in (?:the|a|an|each|every) (?:header|request|body|query|url|payload|cookie|form)s?)\b`;
+/** "I renamed the folder" is the bot's own change; "the row is updated" only reports a state, so these count active only. */
+const CHANGED = new RegExp(String.raw`${SUBJECT}(?:done[,:]?\s+)?(?:renamed|moved|edited|replaced|installed|updated)\b`, "i");
 const SETUP = String.raw`\bset up\b|\bturned (?:on|off)\b|\bpaused\b|\b(?:is|are) now (?:on|live|active|running)\b|^set up[.!]`;
 const READY = /\b(?:notes?|doc(?:ument)?s?|files?|sheets?|spreadsheets?|pages?|briefing|brief|prep|one-pager)\b[^.!?\n:]{0,40}\b(?:is|are) (?:now )?(?:ready|saved|in your)\b(?![^.!?\n]{0,30}(?:below|here|in (?:this|the) chat))(?![^.!?\n]*:\s*$)/i;
 /** A sentence that offers, plans, asks, quotes or denies claims nothing. */
@@ -52,6 +54,7 @@ export function claimedDeeds(text: string): Deed[] {
       if (deed === "send" && TO_THIS_CHAT.test(sentence)) continue;
       if (new RegExp(`${SUBJECT}(?:done[,:]?\\s+)?(?:${verbs})\\b|${PASSIVE}(?:${verbs})\\b(?!${HOW})`, "i").test(sentence)) found.add(deed === "save" && LATER_WORK.test(sentence) ? "schedule" : deed);
     }
+    if (CHANGED.test(sentence)) found.add("save");
     if (new RegExp(SETUP, "i").test(sentence)) found.add("setup");
     if (READY.test(sentence)) found.add("save");
   }
