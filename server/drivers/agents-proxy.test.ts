@@ -1,4 +1,5 @@
 // Spawns the agents proxy exactly as a driver's mcpServers entry does, against a stub of /api/internal.
+import { compactBridgeTool, type BridgeTool } from "./agents-bridge.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { dirname, join } from "node:path";
@@ -2474,13 +2475,13 @@ describe("tool bridge", () => {
     }
   });
 
-  it("lists the hot tools as they were, then find_tool and use_tool", async () => {
+  it("lists the hot tools as they were, a big one in short, then find_tool and use_tool", async () => {
     const unbridged = new Map((await listed(rpc)).map((tool) => [tool.name, tool]));
     for (const proxy of [chief, plain]) {
       const tools = await listed(proxy);
       expect(tools.map((tool) => tool.name)).toEqual([...HOT, "find_tool", "use_tool"]);
-      // unchanged schemas: each hot tool is what the unbridged turn lists
-      for (const tool of tools.slice(0, HOT.length)) expect(JSON.stringify(tool), tool.name).toBe(JSON.stringify(unbridged.get(tool.name)));
+      // each hot tool is what the unbridged turn lists, a big one as its short listing
+      for (const tool of tools.slice(0, HOT.length)) expect(JSON.stringify(tool), tool.name).toBe(JSON.stringify(compactBridgeTool(unbridged.get(tool.name) as BridgeTool)));
     }
     // A role changes only what sits behind use_tool, and what find_tool says exists.
     const describes = async (proxy: Rpc) => (await listed(proxy)).find((tool) => tool.name === "find_tool").description as string;

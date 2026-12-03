@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { waitForExit } from "../testing/cleanup.ts";
-import { FIND_TOOL, USE_TOOL, createToolBridge, type BridgeTool } from "./agents-bridge.ts";
+import { FIND_TOOL, USE_TOOL, compactBridgeTool, createToolBridge, type BridgeTool } from "./agents-bridge.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -78,25 +78,25 @@ const FULL = "skills+voice+x+team";
  * either: lock a saving in by lowering the number. A Chief's list is longer
  * than another bot's only by the Chief-only names in find_tool's description. */
 const BUDGET_BASELINE: Record<string, number> = {
-  "default": 36866,
-  "voice": 37644,
-  "skills": 36893,
-  "skills+voice": 37671,
-  "non-chief": 36780,
-  "voice+non-chief": 37558,
-  "skills+non-chief": 36807,
-  "skills+voice+non-chief": 37585,
-  "skills+voice+cloud-home": 37688,
-  "skills+voice+non-chief+cloud-home": 37602,
-  "skills+voice+x": 37749,
-  "skills+voice+x+team": 38165,
-  "skills+skill-reader": 37309,
-  "default+legacy-switches": 36866,
-  "default+dusk": 36918,
-  "skills+voice+dusk": 37723,
-  "default+no-computer-pick": 35659,
-  "default+room": 35560,
-  "non-chief+room": 35474,
+  "default": 28259,
+  "voice": 29037,
+  "skills": 28286,
+  "skills+voice": 29064,
+  "non-chief": 28173,
+  "voice+non-chief": 28951,
+  "skills+non-chief": 28200,
+  "skills+voice+non-chief": 28978,
+  "skills+voice+cloud-home": 29081,
+  "skills+voice+non-chief+cloud-home": 28995,
+  "skills+voice+x": 29192,
+  "skills+voice+x+team": 29608,
+  "skills+skill-reader": 28702,
+  "default+legacy-switches": 28259,
+  "default+dusk": 28311,
+  "skills+voice+dusk": 29116,
+  "default+no-computer-pick": 27052,
+  "default+room": 26937,
+  "non-chief+room": 26851,
 };
 
 type RpcAnswer = { id: number; result?: { tools?: unknown[]; content?: Array<{ text: string }>; isError?: boolean }; error?: { code: number; message: string } };
@@ -231,9 +231,9 @@ describe("agents proxy tools/list golden with the tool bridge on", () => {
     expect(manifestOf(wires)).toEqual(readJson(manifestPath));
   });
 
-  it("lists a subset of its twin's tools with their bytes unchanged, then find_tool and use_tool", () => {
+  it("lists a subset of its twin's tools, big ones in short, then find_tool and use_tool", () => {
     for (const [name, wire] of Object.entries(wires)) {
-      const twin = new Map(toolsOf(unbridgedWire(name)).map((tool) => [tool.name, JSON.stringify(tool)]));
+      const twin = new Map(toolsOf(unbridgedWire(name)).map((tool) => [tool.name, JSON.stringify(compactBridgeTool(tool as BridgeTool))]));
       const tools = toolsOf(wire);
       expect(tools.slice(-2).map((tool) => tool.name), name).toEqual([FIND_TOOL, USE_TOOL]);
       const hot = tools.slice(0, -2);
