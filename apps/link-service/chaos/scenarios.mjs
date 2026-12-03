@@ -2,6 +2,7 @@
 // things route around it) and answers { clearedAt, pass, note, sees }. run.mjs measures the rest.
 import { createHash } from "node:crypto";
 import { chmodSync } from "node:fs";
+import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { join } from "node:path";
 
 import { createTunnelAgent } from "../agent.mjs";
@@ -27,17 +28,43 @@ async function failover(world, { kill = true } = {}) {
   return { pass: moved !== home && moved !== null, note: `moved ${home} -> ${moved} in ${Math.round((workedAt - started) / 1000)} s`, clearedAt: started };
 }
 
-/** `count` more servers and apps on the default node, in this process: the agent's and the app's relay code each */
+/** a fetch that keeps to one connection of its own. Node's built-in fetch shares one pool for the whole process, and the
+ * chaos workflow runs without installing packages, so this uses node:https. `close()` ends the connection. */
+function fetchOverOwnConnection() {
+  const agent = new HttpsAgent({ keepAlive: true, maxSockets: 1 });
+  const ownFetch = (url, { method = "GET", headers = {}, body, signal } = {}) => new Promise((resolve, reject) => {
+    const request = httpsRequest(url, { method, headers, agent, signal }, (answer) => {
+      const chunks = [];
+      answer.on("data", (chunk) => chunks.push(chunk));
+      answer.on("error", reject);
+      answer.on("end", () => {
+        const noBody = [204, 205, 304].includes(answer.statusCode);
+        const answerHeaders = Object.entries(answer.headers).flatMap(([name, value]) => (Array.isArray(value) ? value.map((one) => [name, one]) : [[name, value]]));
+        resolve(new Response(noBody ? null : Buffer.concat(chunks), { status: answer.statusCode, headers: answerHeaders }));
+      });
+    });
+    request.on("error", reject);
+    request.end(body);
+  });
+  return { fetch: ownFetch, close: () => agent.destroy() };
+}
+
+/** `count` more servers and apps on the default node, in this process: the agent's and the app's relay code each. Each
+ * sets up its link over its own connection, so the node's front gives it its own address, as `count` machines would have:
+ * on one connection they would be one address, over the node's limit on new links an address may make in a minute. */
 async function crowd(world, count) {
-  const base = world.url("contabo"), relay = createRelayClient({ base }), out = [];
+  const base = world.url("contabo"), out = [];
   for (let i = 0; i < count; i += 1) {
+    const own = fetchOverOwnConnection();
+    const ownFetch = own.fetch;
     const keys = newLinkKeys();
-    const made = await relay.create({ verifier: keys.verifier, appPub: keys.pub });
+    const made = await createRelayClient({ base, fetch: ownFetch }).create({ verifier: keys.verifier, appPub: keys.pub });
     const vps = vpsTokenOf(keys.secret);
-    const post = (path, body) => fetch(`${base}/v1/sessions/${made.id}/${path}`, { method: "POST", headers: { authorization: `Bearer ${vps}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const post = (path, body) => ownFetch(`${base}/v1/sessions/${made.id}/${path}`, { method: "POST", headers: { authorization: `Bearer ${vps}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     await post("claim", {});
     const tunnel = { key: randomBytes(32).toString("base64url"), vps: randomBytes(32).toString("base64url"), app: randomBytes(32).toString("base64url") };
     const done = await post("result", { sealed: seal(Buffer.alloc(32), made.id, Buffer.from("{}")), vpsPub: keys.pub, tunnel: { vps: sha256hex(tunnel.vps), app: sha256hex(tunnel.app) } });
+    await own.close();
     if (!done.ok) throw new Error(`crowd link ${i} answered ${done.status}`);
     const agent = createTunnelAgent({ base, id: made.id, key: tunnel.key, token: tunnel.vps, server: { host: "127.0.0.1", port: world.bot.port }, log: () => {} });
     const running = agent.run();
