@@ -69,8 +69,9 @@ export function valueUnderName(text: string, name: string): string | null {
 }
 
 /** The newest value the person wrote under any of `names` in their own messages on this branch; never a bot's text.
- * A message that is nothing but a key, sent while a card asking for one of `names` was the bot's last word, is that
- * key: the person answered the card in the chat. */
+ * Without a label or NAME=, a message's only key counts when the message names the secret in plain words ("add this
+ * key in dagon gk_..."), or when a card asking for one of `names` was the bot's last word before it: the person
+ * answered the card in the chat. */
 export function pastedSecret(path: readonly Message[], wanted: readonly string[]): string | null {
   let seen = 0;
   for (let index = path.length - 1; index >= 0 && seen < RECENT_PERSON_MESSAGES; index--) {
@@ -79,19 +80,35 @@ export function pastedSecret(path: readonly Message[], wanted: readonly string[]
     seen++;
     const pairs = namedValues(message.text).reverse();
     for (const pair of pairs) if (wanted.some((name) => names(pair, name))) return pair.value;
-    const bare = bareKey(message.text);
-    if (bare && askedJustBefore(path, index, wanted)) return bare;
+    const only = soleKey(message.text);
+    if (only && (mentions(message.text, only, wanted) || askedJustBefore(path, index, wanted))) return only;
   }
   return null;
 }
 
 const BARE_KEY_MIN = 16;
 
-/** One word that reads as a key or token: long, with letters and digits, no spaces. */
-function bareKey(text: string): string | null {
-  const value = text.trim().replace(/^["'`]|["'`]$/g, "");
-  if (value.length < BARE_KEY_MIN || /\s/.test(value) || !/\d/.test(value) || !/\p{L}/u.test(value)) return null;
+/** One word that reads as a key or token: long, with letters and digits, no spaces, not an address. */
+function keyWord(word: string): string | null {
+  const value = word.replace(/^["'`(<[]+|["'`)>\],;.!?]+$/g, "");
+  if (value.length < BARE_KEY_MIN || !/\d/.test(value) || !/\p{L}/u.test(value)) return null;
+  if (value.includes("://") || value.includes("@") || /^[/~]/.test(value) || /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?$/.test(value)) return null;
   return looksLikeValue(value) ? value : null;
+}
+
+/** The text's one key, when it holds exactly one. */
+function soleKey(text: string): string | null {
+  const keys = [...new Set(text.split(/\s+/).map(keyWord).filter((key): key is string => key !== null))];
+  return keys.length === 1 ? keys[0]! : null;
+}
+
+/** The text, outside its key, holds every word that names one of `wanted` (Dagon for "Dagon API key"). */
+function mentions(text: string, key: string, wanted: readonly string[]): boolean {
+  const held = new Set(wordsOf(text.split(key).join(" ")));
+  return wanted.some((name) => {
+    const core = wordsOf(name).filter((word) => !FILLER.has(word));
+    return core.length > 0 && core.every((word) => held.has(word));
+  });
 }
 
 /** The bot's last word before the person's message at `index` included a card asking for one of `wanted`, still open. */

@@ -390,6 +390,23 @@ describe("a secret the person already gave", () => {
     expect(secretCards(lines)).toEqual([]);
   });
 
+  it("takes a key written in plain words beside the app's name (\"add this key in dagon gk_...\"), saving it to the Vault with no card", () => {
+    const DAGON = "gk_R-xMfn7Qe2pLw9Zt4Vb8KcFake";
+    const added = [
+      { id: "a", at: 0, kind: "text", role: "user", text: "add the dagon mcp server" },
+      { id: "b", at: 1, kind: "text", role: "bot", text: "Added Dagon. It needs an API key." },
+      { id: "p", at: 2, kind: "text", role: "user", text: `can u add this key in dagon ${DAGON}` },
+    ] as Message[];
+    const { lines, savedSecrets, ask } = cardsWith(added);
+    const answer = ask("Dagon API key");
+    expect(answer).toMatchObject({ status: 200, body: { fromMessage: true, vault: "saved" } });
+    expect(String(answer.body.text)).not.toContain(DAGON);
+    expect(String(answer.body.text)).toMatch(/secret-ref:\w+/);
+    expect(String(answer.body.text)).toMatch(/mcp_server update with it, then test/);
+    expect(secretCards(lines)).toEqual([]);
+    expect(savedSecrets.find("Dagon API key", "ledger")?.value).toBe(DAGON);
+  });
+
   it("still asks on a card when nothing like it was given, and never takes a bot's text or a placeholder", () => {
     const misleading = [
       { id: "b", at: 0, kind: "text", role: "bot", text: `Set NITTER_KEY=${NITTER} like this` },

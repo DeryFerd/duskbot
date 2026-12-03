@@ -45,6 +45,27 @@ describe("a secret the person pasted in their own message", () => {
     expect(pastedSecret([said("bot", "set API_KEY=bot333 like this")], ["API_KEY"])).toBeNull();
   });
 
+  it("is the one key in a message that names its app in plain words, with no colon or NAME=", () => {
+    const key = "gk_R-xMfn7Qe2pLw9Zt4Vb8KcFake";
+    for (const text of [`can u add this key in dagon ${key}`, `dagon key ${key}`, `${key} is my Dagon token`, `use \`${key}\` for dagon pls`]) {
+      expect(pastedSecret([said("user", text)], ["Dagon API key"]), text).toBe(key);
+    }
+    expect(pastedSecret([said("user", `can u add this key in dagon ${key}`)], ["DAGON_API_KEY", "Dagon API key"])).toBe(key);
+    expect(pastedSecret([said("user", `add this key in stripe ${key}`)], ["Dagon API key"])).toBeNull();
+    expect(pastedSecret([said("user", `add this key ${key}`)], ["Dagon API key"])).toBeNull();
+    expect(pastedSecret([said("user", `add this key ${key}`)], ["API key"])).toBeNull();
+    expect(pastedSecret([said("user", `dagon keys ${key} and gk_Other9Key8Fake7Value6`)], ["Dagon API key"])).toBeNull();
+    expect(pastedSecret([said("user", "dagon is at https://mcp.dagon.example.test/v1/sse2026")], ["Dagon API key"])).toBeNull();
+    expect(pastedSecret([said("user", "mail dagon at ops2026@dagon.example.test")], ["Dagon API key"])).toBeNull();
+    expect(pastedSecret([said("bot", `dagon key ${key}`)], ["Dagon API key"])).toBeNull();
+  });
+
+  it("is the one key in a short reply right under the card that asks for it", () => {
+    const card = { id: "card", at: 0, role: "bot", kind: "secret", text: "", secret: { label: "Dagon API key" } } as unknown as Message;
+    const key = "gk_R-xMfn7Qe2pLw9Zt4Vb8KcFake";
+    expect(pastedSecret([card, said("user", `here u go ${key}`)], ["Dagon API key"])).toBe(key);
+  });
+
   it("is a bare key sent right under the card that asks for it, and nothing else that is bare", () => {
     const card = (label: string, extra: Record<string, unknown> = {}) => ({ id: `card-${label}`, at: 0, role: "bot", kind: "secret", text: "", secret: { label, ...extra } }) as unknown as Message;
     const key = "rk_test_51EvalOnlyFakeKey0000";

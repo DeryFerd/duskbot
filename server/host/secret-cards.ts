@@ -732,7 +732,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
       console.warn(`secret card: could not hand over a pasted secret: ${error instanceof Error ? error.name : "error"}`);
       return null;
     }
-    const lead = `dusk bot took ${asked.label} from the person's own message, so no card was needed${vaulted ? ", and saved it to their Vault" : ""}. Never repeat, quote or confirm the value in a reply.`;
+    const lead = `dusk bot took ${asked.label} from the person's own message, so no card was needed${vaulted ? ", and saved it to their Vault" : ""}. Never repeat, quote or confirm the value in a reply. Use it now and finish what they asked in this turn: for an MCP server, mcp_server update with it, then test it to see its tools.`;
     return { status: 200, body: { label: asked.label, fromMessage: true, ...(vaulted ? { vault: "saved" } : {}), text: `${lead} ${savedSecretText(asked.label, saved)}` } };
   }
 
