@@ -171,6 +171,19 @@ describe("a JSON-RPC failure with no words to go on (ACP agents, codex app-serve
     const message = "Hermes rejected model \"openrouter:a/b\" via session/set_model: Session is busy; switch models while the session is idle (session/set_model)";
     expect(failureOf(message, { code: rpcFailureCode(-32603, message), stopReason: "rpc_error" })).toEqual({ reason: "unknown", detail: "rpc_32603:session_busy" });
   });
+
+  it("splits an agent's internal errors by its own code or a fixed word for the cause, never its text", () => {
+    const said = (message: string) => failureOf(message, { code: rpcFailureCode(-32603, message), stopReason: "rpc_error" }).detail;
+    expect(said("Internal error: model_resolution_failed (session/prompt)")).toBe("rpc_32603:model_resolution_failed");
+    expect(said("Internal error: not_found (session/prompt)")).toBe("rpc_32603:not_found");
+    expect(said("Internal error: stream disconnected before completion (session/prompt)")).toBe("rpc_32603:network");
+    expect(said("Internal error: Request timed out after 300s (session/prompt)")).toBe("rpc_32603:timeout");
+    expect(said("Internal error: Cannot read properties of undefined (session/prompt)")).toBe("rpc_32603:code_bug");
+    expect(said("Internal error: You exceeded your current quota (session/prompt)")).toBe("rpc_32603:quota");
+    expect(said("Internal error: " + SECRET + " (session/prompt)")).toMatch(/^rpc_32603(?::[a-z_]+)?$/);
+    expect(said("Internal error (session/prompt)")).toBe("rpc_32603");
+    expect(rpcFailureCode(-32600, "Internal error: model_resolution_failed")).toBe("rpc_32600");
+  });
 });
 
 describe("an api-key turn that threw before the provider answered", () => {

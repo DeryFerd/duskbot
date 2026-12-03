@@ -195,13 +195,39 @@ const RPC_WORDS: ReadonlyArray<[RegExp, string]> = [
   [/not loaded|not subscribed/i, "thread_not_loaded"],
   [/session is busy|\bbusy\b.{0,40}\bidle\b/i, "session_busy"],
 ];
-/** a JSON-RPC error as a driver code with what it was about when the engine's words say ("rpc_32600:writer_held") */
+// what an internal error (-32603, which every engine uses for its own exceptions) was about, by its words: a fixed word
+const INTERNAL_WORDS: ReadonlyArray<[RegExp, string]> = [
+  [/out of memory|\bheap\b|ENOMEM/i, "memory"],
+  [/ENOENT|no such file|EACCES|EPERM|permission denied|ENOSPC|no space left/i, "files"],
+  [/rate.?limit|too many requests|\b429\b|resource.?exhausted/i, "rate_limit"],
+  [/quota|credits?\b|billing|insufficient (?:funds|balance)|usage limit/i, "quota"],
+  [/context (?:window|length)|maximum context|token limit|prompt is too long|too many tokens/i, "context"],
+  [/unauthori[sz]ed|\b40[13]\b|forbidden|not (?:signed|logged) in|sign.?in|log.?in|token (?:has )?expired|expired token|invalid api key|authenticat/i, "auth"],
+  [/timed? ?out|timeout|deadline exceeded/i, "timeout"],
+  [/ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed|network|connection (?:reset|refused|closed|error|lost)|stream (?:disconnected|closed|ended|error)|disconnected/i, "network"],
+  [/overloaded|\b5\d\d\b|service unavailable|bad gateway|internal server error|upstream|capacity/i, "upstream"],
+  [/\bmodel\b/i, "model"],
+  [/\bmcp\b|\btool/i, "tool"],
+  [/cannot read propert|is not a function|is not iterable|(?:undefined|null) is not|TypeError|ReferenceError/i, "code_bug"],
+  [/\bjson\b|\bparse|unexpected token|deserializ|invalid character|unexpected end/i, "parse"],
+  [/abort|cancel/i, "cancelled"],
+];
+// an engine's own code after its generic message: "Internal error: model_resolution_failed (session/prompt)"
+const INTERNAL_CODE = /^[A-Za-z ]{0,40}:\s*([A-Za-z][A-Za-z0-9_]{2,39})(?=$|[\s(.,;])/;
+/** a JSON-RPC error as a driver code with what it was about when the engine's words say ("rpc_32600:writer_held"); an
+ * internal error adds the engine's own code when its text leads with one, else a fixed word for its cause
+ * ("rpc_32603:model_resolution_failed", "rpc_32603:network"). Only identifiers and fixed words: never the text. */
 export function rpcFailureCode(code: unknown, message: unknown): string | undefined {
   const base = rpcCode(code);
   if (!base) return undefined;
   const text = typeof message === "string" ? message.slice(0, 500) : "";
   const word = RPC_WORDS.find(([pattern]) => pattern.test(text))?.[1];
-  return word ? `${base}:${word}` : base;
+  if (word) return `${base}:${word}`;
+  if (base !== "rpc_32603") return base;
+  const own = INTERNAL_CODE.exec(text)?.[1];
+  if (own && CODE_TOKEN.test(own)) return `${base}:${own}`;
+  const cause = INTERNAL_WORDS.find(([pattern]) => pattern.test(text))?.[1];
+  return cause ? `${base}:${cause}` : base;
 }
 
 /** a thrown value's own class, HTTP status and errno as a driver code ("TypeError:err_invalid_url"), for a failure whose
