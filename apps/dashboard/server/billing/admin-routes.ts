@@ -185,6 +185,8 @@ export function createAdminRoutes(ctx: BillingContext) {
       }
       if (route === "pairing") {
         const cloud = requireCloud(account, optionalText(data.cloudId));
+        // taking the bots home from a home paused for its upload: woken for that alone, the app asks again once it is up
+        if (data.purpose === "export" && cloud.backend && cloud.suspended === null && clouds.view(cloud).egress?.state === "paused") clouds.managed?.exportWake?.(cloud);
         if (cloud.status !== "running" || !cloud.origin || cloud.suspended !== null) throw new CloudError(409, "not_running");
         return send(await clouds.pair(account.id, cloud.id, account.email));
       }

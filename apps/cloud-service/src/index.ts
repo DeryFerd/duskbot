@@ -203,6 +203,8 @@ export function createManagedCloud(deps: ManagedCloudDeps): ManagedCloudFactory 
         pendingUpdate: c => updates.pendingUpdate(c),
         updateNow: (c, reason) => updates.updateNow(c, reason),
         retrySetup: (c, reason) => lifecycle.retrySetup(c, reason),
+        egressAllow: (c, gb, who) => lifecycle.egressAllow(c, gb, who),
+        exportWake: c => { const answer = lifecycle.exportWake(c); if ("state" in answer && answer.state === "waking") ctx.kick?.(c.id); return answer; },
         usage: async (c, from) => c.serverId ? provider.usage(c.serverId, from).catch(() => null) : null,
         handle,
         close: () => { sweep.close(); starts.close(); },

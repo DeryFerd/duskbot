@@ -114,7 +114,7 @@ describe("admin panel api", () => {
         expect((await refused.json() as { code: string }).code).toBe("not_admin");
         expect((await call(path, { cookie: admin })).status, path).toBe(200);
       }
-      for (const action of ["pause", "resume", "delete", "end-trial", "update-now", "retry-setup", "reopen"]) {
+      for (const action of ["pause", "resume", "delete", "end-trial", "update-now", "retry-setup", "reopen", "egress-allow"]) {
         const path = `/v1/admin/clouds/${cloudId}/${action}`;
         expect((await call(path, { body: { confirm: cloudId } })).status, path).toBe(401);
         expect((await call(path, { body: { confirm: cloudId }, cookie: other })).status, path).toBe(403);
@@ -250,6 +250,47 @@ describe("admin panel api", () => {
     const audit = await (await call("/v1/admin/audit", { cookie: admin })).json() as { entries: Array<{ action: string; target: string; actorEmail: string; detail: { ok: boolean } }> };
     expect(audit.entries.map(entry => entry.action)).toEqual(["cloud.resume", "cloud.pause"]);
     expect(audit.entries.every(entry => entry.target === cloudId && entry.actorEmail === ADMIN && entry.detail.ok)).toBe(true);
+  });
+
+  it("allows a cloud slowed or paused for its upload more GB this month, admins only, after the typed confirm, and audits it", async () => {
+    const admin = await login(ADMIN), other = await login(OTHER);
+    const cloudId = await grantCloud(OTHER);
+    const cloud = app.billing.clouds.get(cloudId)!;
+    const path = `/v1/admin/clouds/${cloudId}/egress-allow`;
+    const asked: Array<[number, string]> = [];
+    let egress: { bytes: number; state: "ok" | "slowed" | "paused"; until: number | null } | null = null;
+    const row = async () => (await (await call("/v1/admin/clouds", { cookie: admin })).json() as { clouds: Array<{ id: string; actions: { egressAllow: boolean } }> }).clouds.find(r => r.id === cloudId)!;
+    expect((await call(path, { body: { confirm: cloud.name, gb: 10 } })).status).toBe(401);
+    const refused = await call(path, { body: { confirm: cloud.name, gb: 10 }, cookie: other });
+    expect(refused.status).toBe(403);
+    expect((await refused.json() as { code: string }).code).toBe("not_admin");
+    // the fake pool has no managed backend: never offered
+    expect((await row()).actions.egressAllow).toBe(false);
+    expect((await call(path, { body: { confirm: cloud.name, gb: 10 }, cookie: admin })).status).toBe(409);
+    const view = app.billing.clouds.view.bind(app.billing.clouds);
+    Object.assign(app.billing.clouds, { view: (c: typeof cloud) => ({ ...view(c), egress }), managed: { ...app.billing.clouds.managed,
+      egressAllow: (_c: unknown, gb: number, who: string) => { asked.push([gb, who]); return { extraGb: gb, lifted: true }; } } });
+    cloud.managed = {} as NonNullable<typeof cloud.managed>;
+    // only while its upload is slowed or paused
+    egress = { bytes: 20e9, state: "ok", until: null };
+    expect((await row()).actions.egressAllow).toBe(false);
+    egress = { bytes: 100.2e9, state: "paused", until: Date.UTC(2027, 0, 1) };
+    expect((await row()).actions.egressAllow).toBe(true);
+    expect((await call(path, { body: { confirm: cloud.name, gb: 10 }, cookie: other })).status).toBe(403);
+    expect((await call(path, { body: { gb: 10 }, cookie: admin })).status).toBe(400);
+    for (const gb of [0, 101, 2.5, "10", null]) {
+      const bad = await call(path, { body: { confirm: cloud.name, gb }, cookie: admin });
+      expect(bad.status, String(gb)).toBe(400);
+      expect((await bad.json() as { code: string }).code).toBe("invalid_request");
+    }
+    expect(asked).toEqual([]);
+    const done = await call(path, { body: { confirm: cloud.name, gb: 10 }, cookie: admin });
+    expect(done.status).toBe(200);
+    expect(await done.json()).toMatchObject({ extraGb: 10, lifted: true, cloud: { id: cloudId } });
+    const adminId = app.auth.accountByEmail(ADMIN)!.id;
+    expect(asked).toEqual([[10, adminId]]);
+    const audit = await (await call("/v1/admin/audit", { cookie: admin })).json() as { entries: Array<{ action: string; target: string; actorEmail: string; detail: Record<string, unknown> }> };
+    expect(audit.entries.filter(entry => entry.action === "cloud.egress_allow")).toEqual([expect.objectContaining({ target: cloudId, actorEmail: ADMIN, detail: expect.objectContaining({ ok: true, gb: 10, lifted: true, from: "paused" }) })]);
   });
 
   it("queues update now on a running managed cloud with a newer release, after the typed confirm, and audits it", async () => {

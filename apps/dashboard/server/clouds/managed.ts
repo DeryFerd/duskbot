@@ -86,6 +86,10 @@ export interface ManagedCloud {
   /** the operator's "retry setup now" for a first setup in its error state: its next attempt on the next pass, with the
    *  scheduled retry's guards (a paying plan, not suspended, no deletion, its setup script not failed every time) */
   retrySetup?(cloud: StoredCloud, reason: string): RetrySetupAnswer;
+  /** the operator's egress allowance: the month's pause `gb` later; `lifted`: a home paused for reaching it may wake again */
+  egressAllow?(cloud: StoredCloud, gb: number, who: string): { extraGb: number; lifted: boolean };
+  /** its owner's export from a home paused for its upload: one wake at full speed with a one-off allowance, then paused again */
+  exportWake?(cloud: StoredCloud): { state: "waking" | "awake" } | { refused: "not_paused" | "spent" };
   /** what the provider measured for the cloud's current machine, this month or from `from` until now */
   usage?(cloud: StoredCloud, from?: number): Promise<{ runningSeconds: number; vcpuSeconds: number; memGiBSeconds: number; diskGiBSeconds: number; egressBytes: number } | null>;
   /** the backend's own routes (machine claims, the edge's route lookup); true when answered */

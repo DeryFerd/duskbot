@@ -939,8 +939,8 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     },
     /** The code goes to main only, for one navigation, and is not kept. `cloudId`: another Cloud of the person's own
      * that the verified session lists (the Admin answers 404 once it is not theirs any more: `gone`); none is My Cloud,
-     * which an older Admin pairs from the same empty body. The grant must be for that Cloud's own address. */
-    async pairHome(cloudId = null) {
+     * which an older Admin pairs from the same empty body. The grant must be for that Cloud's own address. `export`: for taking the bots home, which wakes a Cloud its upload paused. */
+    async pairHome(cloudId = null, { purpose } = {}) {
       const current = grant;
       if (cloudId !== null) {
         const cloud = otherOwnCloud(cloudId);
@@ -959,7 +959,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       const target = homeTarget();
       if (!target || !current) throw new Error("My Cloud is not ready to connect yet.");
       let result;
-      try { result = await request("pairing", { method: "POST", body: {}, token: current.token }); } catch (error) {
+      try { result = await request("pairing", { method: "POST", body: purpose === "export" ? { purpose } : {}, token: current.token }); } catch (error) {
         const why = cloudUnreachableText(await refresh().catch(() => state()), target.origin);
         throw why ? new Error(why) : error;
       }
