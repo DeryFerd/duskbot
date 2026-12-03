@@ -21,6 +21,8 @@ export type VoiceProviderFailure = "bad-key" | "rate-limited" | "network" | "ser
 export declare class VoiceProviderError extends Error {
   readonly reason: VoiceProviderFailure;
   readonly status?: number;
+  /** The service's own words and status, for the log only. */
+  detail?: string;
   constructor(reason: VoiceProviderFailure, message: string, status?: number);
 }
 

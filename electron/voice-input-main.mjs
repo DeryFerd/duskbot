@@ -211,19 +211,30 @@ export async function refusedToken(response) {
     : response.status === 429 || TOKEN_CREDIT_STATUSES.has(status) ? "rate-limited" : "service";
   const plain = reason === "bad-key" ? "ElevenLabs did not accept the key." : reason === "rate-limited" ? "ElevenLabs is busy or out of credit right now." : "ElevenLabs could not start listening.";
   const error = new VoiceProviderError(reason, plain, response.status);
+  error.serviceStatus = status;
   error.detail = `ElevenLabs token ${response.status}${status ? ` ${status}` : ""}${said ? `: ${said.slice(0, 200)}` : body && !status ? `: ${body.slice(0, 200)}` : ""}`;
   return error;
 }
 
+/** A refused token that still leaves the key good for the batch endpoint: a key scoped to speech-to-text only, or a
+ * token service that is down. A key ElevenLabs does not know, and credit, fail the batch request the same way. */
+export function batchMayWork(error) {
+  if (!(error instanceof VoiceProviderError) || error.reason === "rate-limited" || error.reason === "network") return false;
+  return error.status !== 401 && error.serviceStatus !== "invalid_api_key" && error.serviceStatus !== "needs_authorization";
+}
+
 /** ElevenLabs Scribe realtime over a WebSocket, behind the same push/finish/stop as a piece session. The key never goes
- * on the socket: a single-use token is minted with it first. */
-export function createRealtimeSession({ key, model, language, onText, onError, fetch = globalThis.fetch, WebSocket = globalThis.WebSocket, finishMs = REALTIME_FINISH_MS }) {
+ * on the socket: a single-use token is minted with it first. When ElevenLabs will not mint one for a key it otherwise
+ * accepts, `fallback()` (the batch piece session) hears the rest, the audio so far included. */
+export function createRealtimeSession({ key, model, language, onText, onError, fallback, log = () => {}, fetch = globalThis.fetch, WebSocket = globalThis.WebSocket, finishMs = REALTIME_FINISH_MS }) {
   const committed = [];
   let partial = "";
   let socket = null;
   let pending = [];
   let stopped = false, failed = false, closed = false;
   let finishing = null;
+  let batch = null;
+  let heard = [];
   const live = () => !stopped && !failed;
   const all = () => [...committed, partial].map((part) => part.trim()).filter(Boolean).join(" ");
 
@@ -275,7 +286,17 @@ export function createRealtimeSession({ key, model, language, onText, onError, f
   const open = async () => {
     const minted = await fetch("https://api.elevenlabs.io/v1/single-use-token/realtime_scribe", { method: "POST", headers: { "xi-api-key": key } })
       .catch(() => { throw new VoiceProviderError("network", "Could not reach ElevenLabs."); });
-    if (!minted.ok) throw await refusedToken(minted);
+    if (!minted.ok) {
+      const refused = await refusedToken(minted);
+      if (!fallback || !batchMayWork(refused)) throw refused;
+      log(`voice input elevenlabs realtime refused, hearing in pieces instead (${refused.detail})`);
+      if (!live()) return;
+      batch = fallback();
+      for (const pcm of heard.splice(0)) batch.push(pcm);
+      pending = [];
+      if (closed) await batch.finish().then(() => finishing?.resolve());
+      return;
+    }
     const { token } = await minted.json().catch(() => ({}));
     if (typeof token !== "string" || !token) throw new VoiceProviderError("service", "ElevenLabs did not open a session.");
     if (!live()) return;
@@ -286,6 +307,7 @@ export function createRealtimeSession({ key, model, language, onText, onError, f
     socket.binaryType = "arraybuffer";
     socket.addEventListener("open", () => {
       if (!live()) return socket.close();
+      heard = [];
       for (const pcm of pending.splice(0)) sendChunk(pcm);
       if (closed) commitAndWait();
     });
@@ -307,22 +329,28 @@ export function createRealtimeSession({ key, model, language, onText, onError, f
   return {
     push(pcm) {
       if (closed || !live() || !(pcm instanceof Int16Array) || !pcm.length) return;
+      if (batch) return batch.push(pcm);
       if (socket?.readyState === 1) sendChunk(pcm);
-      else pending.push(pcm);
+      else {
+        pending.push(pcm);
+        heard.push(pcm);
+      }
     },
     finish() {
       if (closed) return Promise.resolve();
       closed = true;
       if (!live()) return Promise.resolve();
+      if (batch) return batch.finish().then(() => { stopped = true; });
       return new Promise((resolve) => {
         // words still unsettled wait for their commit; otherwise only a moment for a late one
-        const timer = setTimeout(() => finishing?.resolve(), partial.trim() || pending.length ? finishMs : Math.min(finishMs, 1_500));
+        const timer = setTimeout(() => { if (!batch) finishing?.resolve(); }, partial.trim() || pending.length ? finishMs : Math.min(finishMs, 1_500));
         finishing = {
           resolve: () => {
             if (!finishing) return;
             finishing = null;
             clearTimeout(timer);
-            if (live()) {
+            // the batch session reports its own words
+            if (live() && !batch) {
               if (partial.trim()) {
                 committed.push(partial);
                 partial = "";
@@ -343,6 +371,8 @@ export function createRealtimeSession({ key, model, language, onText, onError, f
       stopped = true;
       closed = true;
       pending = [];
+      heard = [];
+      batch?.stop();
       try { socket?.close(); } catch {}
       finishing?.resolve();
     },
@@ -461,15 +491,16 @@ export function installVoiceInput({
       end(session, failure(error));
     };
     const model = voiceProviderModel(options.provider, options.model);
+    const pieces = () => createPieceSession({
+      transcribe: (wav, signal) => transcribeClip({ provider: options.provider, wav, key, model, language: options.language, baseUrl: options.baseUrl, signal, fetch }),
+      onText, onError,
+    });
     if (options.provider === "elevenlabs" && options.realtime) {
-      session.engine = createRealtimeSession({ key, model: VOICE_PROVIDER_INFO.elevenlabs.realtimeModel, language: options.language, onText, onError, fetch, WebSocket });
+      session.engine = createRealtimeSession({ key, model: VOICE_PROVIDER_INFO.elevenlabs.realtimeModel, language: options.language, onText, onError, fallback: pieces, log, fetch, WebSocket });
     } else if (options.provider === "whisper-cpp") {
       session.engine = createPieceSession({ transcribe: whisperRunner({ ...options.whisperCpp, language: options.language, spawn, tmpdir }), onText, onError, concurrency: 1, timeoutMs: WHISPER_TIMEOUT_MS + 5_000 });
     } else {
-      session.engine = createPieceSession({
-        transcribe: (wav, signal) => transcribeClip({ provider: options.provider, wav, key, model, language: options.language, baseUrl: options.baseUrl, signal, fetch }),
-        onText, onError,
-      });
+      session.engine = pieces();
     }
     sessions.set(id, session);
     bySender.set(contents, id);

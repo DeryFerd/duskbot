@@ -94,7 +94,7 @@ test("keys: bad services and bad keys are refused before anything is written", a
 
 test("voiceKeyStatus ignores junk in the stored document", () => {
   assert.deepEqual(voiceKeyStatus({ [VOICE_KEYS_CREDENTIAL_KEY]: { openai: 5, groq: "g", "whisper-cpp": "x", evil: "y" } }),
-    { elevenlabs: false, openai: false, groq: true, deepgram: false, assemblyai: false, sarvam: false, "openai-compatible": false });
+    { elevenlabs: false, openai: false, groq: true, deepgram: false, assemblyai: false, sarvam: false, soniox: false, "openai-compatible": false });
   assert.equal(voiceKeyStatus({ [VOICE_KEYS_CREDENTIAL_KEY]: ["x"] }).openai, false);
 });
 
@@ -343,4 +343,33 @@ test("ElevenLabs realtime: a refused token says why in the log, never on the car
   assert.equal(errors[1].reason, "service");
   assert.match(errors[1].detail, /400 invalid_model/);
   assert.doesNotMatch(errors[1].message, /400/);
+});
+
+test("ElevenLabs realtime: a key ElevenLabs will not mint a token for still hears through the batch endpoint, the audio so far included", async () => {
+  const refuse = (status, body) => async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const fallbacks = [], errors = [], texts = [], logs = [];
+  const fakeBatch = () => {
+    const batch = { pushed: [], finished: false, push(pcm) { batch.pushed.push(pcm.length); }, async finish() { batch.finished = true; }, stop() {} };
+    fallbacks.push(batch);
+    return batch;
+  };
+  const session = createRealtimeSession({ key: "k", model: "m", onText: (text, partial) => texts.push([text, partial]), onError: e => errors.push(e), WebSocket: FakeSocket,
+    fallback: fakeBatch, log: line => logs.push(line),
+    fetch: refuse(400, { detail: { status: "missing_permissions", message: "The API key you used is missing the permission single_use_token" } }) });
+  session.push(loud(100));
+  await settle();
+  session.push(loud(50));
+  await session.finish();
+  assert.deepEqual(errors, []);
+  assert.equal(fallbacks.length, 1);
+  assert.deepEqual(fallbacks[0].pushed, [1_600, 800]);
+  assert.equal(fallbacks[0].finished, true);
+  assert.match(logs[0], /missing_permissions/);
+
+  for (const [status, body] of [[401, { detail: { status: "invalid_api_key" } }], [429, { detail: { status: "quota_exceeded" } }]]) {
+    createRealtimeSession({ key: "k", model: "m", onText() {}, onError: e => errors.push(e), WebSocket: FakeSocket, fallback: fakeBatch, fetch: refuse(status, body) });
+  }
+  await settle();
+  assert.equal(fallbacks.length, 1);
+  assert.deepEqual(errors.map(e => e.reason), ["bad-key", "rate-limited"]);
 });
