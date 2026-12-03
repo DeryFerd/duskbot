@@ -201,7 +201,7 @@ export function createFinishGuard(deps: FinishGuardDeps) {
         if ((event.type === "session.exited" || !event.ok) && turn.carriable) deps.asks?.failed?.(threadId);
         if (event.type !== "turn.completed" || !event.ok || event.stopReason === "cancelled" || event.stopReason === "interrupted") return;
         const asks = turn.carriable ? deps.asks?.settle(threadId, { said: turn.said, scheduled: turn.scheduled, handedOff: turn.handedOff }) ?? [] : [];
-        const reason = finishReason({ ...turn, asks, cut: CUT_OFF.test(event.stopReason ?? ""),...(event.claimsChecked ? { evidence: undefined } : {}), ...(event.stopGates ? { gated: event.stopGates } : {}) });
+        const reason = finishReason({ ...turn, asks, cut: CUT_OFF.test(event.stopReason ?? ""), ...(event.claimsChecked ? { evidence: undefined } : {}), ...(event.stopGates ? { gated: event.stopGates } : {}) });
         const botId = reason && turn.carriable ? deps.botOf(threadId) : null;
         const state = carried.get(threadId) ?? { count: 0, plans: 0, ours: false };
         if (!reason && (turn.made || (turn.effectful > 0 && claimsDone(turn.text))) && turn.carriable && !state.reviewed && deps.review) {
