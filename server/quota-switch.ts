@@ -293,12 +293,12 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
       const failedOn = scope === "provider" && request?.messageId ? rerun.get(request.messageId) : undefined;
       if (failedOn) failedOn.add(aiKey(from));
       if (scope === "engine") limited.add(from.instanceId);
-      const providerUntil = scope === "provider" ? deps.takeover?.holdProvider?.(from) : undefined;
+      if (scope === "provider") deps.takeover?.holdProvider?.(from);
       // DUSK_QUOTA_SWITCH=0: nothing carries on by itself; the person still hears once that the bot waits.
       const backups = (enabled() ? deps.takeover?.backups(bot.id, from, scope, approvalModeFor(thread), threadId) ?? [] : [])
         .filter((backup) => !failedOn?.has(aiKey(backup)));
       if (failedOn && !backups.length) return null;
-      const resetsAt = scope === "signed-out" ? undefined : scope === "provider" ? providerUntil : flags?.limitResetsAt ?? (RESETS.has(scope) ? limitResetFromWords(cause ?? "") : undefined);
+      const resetsAt = scope === "signed-out" ? undefined : scope === "provider" ? undefined : flags?.limitResetsAt ?? (RESETS.has(scope) ? limitResetFromWords(cause ?? "") : undefined);
       // A sign-out is told once, first and without a backup's name: what the person must do is sign in again.
       const told = scope === "signed-out" ? deps.takeover?.tell(thread, from, { scope }) : undefined;
       if (told) notice(threadId, told, true, true);

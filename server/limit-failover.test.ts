@@ -73,14 +73,14 @@ describe("LimitFailovers", () => {
     expect(f.failovers.backupOf("s", to)).toEqual({ from, until: null, why: "signed-out" });
   });
 
-  it("brings a conversation back after a provider failure's ten-minute hold, kept across a restart", () => {
+  it("brings a conversation back to its own model on the very next turn after a provider failure, with no line and no backup time", () => {
     const f = fixture();
-    f.failovers.record({ botId: "scout", threadId: "t", from, to, resetsAt: NOW + 10 * 60_000, at: NOW, why: "provider" });
+    f.failovers.record({ botId: "scout", threadId: "t", from, to, resetsAt: null, at: NOW, why: "provider" });
     const restarted = new LimitFailovers(f.deps);
-    expect(restarted.restore("scout", "t")).toBe(false);
-    f.at(NOW + 10 * 60_000 + 1);
+    expect(restarted.backupOf("t", to)).toEqual({ from, until: null, why: "provider" });
     expect(restarted.restore("scout", "t")).toBe(true);
-    expect(f.notes).toEqual(["Claude gets another try, so this conversation is back on Claude."]);
+    expect(f.notes).toEqual([]);
+    expect(restarted.list()).toEqual([]);
   });
 
   it("stays on the backup while the engine is still known to refuse, or the switch is not allowed now", () => {

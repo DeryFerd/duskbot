@@ -16,7 +16,8 @@ export interface ThreadBackup {
 
 export function threadBackup(bot: Bot, threadId: string | undefined, now = Date.now()): ThreadBackup | null {
   const task = bot.tasks?.find((candidate) => candidate.threadId === (threadId ?? bot.threadId));
-  if (!task?.backup || !task.modelSelection) return null;
+  // a provider's failure carries one turn only: the next message goes to the chosen model again
+  if (!task?.backup || !task.modelSelection || task.backup.why === "provider") return null;
   if (task.backup.until !== null && task.backup.until <= now) return null;
   return { ...task.backup, to: task.modelSelection };
 }

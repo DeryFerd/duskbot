@@ -128,12 +128,13 @@ export class LimitFailovers {
     const now = this.deps.now?.() ?? Date.now();
     const current = this.deps.threadModel(botId, threadId);
     if (!current || !sameModelSelection(current, row.to)) return this.forget(threadId);
-    const waitUntil = row.why === "signed-out" ? row.at : row.resetsAt ?? row.at + UNKNOWN_RESET_WAIT_MS;
+    // a provider's failure carried one turn only: the next turn goes back to the chosen model, with no line about it
+    const waitUntil = row.why === "signed-out" || row.why === "provider" ? row.at : row.resetsAt ?? row.at + UNKNOWN_RESET_WAIT_MS;
     if (waitUntil > now || this.deps.blockedUntil(row.from.instanceId) !== null) return false;
     if (row.why === "signed-out" && this.deps.signedOut?.(row.from.instanceId)) return false;
     if (!this.deps.switchBack(row)) return false;
     this.forget(threadId);
-    this.deps.note(threadId, backLine(this.deps.engineName(row.from.instanceId), row.why));
+    if (row.why !== "provider") this.deps.note(threadId, backLine(this.deps.engineName(row.from.instanceId), row.why));
     return true;
   }
 
@@ -151,7 +152,7 @@ export class LimitFailovers {
   backupOf(threadId: string, current: ModelSelection): { from: ModelSelection; until: number | null; why?: "signed-out" | "provider" } | undefined {
     const row = this.rows.find((candidate) => candidate.threadId === threadId);
     if (!row || !sameModelSelection(current, row.to)) return undefined;
-    const until = row.why === "signed-out" ? null : row.resetsAt;
+    const until = row.why === "signed-out" || row.why === "provider" ? null : row.resetsAt;
     return { from: { ...row.from }, until, ...(row.why ? { why: row.why } : {}) };
   }
 

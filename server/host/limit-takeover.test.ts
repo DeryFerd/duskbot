@@ -431,15 +431,14 @@ it("sends a signed-out AI's turns only to the backups a turn its AI never starte
 describe("a model whose provider failed a turn before it did anything", () => {
   const OPUS = on("claude", "claude-opus-5-5");
 
-  it("is skipped by every new turn for ten minutes, and only for a backup the person chose", () => {
+  it("is still tried first by its own next turn, and skipped as a backup for ten minutes, only for a backup the person chose", () => {
     const { instance, now } = takeover({ chosen: () => [on("codex", "gpt-6"), on("claude", "claude-opus-5-5"), on("opencode", "go-default")] });
     expect(instance.holdProvider(OPUS)).toBe(NOW + PROVIDER_FAILURE_HOLD_MS);
-    expect(instance.heldAtStart(KAI, OPUS)).toEqual({ scope: "provider", resetsAt: NOW + PROVIDER_FAILURE_HOLD_MS });
-    expect(instance.heldAtStart(KAI, on("claude", "claude-sonnet-5")), "only that model").toBeNull();
+    expect(instance.heldAtStart(KAI, OPUS), "the chosen model is never benched").toBeNull();
     expect(instance.backups("kai", OPUS, "provider")).toEqual([on("codex", "gpt-6"), on("opencode", "go-default")]);
     expect(instance.backups("kai", on("codex", "gpt-6"), "engine"), "nor does a limit move to it").toEqual([on("opencode", "go-default")]);
     now.at += PROVIDER_FAILURE_HOLD_MS;
-    expect(instance.heldAtStart(KAI, OPUS)).toBeNull();
+    expect(instance.backups("kai", on("codex", "gpt-6"), "engine")).toEqual([on("claude", "claude-opus-5-5"), on("opencode", "go-default")]);
   });
 
   it("never reaches the installation backup while Automatic recovery is off", () => {
