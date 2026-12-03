@@ -6,12 +6,13 @@ import { RULE_PREFIX } from "./memory-entries.ts";
 import { botMemoryUpdate } from "./memory-forget.ts";
 import { keyedLink } from "./memory-trust.ts";
 import { closeMessageDb } from "./message-db.ts";
+import { verifiedRules } from "./standing-rule-store.ts";
 import { standingRules } from "./standing-rules.ts";
 import { loadMemory, readMemoryRaw } from "./workspace.ts";
 
 const BOT = "bot-memory-rule-test";
-const save = (body: Record<string, unknown>, trust?: Parameters<typeof botMemoryUpdate>[2]["trust"]) =>
-  botMemoryUpdate(BOT, body, { source: "chat", aboutMe: null, ...(trust ? { trust } : {}) });
+const save = (body: Record<string, unknown>, trust?: Parameters<typeof botMemoryUpdate>[2]["trust"], personMessageId: string | undefined = "message-1") =>
+  botMemoryUpdate(BOT, body, { source: "chat", aboutMe: null, ...(trust ? { trust } : {}), ...(personMessageId ? { personMessageId } : {}) });
 
 describe("memory_update rule", () => {
   beforeEach(() => {
@@ -25,7 +26,12 @@ describe("memory_update rule", () => {
     expect(save({ action: "rule", text: `  ${text} ` })).toMatchObject({ ok: true, rule: true, known: true });
     expect(readMemoryRaw(BOT).split(RULE_PREFIX)).toHaveLength(2);
     expect(loadMemory(BOT)!.text).toContain(RULE_PREFIX + text);
-    expect(standingRules({ aboutMe: "", memory: readMemoryRaw(BOT) })).toContain(text);
+    expect(standingRules({ aboutMe: "", memory: readMemoryRaw(BOT), rules: verifiedRules(BOT) })).toContain(text);
+  });
+
+  it("makes no rule without the person's own message to source it to", () => {
+    expect(save({ action: "rule", text: "never post on weekends" }, undefined, "")).toMatchObject({ ok: false });
+    expect(readMemoryRaw(BOT)).not.toContain("weekends");
   });
 
   it("replaces the older rule it changes", () => {

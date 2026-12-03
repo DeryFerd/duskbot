@@ -249,7 +249,7 @@ import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
 import { openCardRows, readMessageText, recentMessages, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, logNotification, recentNotificationLog, lastRowAt, threadsWithCardsSince, optionCardsForTools } from "./message-db.ts"; import { createPastChats } from "./host/past-chats-host.ts"; import { searchOwnMessages } from "./own-message-search.ts";
 import { briefCrossingLabel, claimRecallCrossings, recallCrossingLabel } from "./recall-disclosure.ts";
-import { standingRulesNote } from "./standing-rules.ts"; import { correctedChatTitles, parseSince, parseUntil, recentWork, recentWorkPrompt, turnOutcomeLine } from "./recent-work.ts";
+import { standingRulesNote } from "./standing-rules.ts"; import { verifiedRules } from "./standing-rule-store.ts"; import { correctedChatTitles, parseSince, parseUntil, recentWork, recentWorkPrompt, turnOutcomeLine } from "./recent-work.ts";
 import { createFailureNotices } from "./host/failure-notices.ts";
 import { createHandoffTicks } from "./handoff-ticks.ts"; import { IDLE_HTTP_SERVER } from "./due-timer.ts";
 
@@ -8935,7 +8935,7 @@ async function beginTurn(
         skillAuthoring ? expandLearnTurnText(setupText) : setupText,
         opts?.replyTo,
         userNameFor(threadId),
-      ), personLine ? activeMessages : [], skipTranscript, userNameFor(threadId)), lineLabels(threadId)) + (opts?.cardContinuation ? "" : standingRulesNote(setupText, { aboutMe: teamHost.profileFor(threadId, cfg.profile)?.aboutMe ?? "", memory: bot.memoryEnabled === false ? "" : readMemoryFile(teamHost.layer(bot.id, threadId)).text })), [...turnImages, ...documents.images], usesNativeImageInput && !imageRefusedThreads.has(threadId)), currentImages = [...turnImages, ...documents.images, ...quotedImages];
+      ), personLine ? activeMessages : [], skipTranscript, userNameFor(threadId)), lineLabels(threadId)) + (opts?.cardContinuation ? "" : standingRulesNote(setupText, { aboutMe: teamHost.profileFor(threadId, cfg.profile)?.aboutMe ?? "", memory: bot.memoryEnabled === false ? "" : readMemoryFile(teamHost.layer(bot.id, threadId)).text, rules: verifiedRules(teamHost.layer(bot.id, threadId)) })), [...turnImages, ...documents.images], usesNativeImageInput && !imageRefusedThreads.has(threadId)), currentImages = [...turnImages, ...documents.images, ...quotedImages];
       const replayedInline = await withReplayedDocuments(selection.inline);
       const replay = usesNativeImageInput
         ? extractReplayImages(replayedInline, currentImages, { withoutImages: imageRefusedThreads.delete(threadId) })
@@ -14350,7 +14350,7 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
           }
         }
         const layer = teamHost.layer(internalSender.id, internalCapability.threadId);
-        const result = botMemoryUpdate(layer, body, { source: memorySource(), aboutMe: ownersAsk ? aboutMeFacts : null,
+        const result = botMemoryUpdate(layer, body, { source: memorySource(), aboutMe: ownersAsk ? aboutMeFacts : null, personMessageId: ownersAsk ? store.activePath(internalCapability.threadId).findLast((line) => line.role === "user" && line.kind === "text" && !line.peerAsk)?.id : undefined,
           prefer: body?.action === "prefer" || body?.action === "notify" || body?.action === "commit" ? personPreference.target(internalCapability, internalSender) : null, notify: CLOUD_TEAM ? null : (rule, text) => proactive.prefs.rule(rule, text), commit: CLOUD_TEAM ? null : (item) => proactive.commitments.commit(item),
           trust: memoryWriteTrust(internalSender.id, internalCapability.threadId),
           about: { owner: aboutOwnerFor(internalSender.id, internalCapability.threadId), text: teamHost.profileFor(internalCapability.threadId, cfg.profile)?.aboutMe ?? "" }, elsewhere: body?.action === "forget" && ownersAsk ? teamHost.sameOwnerLayers(internalSender.id, internalCapability.threadId, store.bots.map((bot) => bot.id)).map((id) => ({ layer: id, name: store.bot(teamHost.baseBotId(id))?.name ?? "another bot" })) : [] });

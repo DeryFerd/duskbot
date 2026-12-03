@@ -15,9 +15,8 @@ export function standingRule(body: string): boolean {
   return body.startsWith(RULE_PREFIX);
 }
 
-/** Never moved out of MEMORY.md by organize or the size rule: a safety or health fact, or one of the person's rules. */
 export function alwaysCore(body: string): boolean {
-  return ALWAYS_CORE.test(body) || standingRule(body);
+  return ALWAYS_CORE.test(body);
 }
 
 export interface MemoryEntryLine {

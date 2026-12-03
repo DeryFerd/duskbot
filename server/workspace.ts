@@ -3,7 +3,8 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, open
 import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
-import { alwaysCore, isExpired, isMemoryDate, parseMemoryEntries, standingRule, untilMark, withoutExpired, withoutSuperseded, type MemoryEntryLine } from "./memory-entries.ts";
+import { alwaysCore, isExpired, isMemoryDate, parseMemoryEntries, untilMark, withoutExpired, withoutSuperseded, type MemoryEntryLine } from "./memory-entries.ts";
+import { isVerifiedRule, verifiedRules } from "./standing-rule-store.ts";
 import { parseTopicHeader, readTopicHead, renderTopicIndex } from "./memory-topics.ts";
 import { ARCHIVE_TOPIC, isArchiveTopic } from "../shared/memory-topics.ts";
 import { indexMemoryFile, indexedMemoryFiles, recallMemory, removeMemoryFile, type MemoryHit, type SearchMode } from "./message-db.ts";
@@ -181,7 +182,8 @@ export interface CoreSelection {
 
 /** What of MEMORY.md loads: the person's own undated lines, then pinned health and safety entries, then the newest
  * live entries, within `budget` characters, in file order. The same bytes when nothing changed, so caches hold. */
-export function coreForPrompt(raw: string, today: string, budget = CORE_LOAD_CHARS): CoreSelection {
+/** `rules`: the identities of the verified standing rules (standing-rule-store.ts); only those are pinned. */
+export function coreForPrompt(raw: string, today: string, budget = CORE_LOAD_CHARS, rules: ReadonlySet<string> = new Set()): CoreSelection {
   const entries = parseMemoryEntries(raw);
   const all = raw.split("\n");
   const drop = new Set<number>();
@@ -206,8 +208,8 @@ export function coreForPrompt(raw: string, today: string, budget = CORE_LOAD_CHA
       used += size(entry);
     }
   };
-  pin(live.filter((e) => standingRule(e.body)), CORE_RULE_CHARS);
-  pin(live.filter((e) => alwaysCore(e.body) && !standingRule(e.body)), CORE_PINNED_CHARS);
+  pin(live.filter((e) => isVerifiedRule(e.body, rules)), CORE_RULE_CHARS);
+  pin(live.filter((e) => alwaysCore(e.body)), CORE_PINNED_CHARS);
   for (const entry of [...live].sort((a, b) => b.date.localeCompare(a.date) || b.line - a.line)) {
     if (keep.has(entry) || used + size(entry) > budget) continue;
     keep.add(entry);
@@ -220,7 +222,7 @@ export function coreForPrompt(raw: string, today: string, budget = CORE_LOAD_CHA
     for (let line = entry.line; line < entry.end; line++) drop.add(line);
   }
   const blocked = new Map<number, number>();
-  for (const entry of keep) if (looksLikeInstruction(entry.body, { ownRule: standingRule(entry.body) })) blocked.set(entry.line, entry.end);
+  for (const entry of keep) if (looksLikeInstruction(entry.body, { ownRule: isVerifiedRule(entry.body, rules) })) blocked.set(entry.line, entry.end);
   for (const [line, end] of blocked) for (let index = line + 1; index < end; index++) drop.add(index);
   const shown = blocked.size ? all.map((line, index) => (blocked.has(index) ? `- ${BLOCKED_LINE}` : line)) : all;
   let text = drop.size || blocked.size ? shown.filter((_, index) => !drop.has(index)).join("\n") : raw;
@@ -275,7 +277,7 @@ export function loadMemory(botId: string, opts: { now?: Date; raw?: string; room
     }
   }
   if (!raw.trim() || isMemorySeed(raw)) return null;
-  const core = coreForPrompt(opts.room ? withoutOtherRooms(raw, opts.room) : raw, memoryDate(opts.now));
+  const core = coreForPrompt(opts.room ? withoutOtherRooms(raw, opts.room) : raw, memoryDate(opts.now), CORE_LOAD_CHARS, verifiedRules(botId));
   return { text: core.text, truncated: core.omitted > 0 || core.clipped, lines: memoryLineCount(raw), bytes: Buffer.byteLength(raw, "utf8"), expired: core.hidden, omitted: core.omitted };
 }
 
@@ -534,20 +536,20 @@ export function updateMemory(botId: string, update: MemoryUpdate, opts: MemoryUp
       next = replaceLine(entry);
     }
   }
-  const room = makeRoom(next, today, entry);
+  const room = makeRoom(next, today, entry, verifiedRules(botId));
   // Archive first, with no await before MEMORY.md: a line never leaves MEMORY.md before it is in the archive.
   if (room.moved.length) appendMemoryArchive(botId, room.moved.map((moved) => moved.replace(/^.*/, `$&${SEP}moved ${today}`)));
   writeMemoryFile(botId, room.text);
   return { ok: true, truncated: memoryOverBudget(room.text), entry, moved: room.moved };
 }
 
-function makeRoom(text: string, today: string, keep: string | undefined): { text: string; moved: string[] } {
+function makeRoom(text: string, today: string, keep: string | undefined, rules: ReadonlySet<string>): { text: string; moved: string[] } {
   if (!memoryOverBudget(text)) return { text, moved: [] };
   const all = text.split("\n");
   const kept = keep?.split("\n")[0];
   const group = (e: MemoryEntryLine) => (e.struck ? 0 : isExpired(e, today) ? 1 : 2);
   const order = parseMemoryEntries(text)
-    .filter((e) => e.raw !== kept && (group(e) < 2 || !alwaysCore(e.body)))
+    .filter((e) => e.raw !== kept && (group(e) < 2 || !(alwaysCore(e.body) || isVerifiedRule(e.body, rules))))
     .sort((a, b) => group(a) - group(b) || a.date.localeCompare(b.date) || a.line - b.line)
     .map((e) => ({ line: e.line, end: e.end, text: all.slice(e.line, e.end).join("\n") }));
   const size = (e: { text: string }) => Buffer.byteLength(e.text, "utf8") + 1;

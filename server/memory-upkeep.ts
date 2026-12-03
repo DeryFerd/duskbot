@@ -17,6 +17,7 @@ import { applyNotebookChange, consolidatePrompt, namesFact, parseConsolidation, 
 import { mergeTopicText } from "./memory-topics.ts";
 import { commitLearned, dropLearnedLines, isForgotten, learnedState } from "./profile-learned.ts";
 import { applyMoves, MAX_MOVES, organizeCandidates, organizePrompt, parseMoves } from "./memory-organize.ts";
+import { verifiedRules } from "./standing-rule-store.ts";
 import { recordMemoryChange, rotateMemoryJournal } from "./memory-journal.ts";
 import { applyTidy, contradictionBudget, contradictionCandidates, contradictionPrompt, parseContradictions, planChanges, planTidy, type Contradiction } from "./memory-tidy.ts";
 import { appendMemoryArchive, ARCHIVE_TOPIC, compactMemoryTopic, ensureWorkspace, foldOldLogs, isArchiveTopic, listMemoryTopics, memoryDate, memoryEntry, memoryTopicIndex, readMemoryText, updateMemory, workspaceDir, writeMemoryFile, writeMemoryTopic } from "./workspace.ts";
@@ -739,7 +740,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     const engine = deps.engine(botId);
     if (!engine?.generateText) return 0;
     const today = memoryDate(now());
-    const core = new Set(loaded().bots[botId]?.core ?? []);
+    const core = new Set([...loaded().bots[botId]?.core ?? [], ...verifiedRules(botId)]);
     const first = readRaw(botId, "MEMORY.md") ?? "";
     const candidates = organizeCandidates(first, today, core);
     if (!candidates.length) return 0;
