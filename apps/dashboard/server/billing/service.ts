@@ -413,6 +413,32 @@ export function createBillingService(options: BillingServiceOptions) {
     if (unarchived) console.warn(`billing: ALERT cloud ${sub.cloudId} ended after a failed payment and has no archive; it is stopped and kept, not deleted`);
     cloudAction({ kind: "end", cloudId: sub.cloudId, at: unarchived ? OPEN_ENDED_AT : now() + config.graceDays * day });
   }
+  function inTrial(sub: StoredSubscription) { return sub.status === "active" && sub.trialEndsAt !== undefined && now() < sub.trialEndsAt && sub.currentPeriodEnd !== null; }
+  /** dodo ends a subscription still in its trial at once when its renewal is turned off (seen 2026-12-03), where a paid
+   *  one runs to its period end: the plan keeps the rest of its trial here, as a cancel at the period end does, and ends
+   *  at the trial's end with no provider event to come */
+  function endAtTrialEnd(sub: StoredSubscription) {
+    sub.providerEndedAt = now();
+    if (!sub.cancelAtPeriodEnd) { notices.push(cancelledNotice({ ...sub, cancelAtPeriodEnd: true })); queueWinback(sub); }
+    sub.cancelAtPeriodEnd = true; delete sub.pendingChange; delete sub.scheduledChange;
+    const license = state.licenses.find(license => license.id === sub.licenseId); if (license) license.validUntil = sub.currentPeriodEnd;
+    if (sub.cloudId) cloudAction({ kind: "schedule", cloudId: sub.cloudId, at: sub.currentPeriodEnd! + config.graceDays * day });
+  }
+  /** plans the provider already ended in their trial, ended here once the trial is over */
+  function endCancelledTrials() {
+    const due = state.subscriptions.filter(sub => sub.providerEndedAt !== undefined && sub.status !== "ended" && (sub.currentPeriodEnd ?? 0) <= now() && !closureFor(sub.accountId));
+    if (!due.length) return 0;
+    const before = copy(state);
+    try {
+      for (const sub of due) {
+        endSubscription(sub, state.checkouts.find(row => row.id === sub.checkoutId)?.email ?? ""); sub.updatedAt = now(); sub.version++;
+        record(draft({ key: `subscription.expired:${sub.providerSubscriptionId ?? sub.id}`, at: now(), type: "subscription.expired", via: "app", ...subFields(sub), status: "ended", reason: "trial_cancelled" }));
+      }
+      store.commit();
+    } catch (error) { Object.assign(state, before); recorded = []; throw error; }
+    flushCloudActions();
+    return due.length;
+  }
   function cloudAction(action: CloudAction) { (state.cloudActions ??= []).push(action); }
   function flushCloudActions() {
     while (state.cloudActions?.length) {
@@ -571,7 +597,8 @@ export function createBillingService(options: BillingServiceOptions) {
       }
       sub.status = "payment_problem"; refreshLicense(sub, checkout.email);
       if (sub.cloudId) cloudAction({ kind: "payment", cloudId: sub.cloudId, problem: true });
-    } else if (event.type === "cancelled" || event.type === "expired") endSubscription(sub, checkout.email);
+    } else if ((event.type === "cancelled" || event.type === "expired") && inTrial(sub)) endAtTrialEnd(sub);
+    else if (event.type === "cancelled" || event.type === "expired") endSubscription(sub, checkout.email);
     else {
       // a change that started a new billing cycle (monthly to yearly) moves the period with it
       if (event.type === "plan_changed" && event.status === "active" && event.nextBillingAt !== null && event.nextBillingAt > now() && sub.currentPeriodEnd !== null
@@ -787,11 +814,12 @@ export function createBillingService(options: BillingServiceOptions) {
   /** a failed charge's emails (the first, and for a paid plan 14 days in and 3 days before the data goes), and at the fix-by
    *  date the plan ends as a cancelled one does: cancelled at the provider, so it never charges for a cloud already gone */
   function dunning() {
+    const trialsEnded = endCancelledTrials();
     // a plan already set to end gets no reminders: it ends at its period end, as it would have
     const lapsed = (sub: StoredSubscription) => sub.cancelAtPeriodEnd ? (sub.currentPeriodEnd ?? 0) <= now() : !!sub.paymentProblem && now() >= sub.paymentProblem.fixBy;
     const due = state.subscriptions.filter(sub => sub.status === "payment_problem" && !closureFor(sub.accountId)
       && (lapsed(sub) || !sub.cancelAtPeriodEnd && !!sub.paymentProblem && dunningStep(sub.paymentProblem) !== null));
-    if (!due.length) return { ended: 0, reminded: 0 };
+    if (!due.length) return { ended: trialsEnded, reminded: 0 };
     const before = copy(state);
     let ended = 0, reminded = 0;
     try {
@@ -811,7 +839,7 @@ export function createBillingService(options: BillingServiceOptions) {
       store.commit();
     } catch (error) { Object.assign(state, before); notices = []; recorded = []; throw error; }
     sendNotices(); flushCloudActions(); kickProviderCancels();
-    return { ended, reminded };
+    return { ended: ended + trialsEnded, reminded };
   }
   function failedNotice(sub: StoredSubscription): BillingNotice {
     return { kind: "payment_failed", accountId: sub.accountId, amountCents: sub.totalCents, currency: config.currency, description: planLabel(sub), cloudId: sub.cloudId,
@@ -986,10 +1014,11 @@ export function createBillingService(options: BillingServiceOptions) {
   async function setCancel(account: AccountRef, subscriptionId: string, cancel: boolean, survey?: CancelSurvey) {
     return serialized(account.id, async () => {
       let sub = editable(account.id, subscriptionId);
-      if (!cancel && (sub.status !== "active" || sub.currentPeriodEnd === null || sub.currentPeriodEnd <= now())) fail(409, "not_subscribed");
+      if (!cancel && (sub.status !== "active" || sub.currentPeriodEnd === null || sub.currentPeriodEnd <= now() || sub.providerEndedAt !== undefined)) fail(409, "not_subscribed");
+      const cancelledBefore = sub.cancelAtPeriodEnd;
       const answer = survey === undefined ? undefined : surveyOf(survey);
       if (answer) saveFeedback(account, sub.cloudId, sub.id, cancel ? { ...answer, outcome: "cancelled" } : answer);
-      await provider.cancelAtPeriodEnd(sub.providerSubscriptionId!, cancel);
+      if (sub.providerEndedAt === undefined) await provider.cancelAtPeriodEnd(sub.providerSubscriptionId!, cancel);
       sub = owned(account.id, subscriptionId);
       if (sub.status === "ended" || !cancel && (sub.status !== "active" || sub.currentPeriodEnd === null || sub.currentPeriodEnd <= now())) fail(409, "not_subscribed");
       const before = copy(state);
@@ -1002,8 +1031,8 @@ export function createBillingService(options: BillingServiceOptions) {
         }
         store.commit();
       } catch (error) { Object.assign(state, before); throw error; }
-      if (cancel && !wasCancelled && answer) saveRetention(account, sub.id, { reason: answer.answer, step: "confirm", outcome: "cancelled" });
-      else if (cancel && !wasCancelled) closeSurvey(account, sub);
+      if (cancel && !cancelledBefore && answer) saveRetention(account, sub.id, { reason: answer.answer, step: "confirm", outcome: "cancelled" });
+      else if (cancel && !cancelledBefore) closeSurvey(account, sub);
       if (cancel && !wasCancelled && sub.status === "active") { notices.push(cancelledNotice(sub)); queueWinback(sub); store.commit(); sendNotices(); }
       flushCloudActions(); return view(sub);
     });
@@ -1119,7 +1148,7 @@ export function createBillingService(options: BillingServiceOptions) {
   }
   const trialing = (sub: StoredSubscription) => sub.trialEndsAt !== undefined && now() < sub.trialEndsAt;
   function changeAllowed(account: AccountRef, sub: StoredSubscription, cart: Cart) {
-    if (sub.status !== "active" || sub.currentPeriodEnd === null || sub.currentPeriodEnd <= now()) fail(409, "not_subscribed");
+    if (sub.status !== "active" || sub.currentPeriodEnd === null || sub.currentPeriodEnd <= now() || sub.providerEndedAt !== undefined) fail(409, "not_subscribed");
     if (state.subscriptions.some(other => other.accountId === account.id && other.pendingChange)) fail(409, "change_in_progress");
     purchasable(cart); licenseAvailable(account.id, cart, sub.id);
     if (cart.license.kind !== "none" && sub.cart.license.kind === "none") {
@@ -1276,7 +1305,7 @@ export function createBillingService(options: BillingServiceOptions) {
   async function endNow(account: AccountRef, subscriptionId: string) {
     return serialized(account.id, async () => {
       let sub = editable(account.id, subscriptionId);
-      await provider.cancelNow(sub.providerSubscriptionId!);
+      if (sub.providerEndedAt === undefined) await provider.cancelNow(sub.providerSubscriptionId!);
       sub = owned(account.id, subscriptionId);
       if (sub.status === "ended") return view(sub);
       const before = copy(state);
