@@ -73,6 +73,14 @@ describe("where a bot's routine works and reports", () => {
     expect(home(chats, true).routine(made, false)).toEqual({ threadId: "last-written", main: true });
   });
 
+  it("on a workspace several people use, keeps the chat a routine was given", () => {
+    const byThread = new Map(chats.map((task) => [task.threadId, task]));
+    const store = { bot: () => ({ id: "bot" }), createTask: () => null, messagesFor: () => [], taskByThread: (_botId: string, threadId: string) => byThread.get(threadId), groupByThread: () => undefined } as unknown as AutomationDestinationDeps["store"];
+    const shared = createAutomationDestinations({ store, mainThread: () => "last-written", runs: () => [], cloud: null, onePerson: () => false });
+    expect(shared.routine({ ...made, resultsThreadId: "set-here" }, false)).toEqual({ threadId: "set-here" });
+    expect(shared.routine(made, false)).toEqual({ threadId: "last-written", main: true });
+  });
+
   it("on a Cloud, reports to the starred chat only for the owner's routine", () => {
     const owners = { ...made, sourceThreadId: "person-chat", resultsThreadId: undefined } as Routine;
     expect(world("owner").destinations.routine(owners, false)).toEqual({ threadId: "main", main: true });
@@ -82,9 +90,9 @@ describe("where a bot's routine works and reports", () => {
 
 describe("where a bot's run works", () => {
   const run = { target: "bot", botId: "bot", routineId: "r", triggerSource: "schedule" } as const;
-  const owned = (ownersRoutine: boolean, team = false) => {
+  const owned = (onePerson: boolean, team = false) => {
     const store = { bot: () => ({ id: "bot" }), createTask: () => null, messagesFor: () => [], taskByThread: () => undefined, groupByThread: () => undefined } as unknown as AutomationDestinationDeps["store"];
-    return createAutomationDestinations({ store, mainThread: () => "starred", runs: () => [], cloud: null, team, ownersRoutine: () => ownersRoutine });
+    return createAutomationDestinations({ store, mainThread: () => "starred", runs: () => [], cloud: null, team, onePerson: () => onePerson });
   };
 
   it("works in the starred chat for the owner's routine, a Run now, a wait's follow-up and a routine handing on", () => {
@@ -94,7 +102,7 @@ describe("where a bot's run works", () => {
     expect(owned(true).runChat({ ...run, triggerSource: "webhook", eventSource: "routine" })).toBe("starred");
   });
 
-  it("works apart for words from outside, read-and-draft, the brief, a room goal, someone else's routine and a Team Cloud", () => {
+  it("works apart for words from outside, read-and-draft, the brief, a room goal, a shared workspace and a Team Cloud", () => {
     expect(owned(true).runChat({ ...run, triggerSource: "webhook" })).toBeUndefined();
     expect(owned(true).runChat({ ...run, triggerSource: "webhook", eventSource: "app" })).toBeUndefined();
     expect(owned(true).runChat({ ...run, access: "read-and-draft" })).toBeUndefined();

@@ -1287,17 +1287,10 @@ describe("persistent routine results destinations", () => {
     expect(ranApart({ threadId: "own", resultsThreadId: "chosen" })).toBe(true);
   });
 
-  it("waits while the person's turn runs in the starred chat, then works there and reports there, with no conversation of its own", async () => {
+  it("works in the chat it joins and reports there, with no conversation of its own", async () => {
     const h = resultsHarness();
-    let busy = true;
     h.options.joinConversation = () => "starred";
-    h.options.chatBusy = (_botId, threadId) => threadId === "starred" && busy;
-    const routine = h.manager.create(input());
-    const run = h.manager.runNow(routine.id)!;
-    await h.manager.tick();
-    expect(h.started).toEqual([]);
-    expect(h.manager.listRuns().find((one) => one.id === run.id)).toMatchObject({ status: "queued", deferredAt: expect.any(Number) });
-    busy = false;
+    const run = h.manager.runNow(h.manager.create(input()).id)!;
     await h.manager.tick();
     expect(h.taskTitles).toEqual([]);
     expect(h.started).toEqual([expect.objectContaining({ threadId: "starred" })]);

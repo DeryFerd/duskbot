@@ -206,8 +206,6 @@ export interface RoutineManagerOptions {
   createTask: (botId: string, title: string, run?: RoutineRun) => { threadId: string } | null;
   /** The chat a run works in instead of a conversation of its own; its reports are its turns there. */
   joinConversation?: (run: RoutineRun) => string | null;
-  /** A turn runs, settles or is queued in this chat: a run joining it waits. */
-  chatBusy?: (botId: string, threadId: string) => boolean;
   createGoalTask?: (groupId: string, title: string) => { threadId: string } | null;
   isResultsThread?: (botId: string, threadId: string) => boolean;
   resolveResultsThread?: (routine: Routine, forceNew: boolean) => { threadId: string; main?: true } | undefined;
@@ -1105,7 +1103,7 @@ export class RoutineManager {
         const sameRoutineWorking = triggerSource === "schedule" && this.runs.some(other =>
           other.id !== run.id && other.routineId === run.routineId && ["running", "waiting"].includes(other.status));
         const joined = run.threadId || (run.target === "room-goal" ? null : this.options.joinConversation?.(run)) || null;
-        const state = sameRoutineWorking || (joined && this.options.chatBusy?.(run.botId, joined)) ? "busy" : this.targetState(run);
+        const state = sameRoutineWorking ? "busy" : this.targetState(run);
         if (state === "busy") {
           if (run.deferredAt == null) {
             run.deferredAt = now;

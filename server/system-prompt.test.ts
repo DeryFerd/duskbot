@@ -28,6 +28,7 @@ import {
   ROUTINE_EXECUTION_PROMPT,
   WEBHOOK_PROMPT,
   AUTOMATION_REPLY_PROMPT,
+  AUTOMATION_IN_CHAT_PROMPT,
   SANDBOX_DESKTOP_INPUT,
   SIGN_IN_PROMPT,
   HANDLE_IT_PROMPT,
@@ -299,7 +300,7 @@ describe("computerPrompt", () => {
 
 describe("shared sentences", () => {
   it("each begins with one space so they concatenate onto the persona line", () => {
-    for (const sentence of [COMPOSIO_PROMPT, CREDENTIAL_PROMPT, TRIGGER_PROMPT, ROUTINE_EXECUTION_PROMPT, AUTOMATION_REPLY_PROMPT, LEARN_PROMPT, WEBHOOK_PROMPT, PROFILE_PROMPT, SIGN_IN_PROMPT]) {
+    for (const sentence of [COMPOSIO_PROMPT, CREDENTIAL_PROMPT, TRIGGER_PROMPT, ROUTINE_EXECUTION_PROMPT, AUTOMATION_REPLY_PROMPT, AUTOMATION_IN_CHAT_PROMPT, LEARN_PROMPT, WEBHOOK_PROMPT, PROFILE_PROMPT, SIGN_IN_PROMPT]) {
       expect(sentence.startsWith(" ")).toBe(true);
       expect(sentence.startsWith("  ")).toBe(false);
     }
@@ -573,6 +574,9 @@ it("an automation's report opens with the finding, and a scheduled run does its 
   expect(AUTOMATION_REPLY_PROMPT).toContain("never with the automation, the check or the run");
   expect(AUTOMATION_REPLY_PROMPT).toContain("the way a friend mentions something they kept an eye on");
   expect(AUTOMATION_REPLY_PROMPT).toContain("NOTHING NEW is the whole reply or nothing");
+  expect(AUTOMATION_IN_CHAT_PROMPT).toContain("NOTHING NEW is the whole reply or nothing");
+  expect(AUTOMATION_IN_CHAT_PROMPT).toContain("NEEDS INPUT:");
+  expect(AUTOMATION_IN_CHAT_PROMPT).not.toContain("automation's name");
   expect(ROUTINE_EXECUTION_PROMPT).toContain("never set up an automation because they mention a time or a repeat");
 });
 

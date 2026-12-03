@@ -970,9 +970,9 @@ function limitResetRoutine(routineId: string | undefined): boolean {
   return Boolean(routineId && routines?.listRoutines().some((routine) => routine.id === routineId && routine.schedule.type === "limit_reset"));
 }
 
-function desktopRoutineIsOwners(routineId: string): boolean {
-  const routine = routines?.listRoutines().find((candidate) => candidate.id === routineId);
-  return Boolean(routine && phones.routineAuthors?.authored(routine.id, routine));
+/** Off a Cloud, nobody but the owner uses this workspace: not shared, and no device paired with less than admin. */
+function onePersonHere(): boolean {
+  return !CLOUD_HOME && !sharedMembership() && sessions.list().every((session) => session.scopes.includes("admin"));
 }
 
 function cloudRoutineRunIsOwners(run: RoutineRun | null | undefined, botId: string, threadId: string): boolean {
@@ -9895,8 +9895,7 @@ const limitFailovers = new LimitFailovers({ file: join(DATA_DIR, "limit-failover
   } });
 threadBackup = (task, model) => limitFailovers.backupOf(task.threadId, model);
 const automationDestinations = createAutomationDestinations({ store, mainThread: botMainThread, runs: () => routines?.listRuns() ?? [], team: Boolean(CLOUD_TEAM),
-  // Security invariant: where anyone else can write routines (a shared workspace, a paired client device), only the owner's own run in their chat.
-  ownersRoutine: (routineId) => (!sharedMembership() && sessions.list().every((session) => session.scopes.includes("admin"))) || desktopRoutineIsOwners(routineId),
+  onePerson: onePersonHere,
   cloud: CLOUD_HOME ? { owner: CLOUD_OWNER_KEY!, opener: routineOpener, reportFromOthers: cloudReportFromOthers, ownersChat: (threadId) => !cloudGuestOpened(threadId), opened: (threadId, person) => threadStarters.set(threadId, person), outside: (threadId) => outsideLineage.mark(threadId) } : null });
 const runHealth = startRunHealth({ dataDir: DATA_DIR, turns: () => liveTurnByThread.size, log: (line) => console.log(line) }); if (codexAutoUpdateEnabled(Boolean(CLOUD_HOME))) startCodexUpkeep(codexUpkeepFor(registry, () => liveTurnByThread.size, (line) => console.log(line))); const wakeGate = new WakeGate({ onRelease: () => routines?.lookAgain(), log: (line) => console.log(line) }); routines = new RoutineManager({ heldAfterWake: () => wakeGate.held(), chainHost: routineChainHost({ store, mainThread: botMainThread, cloudHome: Boolean(CLOUD_HOME) }),
   emit: (event) => { broadcast(event); if (event.kind === "routine.deleted" && typeof event.routineId === "string") routineGone(event.routineId); }, limitResetAt: (engine) => limitClock.resetAt(engine), checks: routineHost.checks(proactive.checks), earlyMs: routineHost.earlyMs, held: (run) => routineGuard.held(run), decorate: (routine) => routineGuard.pausedFor(routine),
@@ -9939,7 +9938,6 @@ const runHealth = startRunHealth({ dataDir: DATA_DIR, turns: () => liveTurnByThr
     }
     return automationDestinations.runChat(run) ?? null;
   },
-  chatBusy: (botId, threadId) => threadBusy(botId, threadId) || hasQueuedSteeredMessages(botId, threadId),
   createGoalTask: (groupId, title) => store.createGroupTask(groupId, title, false),
   isResultsThread: (botId, threadId) => {
     const bot = store.bot(botId);
@@ -13458,7 +13456,7 @@ ROUTES.push(createChannelRoutes({
 }));
 const taskRoutes = createTaskRoutes({
   store, threadRead: teamMessages.seen, leftForNewChat, greetNewChat, mainThread: botMainThread,
-  starChat: (botId, threadId) => { if (mainThreadTasks(botId).some((task) => task.threadId === threadId && !task.routineRunId && task.archivedAt === undefined)) store.patchBot(botId, { mainThreadChoice: threadId }); },
+  starChat: (botId, threadId) => { if ((CLOUD_HOME || onePersonHere()) && mainThreadTasks(botId).some((task) => task.threadId === threadId && !task.routineRunId && task.archivedAt === undefined)) store.patchBot(botId, { mainThreadChoice: threadId }); },
   engineHere: (instanceId) => Boolean(registry.get(instanceId)),
   cloudHome: Boolean(CLOUD_HOME),
   desktopManaged: DESKTOP_MANAGED,
