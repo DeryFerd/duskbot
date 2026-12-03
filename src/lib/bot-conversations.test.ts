@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterConversations } from "./bot-conversations";
+import { botConversations, filterConversations } from "./bot-conversations";
 
 const row = (title: string, main = false) => ({ threadId: title, title, at: 0, main, current: false, unread: false, busy: false });
 
@@ -18,5 +18,18 @@ describe("conversation search", () => {
 
   it("lists everything for a blank search", () => {
     expect(filterConversations(rows, "  ")).toHaveLength(3);
+  });
+});
+
+describe("which threads a bot lists", () => {
+  const bot = { threadId: "main", mainThreadId: "main", tasks: [
+    { threadId: "main", title: "Main", createdAt: 1 },
+    { threadId: "side", title: "Side", createdAt: 2 },
+    { threadId: "run", title: "Run", createdAt: 3, routineRunId: "r" },
+    { threadId: "apart", title: "Worked apart", createdAt: 4, background: true as const },
+  ] };
+
+  it("leaves out a routine's run and a thread the bot works in apart", () => {
+    expect(botConversations(bot).map((c) => c.threadId).sort()).toEqual(["main", "side"]);
   });
 });

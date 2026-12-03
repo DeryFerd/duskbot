@@ -25,7 +25,7 @@ const bot = (threadId: string, tasks: Task[], extra: Partial<Bot> = {}): Bot => 
 } as unknown as Bot);
 
 const one = [task("main", "plan my week around the launch", 5)];
-const two = [...one, task("older", "Quarter numbers", 90, { side: true }), task("fresh", "New thread", 1, { side: true }), task("run", "Morning run", 0, { routineRunId: "r" }), task("gone", "Old one", 3, { archivedAt: 1 })];
+const two = [...one, task("older", "Quarter numbers", 90, { side: true }), task("fresh", "New thread", 1, { side: true }), task("run", "Morning run", 0, { routineRunId: "r" }), task("apart", "Worked apart", 0, { background: true }), task("gone", "Old one", 3, { archivedAt: 1 })];
 
 let host: HTMLDivElement;
 let root: Root;
@@ -219,6 +219,7 @@ describe("deleting a conversation", () => {
     const listed = () => [...host.querySelectorAll("[data-conversation]")].map((row) => row.getAttribute("data-conversation"));
     show(createElement(ConversationsCard, { bot: bot("run", two) }));
     expect(listed()).not.toContain("run");
+    expect(listed()).not.toContain("apart");
     show(pill(bot("run", two)));
     const crumb = host.querySelector("[data-chathead-crumb]");
     if (crumb) click(crumb);

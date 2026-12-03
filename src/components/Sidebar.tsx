@@ -7,6 +7,7 @@ import { Bot as BotIcon, Check, ClipboardCopy, Crown, FolderPlus, Library, Loade
 import { api, backgroundSyncing, useStore, formatTime, visibleMessages, openBot, openThread, type Action, type AppState, type Bot, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { SidebarWorkingStep, SidebarWorkingWord, useWorkingLabel } from "./SidebarWorkingStep";
 import { awayFromMainThread, openBotRow } from "@/state/thread-navigation";
+import { apartThread } from "../../shared/wire";
 import { useMainThreadLine } from "./main-thread-line";
 import { liveCallEnabled, llmThreadTitlesEnabled } from "@/lib/feature-flags";
 
@@ -924,7 +925,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
         b.name.toLowerCase().includes(q) ||
         (b.title ?? "").toLowerCase().includes(q) ||
         botPreview(b, visibleMessages(b), state.instances).toLowerCase().includes(q) ||
-        b.tasks?.some((task) => !task.routineRunId && task.title.toLowerCase().includes(q)) ||
+        b.tasks?.some((task) => !apartThread(task) && task.title.toLowerCase().includes(q)) ||
         b.projects?.some((folder) => folder.name.toLowerCase().includes(q)),
     );
   const visibleGroups = state.groups.filter((g) => !q || g.name.toLowerCase().includes(q) || g.tasks?.some((task) => task.title.toLowerCase().includes(q)));

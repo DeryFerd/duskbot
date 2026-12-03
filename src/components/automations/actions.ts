@@ -10,6 +10,7 @@ import { keptWebhookAddress, loadWebhookCredentials, removeWebhookCredential, sa
 import type { WebhookCredential } from "@/lib/webhooks";
 import { api, openBot, openBotThread, useStore, type Bot } from "@/state/store";
 import { friendlyError } from "@/lib/plain-error";
+import { apartThread } from "../../../shared/wire";
 
 export function useAutomationActions() {
   const { state, dispatch } = useStore();
@@ -98,7 +99,7 @@ export function useAutomationActions() {
 
   /** The chat a run speaks in: the one it worked in, or for a run that worked apart, the chat it reported to. */
   const runChat = (bot: Bot | undefined, run: RoutineRun | null | undefined) => {
-    const chat = (threadId: string | undefined) => threadId && bot?.tasks?.some((task) => task.threadId === threadId && !task.routineRunId) ? threadId : undefined;
+    const chat = (threadId: string | undefined) => threadId && bot?.tasks?.some((task) => task.threadId === threadId && !apartThread(task)) ? threadId : undefined;
     return chat(run?.threadId) ?? chat(run?.resultsThreadId);
   };
 
