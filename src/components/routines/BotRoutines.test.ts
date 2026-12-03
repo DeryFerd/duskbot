@@ -95,6 +95,16 @@ describe("a bot's routines in its panel", () => {
     expect(fixture.dispatch).toHaveBeenCalled();
   });
 
+  it("leaves out a one-time routine that already ran or whose time passed, keeping one still to run, running or failed unseen", () => {
+    const once = (id: string, at: number): Routine => ({ ...routine, id, name: id, schedule: { type: "once", at }, nextRunAt: at > now ? at : null });
+    const ranRun = { id: "run-ran", routineId: "ran", routineName: "ran", target: "bot" as const, botId: "bot-a", runOn: "maus" as const, scheduledFor: now - 7_200_000, status: "completed" as const, manual: false, createdAt: now - 7_200_000 };
+    fixture.state.routines = [routine, once("ran", now - 7_200_000), once("passed", now - 60_000), once("later", now + 3_600_000), once("running", now - 60_000), once("failed", now - 60_000)];
+    fixture.state.routineRuns = [ranRun, { ...ranRun, id: "run-live", routineId: "running", status: "running" }, { ...ranRun, id: "run-failed", routineId: "failed", status: "failed" }];
+    mount();
+    const listed = [...container.querySelectorAll<HTMLElement>("[data-panel-routine]")].map((el) => el.dataset.panelRoutine);
+    expect(listed).toEqual(["routine-1", "later", "running", "failed"]);
+  });
+
   it("names the bot's main chat as where results go once the chosen conversation is gone, never a thread that no longer exists", () => {
     fixture.state.routines = [{ ...routine, resultsThreadId: "thread-deleted" }];
     mount();
@@ -214,8 +224,9 @@ describe("a bot's routines in its panel", () => {
     expect(row("routine-1").querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("offers no switch for a one-time routine that already happened", () => {
+  it("offers no switch for a one-time routine that already happened and still shows its unseen miss", () => {
     fixture.state.routines = [{ ...routine, enabled: false, nextRunAt: null, schedule: { type: "once", at: now - 60_000 } }];
+    fixture.state.routineRuns = [{ id: "run-m", routineId: "routine-1", routineName: "Morning summary", target: "bot", botId: "bot-a", runOn: "maus", scheduledFor: now - 60_000, status: "missed", manual: false, createdAt: now - 60_000 }];
     mount();
     expect(row("routine-1").querySelector("[role=switch]")).toBeNull();
     open("routine-1");

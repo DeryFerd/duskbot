@@ -16,7 +16,7 @@ import { routineRunsOn } from "@/lib/routine-display";
 import { fetchForecast, forecastLine, forecastWarning, lessOften, pauseLine, periodLine, useLoaded } from "@/lib/spend";
 import { phoneApp } from "@/lib/store-app";
 import { formatCost } from "@/lib/usage-trace";
-import { isRoutineProblemRun, type Routine, type RoutineRun, type RoutineRunOn } from "@/lib/routines";
+import { isRoutineProblemRun, isSpentOnceRoutine, type Routine, type RoutineRun, type RoutineRunOn } from "@/lib/routines";
 import { hoursLine, liveStrip, probeLine } from "@/lib/routine-display";
 import { saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { recentDeliveries } from "@/lib/webhooks";
@@ -64,7 +64,7 @@ export function BotRoutines({ bot, defaultRunOn, label = true }: { bot: Bot; def
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const remote = typeof window !== "undefined" && window.duskDesktop?.remoteClient?.active === true;
   const automations = useMemo(() => automationsFrom({
-    routines: state.routines.filter((routine) => routine.botId === bot.id).sort((a, b) => a.createdAt - b.createdAt),
+    routines: state.routines.filter((routine) => routine.botId === bot.id && !isSpentOnceRoutine(routine, state.routineRuns, Date.now())).sort((a, b) => a.createdAt - b.createdAt),
     webhooks: remote ? [] : state.webhooks.filter((webhook) => webhook.botId === bot.id),
     appTriggers: appTriggers.triggers.filter((trigger) => trigger.botId === bot.id),
     runs: state.routineRuns,
