@@ -49,7 +49,17 @@ it("reviews a conversation in the background once its tool steps reach the thres
     expect(counters).toEqual([expect.objectContaining({ botId: bot.id, threadId: bot.threadId, steps: 2 })]);
     expect((await messages(bot)).some((message) => message.card?.skillRequest)).toBe(false);
 
+    // past the threshold the review runs and proposes a skill, but two small turns of one job earn none: it is only noted
     await turn(bot, "Shorter please, five bullets at most.");
+    const state = () => JSON.parse(readFileSync(join(fixture.info.dataDir, "skill-review.json"), "utf8"));
+    await expect.poll(() => state().sightings?.[bot.id]?.length ?? 0, { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => state().counters[0].steps).toBe(0);
+    expect((await messages(bot)).some((message) => message.card?.skillRequest)).toBe(false);
+    expect((await api<{ skills: unknown[] }>(`/api/bots/${bot.id}/skills`)).skills).toEqual([]);
+
+    // the person asks for it: the next review saves it
+    await turn(bot, "Keep this as a skill for every week.");
+    await turn(bot, "Thanks.");
     await expect.poll(async () => (await messages(bot)).find((message) => message.card?.skillRequest)?.card, { timeout: 20_000 })
       .toMatchObject({ answered: "allow", autoApplied: true, title: 'Skill "weekly-report" enabled' });
     expect((await api<{ text: string }>(`/api/bots/${bot.id}/skills/weekly-report`)).text).toContain("Keep it to five bullets.");
@@ -100,14 +110,14 @@ it("reviews a Codex bot's conversation through Codex's own background call", asy
 
     // Each fake Codex turn runs a command and a web search: two tool steps.
     await turn(bot, "Write the weekly report from the notes.");
-    await turn(bot, "Shorter please, five bullets at most.");
+    await turn(bot, "Shorter please, five bullets at most, and save this as a skill.");
     await expect.poll(async () => (await messages(bot)).find((message) => message.card?.skillRequest)?.card, { timeout: 20_000 })
       .toMatchObject({ answered: "allow", autoApplied: true, title: 'Skill "weekly-report" enabled' });
     expect((await api<{ text: string }>(`/api/bots/${bot.id}/skills/weekly-report`)).text).toContain("Keep it to five bullets.");
     // SAFETY: the fake CLI appends exactly this shape, one object per line
     const review = readFileSync(textLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as { argv: string[]; prompt: string })
       .find((call) => call.prompt.includes(SKILL_REVIEW_MARKER));
-    expect(review?.prompt).toContain("Shorter please, five bullets at most.");
+    expect(review?.prompt).toContain("Shorter please, five bullets at most, and save this as a skill.");
     expect(review?.argv).toEqual(expect.arrayContaining(["exec", "--ignore-user-config"]));
     await expect.poll(() => JSON.parse(readFileSync(join(fixture.info.dataDir, "skill-review.json"), "utf8")).counters[0]?.steps ?? 0).toBe(0);
   } finally {

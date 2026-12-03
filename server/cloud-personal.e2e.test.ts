@@ -621,7 +621,7 @@ it("a turn in a conversation that is not the owner's keeps a card for the bot's 
   const skills = async () => ((await api("GET", `/api/bots/${before.roomBot.id}/skills`, { token: owner })).body.skills as any[]).map((skill) => skill.name);
   const skillMd = (name: string) => `---\nname: ${name}\ndescription: Checks the site for broken links.\n---\n\n# ${name}\n\nOpen the site and list broken links.\n`;
   const schedule = { type: "cron", expression: "0 9 1 * *", timeZone: "America/New_York" };
-  await turn(async () => expect((await api("POST", `/api/bots/${before.roomBot.id}/messages`, { token: owner, body: { text: "Tidy yourself up.", threadId: before.theirs } })).status).toBe(202));
+  await turn(async () => expect((await api("POST", `/api/bots/${before.roomBot.id}/messages`, { token: owner, body: { text: "Tidy yourself up, and save the link check as a skill.", threadId: before.theirs } })).status).toBe(202));
   const guestTools = await agentTools();
   for (const [name, args] of [
     ["create_trigger", { when: "schedule", name: "Guest's check", instructions: "Check the site.", schedule }],
@@ -655,7 +655,7 @@ it("a turn in a conversation that is not the owner's keeps a card for the bot's 
   expect((await api("POST", `/api/bots/${before.roomBot.id}/interrupt`, { token: owner, body: { threadId: before.theirs } })).status).toBe(200);
   await idle(before.roomBot, owner);
   const mine = (await api("POST", `/api/bots/${before.roomBot.id}/tasks`, { token: owner, body: { title: "Mine" } })).body.task.threadId;
-  await turn(async () => expect((await api("POST", `/api/bots/${before.roomBot.id}/messages`, { token: owner, body: { text: "Tidy yourself up.", threadId: mine } })).status).toBe(202));
+  await turn(async () => expect((await api("POST", `/api/bots/${before.roomBot.id}/messages`, { token: owner, body: { text: "Tidy yourself up, and save the link check as a skill.", threadId: mine } })).status).toBe(202));
   const ownerTools = await agentTools();
   for (const [name, args] of [
     ["create_trigger", { when: "schedule", name: "Owner's check", instructions: "Check the site's pages.", schedule }],
@@ -692,7 +692,7 @@ it("a guest's skill card enables only the exact text the owner reviewed, holds a
     ? api("POST", `/api/bots/${botId}/respond`, { token: owner, body: { threadId: before.theirs, ...body } })
     : api("POST", `/api/threads/${before.theirs}/respond`, { token: owner, body });
   const skillText = async (name: string) => (await api("GET", `/api/bots/${botId}/skills/${name}`, { token: owner })).body.text as string | undefined;
-  await turn(async () => expect((await api("POST", `/api/bots/${botId}/messages`, { token: owner, body: { text: "Learn the link check.", threadId: before.theirs } })).status).toBe(202));
+  await turn(async () => expect((await api("POST", `/api/bots/${botId}/messages`, { token: owner, body: { text: "Learn the link check as a skill.", threadId: before.theirs } })).status).toBe(202));
   const tools = await agentTools();
   const stage = async (name: string, body: string, action: "create" | "update" = "create") => {
     const result = JSON.stringify(await tools("skill_manage", { action, ...(action === "update" ? { skill_name: name } : {}), skill_md: skillMd(name, body), source: "conversation" }));

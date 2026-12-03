@@ -10706,6 +10706,7 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
+      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "save the expense rules as a skill" })).status).toBe(202);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
       const post = (body: Record<string, unknown>) => fetch(`${BASE}/api/internal/skills/stage`, {
         method: "POST",

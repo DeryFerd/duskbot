@@ -135,7 +135,7 @@ import { chatMessageCount, habitReminder } from "./habit-reminder.ts"; import { 
 import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts";
 import { createImportDistill, importDistillFile } from "./import-distill.ts";
 import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
-import { createSkillReview, turnToolSteps } from "./skill-review.ts"; import { createLearningOrigins } from "./learning-origins.ts";
+import { bigWorkflowIn, createSkillReview, turnToolSteps } from "./skill-review.ts"; import { createLearningOrigins } from "./learning-origins.ts";
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
 import type { CaptureTurn, RoomLine } from "./memory-capture.ts";
 import { createAboutMe } from "./about-me.ts"; import { createPersonPreference } from "./host/person-preference.ts";
@@ -5635,7 +5635,7 @@ bus.subscribe((event: RuntimeEvent) => {
 });
 
 const skillLearning = createSkillLearning({ enabled: () => skillAuthoringEnabled(cfg), botIds: () => store.bots.map((bot) => bot.id), withLibrary: (botId, own) => skillsHost.reviewSkills(botId, own), lastAsk: (threadId) => store.activePath(threadId).findLast((message) => message.role === "user" && message.kind === "text")?.text ?? "",
-  automations: (botId) => [...(routines?.listRoutines() ?? []), ...(appTriggers.manager?.list() ?? []), ...webhooks.list()].filter((one) => one.botId === botId).map((one) => ({ name: one.name, instructions: one.prompt })), routineRun: (threadId) => Boolean(routines?.runForThread(threadId)) });
+  automations: (botId) => [...(routines?.listRoutines() ?? []), ...(appTriggers.manager?.list() ?? []), ...webhooks.list()].filter((one) => one.botId === botId).map((one) => ({ name: one.name, instructions: one.prompt })), routineRun: (threadId) => Boolean(routines?.runForThread(threadId)), bigWorkflow: (botId, threadId) => bigWorkflowIn(store.activePath(threadId), botId, Boolean(store.groupByThread(threadId))), noteWork: (botId, threadId, name, description) => skillReview.noteWork(botId, threadId, name, description) });
 const skillReview = createSkillReview({
   enabled: () => skillReviewEnabled(cfg),
   threshold: () => skillReviewSteps(cfg),

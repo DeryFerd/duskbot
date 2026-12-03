@@ -8,7 +8,7 @@ import { learnSource, REVIEW_SKILL_SOURCE } from "../skill-learn.ts";
 import type { ReviewChange } from "../skill-review.ts";
 import { applyStagedSkillWrite, listSkills, readSkillFile, setSkillEnabled, stageSkillWrite } from "../skills.ts";
 import { workspaceDir } from "../workspace.ts";
-import { createSkillLearning } from "./skill-learning.ts";
+import { createSkillLearning, NOT_EARNED_REFUSAL } from "./skill-learning.ts";
 
 const AUTOMATIONS = [{ name: "Morning web brief", instructions: "Read the two pages, check my automations, write a three-line brief." }];
 
@@ -143,6 +143,33 @@ describe("what a bot may write as a skill", () => {
     host.wrote(bot, "chat", "chat-made", false);
     host.wrote(bot, "learn", "review-made", true);
     expect([...skillCurator.usage(bot)].map(([name, used]) => [name, used.pinned ?? false])).toEqual([["asked-for", true], ["chat-made", false], ["review-made", false]]);
+  });
+
+  it("makes a skill on the bot's own initiative only for big work or work seen a third time, and always when the person asks", () => {
+    const bot = newBot();
+    const asks: Record<string, string> = { quick: "what's the weather in Pune", big: "set up the invoice export", plain: "save this as a skill", learn: "/learn how I file invoices" };
+    const seen = new Map<string, Set<string>>();
+    const host = createSkillLearning({ enabled: () => true, botIds: () => [], withLibrary: (_botId, own) => own, automations: () => [],
+      lastAsk: (threadId) => asks[threadId.split("#")[0]!] ?? "",
+      bigWorkflow: (_botId, threadId) => threadId === "big",
+      noteWork: (_botId, threadId, name) => {
+        const occasions = seen.get(name) ?? new Set<string>();
+        occasions.add(threadId);
+        seen.set(name, occasions);
+        return occasions.size;
+      } });
+    const create = (name: string) => ({ action: "create" as const, skillMd: SKILL(name) });
+
+    expect(host.refusal(bot, "quick", create("weather-lookup"))).toBe(NOT_EARNED_REFUSAL);
+    expect(host.refusal(bot, "big", create("invoice-export"))).toBeNull();
+    expect(host.refusal(bot, "plain", create("flight-search"))).toBeNull();
+    expect(host.refusal(bot, "learn", create("invoice-filing"))).toBeNull();
+    expect(host.refusal(bot, "quick#2", create("weather-lookup"))).toBe(NOT_EARNED_REFUSAL);
+    expect(host.refusal(bot, "quick#3", create("weather-lookup"))).toBeNull();
+    expect(host.refusal(bot, "quick", { action: "update", targetName: "weather-lookup", skillMd: SKILL("weather-lookup") })).toBeNull();
+    // the person's ask in plain words pins the skill like /learn
+    host.wrote(bot, "plain", "flight-search", false);
+    expect(skillCurator.usage(bot).get("flight-search")?.pinned).toBe(true);
   });
 
   it("refuses the review's bloated draft before anything is staged", () => {

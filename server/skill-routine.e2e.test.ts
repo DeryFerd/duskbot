@@ -56,19 +56,24 @@ it("a routine's runs never feed the skill review, and the review never saves a c
     expect(existsSync(dump)).toBe(false);
     expect(await skills(bot)).toEqual([]);
 
-    // The same work asked in chat is reviewed; the draft restates the routine, so nothing is saved.
+    // The same work asked in chat is reviewed; two small turns earn no skill, so the draft is only noted.
     await turn(bot, "Do the morning web brief now.");
     await turn(bot, "And again with today's pages.");
-    await expect.poll(() => readFileSync(logPath, "utf8"), { timeout: 20_000 }).toContain('could not create "morning-web-brief": the automation "Morning web brief" already does this work');
+    await expect.poll(() => readFileSync(logPath, "utf8"), { timeout: 20_000 }).toContain('"morning-web-brief" held back: this kind of work has come up 1 of 3 times');
     const prompt = (JSON.parse(readFileSync(dump, "utf8")) as { prompt: string }).prompt;
     expect(prompt).toContain("Automations the assistant runs (each one's saved instructions already hold its steps):\n- Morning web brief: Read the two example pages");
     expect(await skills(bot)).toEqual([]);
     expect((await messages(bot)).some((message) => message.card?.skillRequest)).toBe(false);
 
-    // A recurring method of its own is still saved, at once, with its Undo card.
+    // A method of its own the person asks to keep is saved at once, with its Undo card; one that restates the routine never is.
+    writeFileSync(routes, review(BRIEF));
+    await turn(bot, "Save the morning web brief as a skill.");
+    await turn(bot, "Go on.");
+    await expect.poll(() => readFileSync(logPath, "utf8"), { timeout: 20_000 }).toContain('could not create "morning-web-brief": the automation "Morning web brief" already does this work');
+    expect(await skills(bot)).toEqual([]);
     writeFileSync(routes, review(SUPPLIER));
     await turn(bot, "Every Monday check supplier prices: skip promo lines, butter only above 12%.");
-    await turn(bot, "Same every week.");
+    await turn(bot, "Same every week, keep it as a skill.");
     await expect.poll(async () => (await messages(bot)).find((message) => message.card?.skillRequest)?.card, { timeout: 20_000 })
       .toMatchObject({ answered: "allow", autoApplied: true, title: 'Skill "supplier-price-check" enabled' });
     expect(await skills(bot)).toEqual(["supplier-price-check"]);

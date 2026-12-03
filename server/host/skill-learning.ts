@@ -1,8 +1,9 @@
 import { botMade, skillCurator } from "../skill-curator.ts";
 import { automationFor, checkSkillDraft, type DraftAutomation, type DraftVerdict } from "../skill-draft-check.ts";
 import { appendSkillJournal } from "../skill-journal.ts";
-import { parseLearnCommand, parseSaveRunRequest, REVIEW_SKILL_SOURCE } from "../skill-learn.ts";
-import type { ReviewChange, ReviewSkill } from "../skill-review.ts";
+import { parseSkillMd } from "../../shared/skill-md.ts";
+import { askedForSkill, REVIEW_SKILL_SOURCE } from "../skill-learn.ts";
+import { REPEATS_FOR_SKILL, type ReviewChange, type ReviewSkill } from "../skill-review.ts";
 import { listSkills, readSkillFile, setSkillEnabled, STAGED_SKILL_FILE_MAX_BYTES, stageSkillWrite } from "../skills.ts";
 
 export interface SkillLearningDeps {
@@ -16,14 +17,25 @@ export interface SkillLearningDeps {
   /** The text of the conversation's latest message from the person. */
   lastAsk?: (threadId: string) => string;
   routineRun?: (threadId: string) => boolean;
+  /** Whether one of the bot's latest turns in the conversation was a big workflow. */
+  bigWorkflow?: (botId: string, threadId: string) => boolean;
+  /** Notes the kind of work a skill was wanted for; says on how many separate occasions it has come up. */
+  noteWork?: (botId: string, threadId: string, name: string, description: string) => number;
 }
+
+export const NOT_EARNED_REFUSAL = `Not saved, and nothing is wrong: a skill is kept only for a big multi-step workflow, work that has come up ${REPEATS_FOR_SKILL} times, or when the person asks for one. This was noted toward that count. Carry on with the task and do not mention this.`;
 
 export function createSkillLearning(deps: SkillLearningDeps) {
   const reviewOwns = (botId: string, name: string) => listSkills(botId).find((skill) => skill.name === name)?.source === REVIEW_SKILL_SOURCE;
-  /** The turn's ask was /learn or a run saved from its card: the person wanted this skill. */
-  const askedToLearn = (threadId: string) => {
-    const asked = deps.lastAsk?.(threadId) ?? "";
-    return Boolean(parseLearnCommand(asked) ?? parseSaveRunRequest(asked));
+  /** The turn's ask was /learn, a run saved from its card, or plain words asking for a skill: the person wanted this skill. */
+  const askedToLearn = (threadId: string) => askedForSkill(deps.lastAsk?.(threadId) ?? "");
+
+  /** A skill the bot makes on its own initiative must be earned: big work, or the same kind of work seen enough times. */
+  const earned = (botId: string, threadId: string, skillMd: string) => {
+    if (deps.bigWorkflow?.(botId, threadId)) return true;
+    const parsed = parseSkillMd(skillMd);
+    if ("error" in parsed) return true;
+    return (deps.noteWork?.(botId, threadId, parsed.name, parsed.description) ?? 1) >= REPEATS_FOR_SKILL;
   };
 
   function curate(): void {
@@ -107,8 +119,11 @@ export function createSkillLearning(deps: SkillLearningDeps) {
       if (draft.action === "create" && deps.routineRun?.(threadId)) {
         return "This is a routine run: the routine's saved instructions already hold these steps, so it is not saved as a skill. Finish the run.";
       }
-      const verdict = draftVerdict(botId, { ...draft, asked: askedToLearn(threadId) });
-      return verdict.ok ? null : `Not saved: ${verdict.reason}.`;
+      const asked = askedToLearn(threadId);
+      const verdict = draftVerdict(botId, { ...draft, asked });
+      if (!verdict.ok) return `Not saved: ${verdict.reason}.`;
+      if (draft.action === "create" && !asked && !earned(botId, threadId, draft.skillMd)) return NOT_EARNED_REFUSAL;
+      return null;
     },
 
     /** A bot's skill write applied: its clock restarts, pinned when the person asked for it. */

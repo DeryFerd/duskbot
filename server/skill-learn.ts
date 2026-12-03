@@ -17,6 +17,15 @@ export function parseSaveRunRequest(text: string): { request: string } | null {
   return { request: trimmed.slice(SAVE_RUN_AS_SKILL_LINE.length).trim() };
 }
 
+const SKILL_ASK = /\b(?:learn|save|make|create|write|turn|add|keep|store|build|prepare)\b(?!\s+sure\b)[^.!?\n]{0,60}\bskills?\b/i;
+const SKILL_REFUSAL = /\b(?:don'?t|do not|never|stop|no need to)\b[^.!?\n]{0,40}\bskills?\b/i;
+
+/** The person asked for a skill: /learn, a run saved from its card, or plain words ("save this as a skill"). */
+export function askedForSkill(text: string): boolean {
+  if (parseLearnCommand(text) ?? parseSaveRunRequest(text)) return true;
+  return SKILL_ASK.test(text) && !SKILL_REFUSAL.test(text);
+}
+
 export function learnSource(request: string): string {
   const compact = request.replace(/\s+/g, " ").trim();
   const body = compact || "conversation";

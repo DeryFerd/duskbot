@@ -3,11 +3,12 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { parseSkillMd } from "../shared/skill-md.ts";
 import type { WireMessage } from "../shared/wire.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { MAX_SKILL_REVIEW_STEPS } from "./config.ts";
-import type { DraftAutomation } from "./skill-draft-check.ts";
-import { AUTHORING_STANDARDS } from "./skill-learn.ts";
+import { type DraftAutomation, sameWorkAs } from "./skill-draft-check.ts";
+import { askedForSkill, AUTHORING_STANDARDS } from "./skill-learn.ts";
 
 export const SKILL_REVIEW_MARKER = "You are the SKILL REVIEW step";
 export const MAX_REVIEW_CHANGES = 1;
@@ -48,14 +49,44 @@ export interface ReviewChange {
   baseSha256?: string;
 }
 
+/** A turn this long, across this many different tools, is a workflow worth a skill the first time it happens. */
+export const BIG_WORKFLOW_STEPS = 12;
+export const BIG_WORKFLOW_TOOLS = 3;
+/** Only the bot's latest turns can make a conversation's work big. */
+export const BIG_WORKFLOW_RECENT_TURNS = 5;
+/** Separate occasions (a conversation on a day) the same kind of work must come up on before a skill is made unasked. */
+export const REPEATS_FOR_SKILL = 3;
+/** The person's latest messages in which an ask for a skill still counts. */
+const RECENT_ASKS = 3;
+const SIGHTINGS_KEPT = 60;
+const SIGHTING_TTL_MS = 60 * DAY_MS;
+
+const countedStep = (message: ReviewMessage, botId: string, room: boolean) =>
+  message.kind === "activity" && Boolean(message.tool?.name) && !message.tool!.setup && message.tool!.ok !== false && (!room || message.from?.botId === botId);
+
 export function turnToolSteps(messages: readonly ReviewMessage[], turnId: string, botId: string, room: boolean): number {
-  let steps = 0;
+  return messages.filter((message) => message.turnId === turnId && countedStep(message, botId, room)).length;
+}
+
+/** Whether one of the bot's latest turns was a big workflow: many successful steps across several tools. */
+export function bigWorkflowIn(messages: readonly ReviewMessage[], botId: string, room: boolean): boolean {
+  const turns = new Map<string, { steps: number; tools: Set<string> }>();
   for (const message of messages) {
-    if (message.kind !== "activity" || message.turnId !== turnId || !message.tool?.name || message.tool.setup || message.tool.ok === false) continue;
-    if (room && message.from?.botId !== botId) continue;
-    steps += 1;
+    if (!message.turnId || !countedStep(message, botId, room)) continue;
+    const turn = turns.get(message.turnId) ?? { steps: 0, tools: new Set<string>() };
+    turn.steps += 1;
+    turn.tools.add(message.tool!.name!);
+    turns.delete(message.turnId);
+    turns.set(message.turnId, turn);
   }
-  return steps;
+  return [...turns.values()].slice(-BIG_WORKFLOW_RECENT_TURNS).some((turn) => turn.steps >= BIG_WORKFLOW_STEPS && turn.tools.size >= BIG_WORKFLOW_TOOLS);
+}
+
+/** Whether the person (not a routine or another bot) asked for a skill in one of their latest messages. */
+export function personAskedForSkill(messages: readonly ReviewMessage[], routine?: string): boolean {
+  if (routine) return false;
+  return messages.filter((message) => message.role === "user" && message.kind === "text" && !message.peerAsk)
+    .slice(-RECENT_ASKS).some((message) => askedForSkill(message.text ?? ""));
 }
 
 const oneLine = (text: string, max: number) => {
@@ -154,16 +185,17 @@ export function shownSkills(skills: readonly ReviewSkill[], transcript: string):
   return { shown, loaded };
 }
 
-const WHEN_TO_SAVE = `Most conversations teach no skill: the usual answer is no change. Save a skill only when ALL of these hold:
-1. It is a method for a kind of work that comes back: the person said it repeats ("every Monday", "always", "from now on") or it plainly recurs. One job done once is not a method.
+const WHEN_TO_SAVE = `Almost every conversation teaches no skill: the usual answer is no change. A new skill is rare and earned. Propose one only when ALL of these hold:
+1. It earned a skill: a big workflow (many steps across several tools, with know-how that was hard to get right), work that keeps coming back (the person said it repeats, "every Monday", "from now on", or the same kind of task came up before), or the person asked for a skill. One job done once, a lookup, a chat or a single tool call is never a skill.
 2. It holds something the assistant would get wrong next time without it: this person's thresholds, exceptions, formats, order of steps, where things live, or a trap that cost time. A capable model already knows how tools, languages and services work; that is never a skill.
-3. Nothing already holds it: no skill below, no automation below (its saved instructions are what runs it), and it is not a fact or preference memory keeps.`;
+3. Nothing already holds it: no skill below, no automation below (its saved instructions are what runs it), and it is not a fact or preference memory keeps.
+A new skill for work that was neither big nor asked for is held back until the same kind of work has come up ${REPEATS_FOR_SKILL} times. Improving a skill that covers the work always beats a new one.`;
 
 const WHERE_IT_GOES = `Where a lesson goes, first match wins:
 1. An automation below does this work, or the transcript shows a routine run: change nothing. Its instructions already hold the steps; a skill would be a second copy that drifts.
 2. A skill below covers this kind of work: update that one (fix the wrong line, add the rule) if it is yours to update, else change nothing. An archived skill that covers it is updated too, which brings it back.
 3. A fact or a preference (a name, a time zone, a tone, "shorter replies", "no tables", "always in euros") or one rule that is not part of a method: change nothing. Memory already keeps those; a skill is not a notebook.
-4. A one-off, a lookup, a summary, a question, a chat: change nothing.
+4. A one-off, a lookup, a summary, a question, a chat, a single tool call: change nothing.
 5. Only then, with all three conditions met: create one skill, named for the kind of work, never for today's task, an error or a file.
 Read-only skills belong to the person or came from outside: never change them.`;
 
@@ -329,8 +361,18 @@ interface PendingApply {
   note: string;
 }
 
+interface Sighting {
+  name: string;
+  description: string;
+  /** The conversation and day it came up on: one occasion counts once however often it is proposed. */
+  occasion: string;
+  at: number;
+}
+
 export interface SkillReview {
   noteTurn(botId: string, threadId: string, steps: number): void;
+  /** Notes that a skill for this kind of work was wanted in this conversation; says on how many separate occasions it has come up. */
+  noteWork(botId: string, threadId: string, name: string, description: string): number;
   noteSkillChange(botId: string, threadId: string): void;
   botSettled(botId: string): void;
   /** A new turn for the bot: a review in flight stops and runs again once the bot is free. */
@@ -353,10 +395,18 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
   const waiting = new Map<string, PendingApply>();
   const settling = new Map<string, ReturnType<typeof setTimeout>>();
   const appliedAt = new Map<string, number[]>();
+  const sightings = new Map<string, Sighting[]>();
   let stopped = false;
 
   try {
-    const parsed = JSON.parse(readFileSync(deps.statePath, "utf8")) as { counters?: unknown; applied?: unknown };
+    const parsed = JSON.parse(readFileSync(deps.statePath, "utf8")) as { counters?: unknown; applied?: unknown; sightings?: unknown };
+    if (parsed.sightings && typeof parsed.sightings === "object" && !Array.isArray(parsed.sightings)) {
+      for (const [botId, list] of Object.entries(parsed.sightings as Record<string, unknown>)) {
+        if (!Array.isArray(list)) continue;
+        sightings.set(botId, list.filter((one): one is Sighting => typeof one?.name === "string" && typeof one.description === "string"
+          && typeof one.occasion === "string" && typeof one.at === "number").slice(-SIGHTINGS_KEPT));
+      }
+    }
     if (parsed.applied && typeof parsed.applied === "object" && !Array.isArray(parsed.applied)) {
       for (const [botId, times] of Object.entries(parsed.applied as Record<string, unknown>)) {
         if (Array.isArray(times)) appliedAt.set(botId, times.filter((time): time is number => typeof time === "number").slice(-DAILY_CHANGE_CAP));
@@ -388,12 +438,41 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
       mkdirSync(dirname(deps.statePath), { recursive: true, mode: 0o700 });
       const applied = Object.fromEntries([...appliedAt].map(([botId, times]) => [botId, times.filter((time) => now() - time < DAY_MS)])
         .filter(([, times]) => times.length));
-      writeFileAtomic(deps.statePath, `${JSON.stringify({ version: 1, counters: list, applied })}\n`, { mode: 0o600 });
+      const seen = Object.fromEntries([...sightings].filter(([, list]) => list.length));
+      writeFileAtomic(deps.statePath, `${JSON.stringify({ version: 1, counters: list, applied, sightings: seen })}\n`, { mode: 0o600 });
     } catch {
     }
   };
 
   const capped = (botId: string) => (appliedAt.get(botId) ?? []).filter((time) => now() - time < DAY_MS).length >= DAILY_CHANGE_CAP;
+
+  const noteWork = (botId: string, threadId: string, name: string, description: string): number => {
+    const occasion = `${threadId}\u0000${Math.floor(now() / DAY_MS)}`;
+    const list = (sightings.get(botId) ?? []).filter((one) => now() - one.at < SIGHTING_TTL_MS);
+    const same = list.filter((one) => sameWorkAs(name, description, [one]));
+    if (!same.some((one) => one.occasion === occasion)) list.push({ name, description, occasion, at: now() });
+    sightings.set(botId, list.slice(-SIGHTINGS_KEPT));
+    save();
+    return new Set([...same.map((one) => one.occasion), occasion]).size;
+  };
+
+  /** A create the review proposes goes ahead only when it was earned: the person asked, the work was big, or it keeps coming back. */
+  const earnedCreates = (botId: string, threadId: string, changes: ReviewChange[], conversation: { messages: readonly ReviewMessage[]; room: boolean; routine?: string }) => {
+    const earned = personAskedForSkill(conversation.messages, conversation.routine) || bigWorkflowIn(conversation.messages, botId, conversation.room);
+    const kept: ReviewChange[] = [];
+    const held: string[] = [];
+    for (const change of changes) {
+      if (change.action !== "create" || earned) {
+        kept.push(change);
+        continue;
+      }
+      const parsed = parseSkillMd(change.skillMd);
+      const seen = noteWork(botId, threadId, change.name, "error" in parsed ? "" : parsed.description);
+      if (seen >= REPEATS_FOR_SKILL) kept.push(change);
+      else held.push(`"${change.name}" held back: this kind of work has come up ${seen} of ${REPEATS_FOR_SKILL} times`);
+    }
+    return { kept, held };
+  };
 
   const due = (botId: string): Counter | undefined => {
     const threshold = deps.threshold();
@@ -484,7 +563,9 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
       return failed(botId, threadId, `the review call failed (${error instanceof Error ? error.message : "unknown"})`, steps);
     }
     if (controller.signal.aborted) return { state: "cancelled", applied: [] };
-    const { changes, note } = parseSkillReview(typeof answer === "string" ? answer : "", skills, shown);
+    const parsed = parseSkillReview(typeof answer === "string" ? answer : "", skills, shown);
+    const { kept: changes, held } = earnedCreates(botId, threadId, parsed.changes, conversation);
+    const note = [...held, parsed.note].filter(Boolean).join("; ");
     const pending: PendingApply = { threadId, changes, steps, note };
     if (!changes.length) {
       settleCounter(botId, threadId, steps);
@@ -530,6 +611,7 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
         save();
       }
     },
+    noteWork,
     noteSkillChange(botId, threadId) {
       const counter = counters.get(key(botId, threadId));
       if (!counter || counter.steps === 0) return;
@@ -566,7 +648,8 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
       clearTimeout(settling.get(botId));
       settling.delete(botId);
       waiting.delete(botId);
-      let changed = appliedAt.delete(botId);
+      const hadSightings = sightings.delete(botId);
+      let changed = appliedAt.delete(botId) || hadSightings;
       for (const [id, counter] of counters) {
         if (counter.botId !== botId) continue;
         counters.delete(id);
