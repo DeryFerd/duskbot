@@ -49,8 +49,7 @@ export type FishTtsModel = (typeof FISH_TTS_MODELS)[number];
 
 export const DEFAULT_ROOM_TURN_TIMEOUT_MINUTES = 5;
 export const MIN_ROOM_TURN_TIMEOUT_MINUTES = 1;
-export const DEFAULT_ROOM_POSTS_PER_TURN = 8;
-export const MAX_ROOM_POSTS_PER_TURN = 30;
+export const DEFAULT_ROOM_POSTS_PER_TURN = 8, MAX_ROOM_POSTS_PER_TURN = 30;
 export const MAX_ROOM_TURN_TIMEOUT_MINUTES = 1_440;
 export const DEFAULT_MCP_CALL_TIMEOUT_MINUTES = 10;
 export const MIN_MCP_CALL_TIMEOUT_MINUTES = 1;
@@ -60,12 +59,7 @@ export const MIN_THREAD_EVENT_LOG_BYTES = 256 * 1024;
 export const MAX_THREAD_EVENT_LOG_BYTES = 4 * 1024 * 1024 * 1024;
 
 const roomConfigSchema = z.object({
-  turnTimeoutMinutes: z
-    .number()
-    .int()
-    .min(MIN_ROOM_TURN_TIMEOUT_MINUTES)
-    .max(MAX_ROOM_TURN_TIMEOUT_MINUTES)
-    .optional(),
+  turnTimeoutMinutes: z.number().int().min(MIN_ROOM_TURN_TIMEOUT_MINUTES).max(MAX_ROOM_TURN_TIMEOUT_MINUTES).optional(),
   /** Times one bot turn may call post_to_room; default 8. */
   postsPerTurn: z.number().int().min(1).max(MAX_ROOM_POSTS_PER_TURN).optional(),
 });
@@ -615,10 +609,6 @@ export function browserEngineAttachCdpUrl(cfg: AppConfig): string | null {
 
 export function roomTurnTimeoutMinutes(cfg: AppConfig): number {
   return cfg.rooms?.turnTimeoutMinutes ?? DEFAULT_ROOM_TURN_TIMEOUT_MINUTES;
-}
-
-export function roomPostsPerTurn(cfg: AppConfig): number {
-  return cfg.rooms?.postsPerTurn ?? DEFAULT_ROOM_POSTS_PER_TURN;
 }
 
 export function mcpCallTimeoutMinutes(cfg: AppConfig): number {

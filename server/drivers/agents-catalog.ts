@@ -473,8 +473,7 @@ const TOOL_DEFINITIONS = [
           description: "The change to make.",
         },
         responder: { type: "string", description: "set_responder: everyone, mentions, auto, or a member's bot id." },
-        description: { type: "string", maxLength: 120, description: "set_description: one line; empty clears." },
-        section: { type: "string", maxLength: 60, description: "move_section: an existing sidebar section's name from list_team_setup, or General." },
+        description: { type: "string", maxLength: 120, description: "set_description: one line; empty clears." }, section: { type: "string", maxLength: 60, description: "move_section: an existing sidebar section's name from list_team_setup, or General." },
         room_id: { type: "string", description: "Every action but create: the room's id from list_rooms." },
         name: { type: "string", minLength: 1, maxLength: 100, description: "create and rename: the room's display name (e.g. \"Nalamdesk Team\"). new_thread: the thread's title (optional)." },
         member_bot_ids: {

@@ -170,7 +170,6 @@ import {
   localVmMode,
   localVmPreservesInstalledApps,
   roomTurnTimeoutMinutes,
-  roomPostsPerTurn,
   mcpCallTimeoutMinutes,
   cacheKeepWarmSettings,
   threadEventLogMaxBytes,
@@ -309,7 +308,7 @@ import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./h
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode } from "./host/live-approval.ts";
 import { CONSENT_RULE, escapeNotes, labelledLine, OUTSIDE, peerLineText, peerProvenanceNote, reportNote, requestWorkOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { lineNote, PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLineLabels } from "./host/line-labels.ts";
-import { decideRoomPost, emptyRoomPostBudget, type RoomPostAttempt, type RoomPostBudget } from "./room-post-budget.ts";
+import { decideRoomPost, emptyRoomPostBudget, roomPostsPerTurn, type RoomPostAttempt, type RoomPostBudget } from "./room-post-budget.ts";
 import { messagePages, pageMessage, pageSize, slimMessage } from "./host/message-pages.ts";
 import { createTeammatePrompts } from "./host/teammate-prompts.ts"; import { createDuskOwnChat } from "./host/dusk-own-chat.ts"; import { moveMemoryLayer } from "./memory-move.ts";
 import { createQueuedReason } from "./host/queued-reason.ts";
@@ -668,7 +667,7 @@ import { createPersonReplies } from "./person-replies.ts";
 import { personKey, relayedPersonKey } from "./person-key.ts";
 import { createOutsideLineage, OUTSIDE_STAYS_HERE } from "./host/outside-lineage.ts"; import { OUTSIDE_REFUSAL, outsideRouteRefused } from "./host/outside-fence.ts"; import { createOutsideWrites } from "./host/outside-writes.ts";
 import { teamAiOwner } from "./host/team-ai-owner.ts"; import { createTeamOwners, type AskViewer } from "./host/team-owners.ts"; import { createTeamMessages } from "./host/team-messages.ts"; import { createPlaceInbox, guestNameIn, placeInboxViewer } from "./host/place-inbox.ts"; import { relayedTurn } from "./host/relayed-turn.ts"; import { createPersonCalendar } from "./host/person-calendar.ts";
-import { roomBusyReason, roomChangeQueuedNote } from "./room-busy.ts"; import { createRoomChangeQueue, ROOM_SHAPING_KEYS, shapingPart, type QueuedRoomChange } from "./room-change-queue.ts"; import { roomResponderFromTool, roomResponderLine, roomSectionFromTool } from "./room-responder-tool.ts"; import { createAppSettings } from "./host/app-settings.ts"; import { createDevsReports } from "./host/devs-reports.ts"; import { bugReportEndpoint, devsReportSender, devsStatusAsker } from "./devs-report-send.ts"; import { captureRecentLog } from "./recent-log.ts"; import { createShareAnswer } from "./host/share-answer.ts";
+import { roomBusyReason } from "./room-busy.ts"; import { chiefRoomAnswer, chiefRoomPatch } from "./host/chief-room-actions.ts"; import { createRoomChangeQueue } from "./room-change-queue.ts"; import { createAppSettings } from "./host/app-settings.ts"; import { createDevsReports } from "./host/devs-reports.ts"; import { bugReportEndpoint, devsReportSender, devsStatusAsker } from "./devs-report-send.ts"; import { captureRecentLog } from "./recent-log.ts"; import { createShareAnswer } from "./host/share-answer.ts";
 import { createCardRequester, linePersonKey } from "./host/thread-person.ts"; import { selfThreadRefusal } from "./host/self-threads.ts"; import { lookedAfterBy } from "./host/looked-after.ts"; import { createActingPeople, HANDED_PEOPLE_FILE, HandedPeople, type HandedRun, keptPrivate, privateHandBack, withPerson } from "./host/acting-person.ts";
 import { createThreadRoutes } from "./routes/threads.ts";
 import { createWebhookRoutes } from "./routes/webhooks.ts";
@@ -1633,7 +1632,6 @@ type InternalCapability = {
   gmailDrafts?: Set<string>;
 };
 const MAX_ATTACHED_FILES_PER_TURN = 10;
-const ROOM_CHANGE_DRAIN_MS = 3_000;
 const MAX_CREATED_BOTS_PER_TURN = 4;
 const MAX_CREATED_BOT_INSTRUCTIONS = 4_000;
 // Only an orphan backstop: normal terminal paths revoke a capability synchronously.
@@ -3973,51 +3971,17 @@ function changeChannel(groupId: string, value: unknown, caller?: { botId: string
     if (body.resetAudience !== true) throw Object.assign(new Error("resetAudience must be true"), { status: 400 });
     patch.audienceFloor = undefined;
   }
-  const shaping = shapingPart(patch);
-  if (busy && Object.keys(shaping).length) {
-    for (const key of ROOM_SHAPING_KEYS) delete patch[key];
-    patch.queuedChange = roomChanges.queue(existing.id, existing.queuedChange, shaping, Date.now(), caller?.botId);
-    trail("room.change.queued", { group: existing.id, fields: Object.keys(shaping).join(","), ...(caller ? { by: caller.botId } : {}) });
-    scheduleRoomChangeDrain();
-  } else if (Object.keys(shaping).length && existing.queuedChange) {
-    // What the person or a Chief just set wins over an older ask still waiting for the same field.
-    const rest = Object.fromEntries(Object.entries(existing.queuedChange).filter(([key]) => !(key in shaping)));
-    patch.queuedChange = Object.keys(shapingPart(rest)).length ? { ...rest, at: existing.queuedChange.at } as QueuedRoomChange : undefined;
-  }
+  const queued = roomChanges.hold(existing, patch, busy, caller?.botId);
   const group = store.patchGroup(groupId, patch);
   if (resetAudience) audienceChanged();
   if (!group) throw Object.assign(new Error("no such room"), { status: 404 });
-  return { group, queued: busy && Object.keys(shaping).length ? busy : null };
+  return { group, queued };
 }
 
-const roomChanges = createRoomChangeQueue({
-  rooms: () => store.groups,
-  busy: (groupId) => { const group = store.group(groupId); return group ? roomBusyFor(group) : null; },
-  apply: (groupId, change) => {
-    const asker = change.byBotId ? store.bot(change.byBotId) : undefined;
-    if (change.byBotId && (!asker || asker.hidden || !chiefLevel(asker))) throw new Error("the Chief that asked for it no longer manages rooms");
-    changeChannel(groupId, shapingPart(change as unknown as Record<string, unknown>));
-  },
-  store: (groupId, change) => { store.patchGroup(groupId, { queuedChange: change }); },
-  failed: (groupId, change, error) => {
-    const reason = error instanceof Error ? error.message : String(error);
-    console.warn(`[rooms] a queued change to ${groupId} no longer fits the room: ${reason}`);
-    trail("room.change.dropped", { group: groupId, fields: Object.keys(shapingPart(change as unknown as Record<string, unknown>)).join(",") });
-    const group = store.group(groupId);
-    if (group) store.appendMessage(group.threadId, { role: "bot", kind: "activity", tool: { name: "A room change asked while the room was busy was not made: it no longer fits the room", ok: false } });
-  },
-});
-let roomChangeDrain: NodeJS.Timeout | null = null;
-/** Turn ends drain at once; an answered card or a cancelled turn is caught by the next tick. */
-function scheduleRoomChangeDrain(): void {
-  setImmediate(() => { roomChanges.drain(); });
-  if (roomChangeDrain) return;
-  roomChangeDrain = setInterval(() => {
-    roomChanges.drain();
-    if (!roomChanges.pending() && roomChangeDrain) { clearInterval(roomChangeDrain); roomChangeDrain = null; }
-  }, ROOM_CHANGE_DRAIN_MS);
-  roomChangeDrain.unref();
-}
+const roomChanges = createRoomChangeQueue({ rooms: () => store.groups, busy: (groupId) => { const group = store.group(groupId); return group ? roomBusyFor(group) : null; },
+  apply: (groupId, change) => { changeChannel(groupId, change); }, store: (groupId, change) => { store.patchGroup(groupId, { queuedChange: change }); },
+  stillManages: (botId) => { const asker = store.bot(botId); return Boolean(asker && !asker.hidden && chiefLevel(asker)); },
+  note: (threadId, line) => { store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: line, ok: false } }); }, log: trail });
 
 function roomBusyFor(group: GroupRecord, caller?: { botId: string; threadId: string }): string | null {
   const tasks = store.groupTasks(group.id);
@@ -4473,7 +4437,7 @@ function finishGroupTurnOperation(groupId: string, operation: GroupTurnOperation
   if (operations?.size === 0) groupTurnOperations.delete(groupId);
   const group = store.group(groupId);
   if (group) broadcast({ kind: "group", group: publicGroupState(group) });
-  if (group?.queuedChange) scheduleRoomChangeDrain();
+  if (group?.queuedChange) roomChanges.drainSoon();
   // Drain at the true end: no later event fires once the run settles, and this entry held 1:1 messages queued behind the room.
   drainQueuedSends();
   drainQueuedChannelSends();
@@ -15663,51 +15627,22 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
         if (!room || room.dm || !allowedRoster(room.memberIds)) {
           return json(res, 403, { error: "you can only manage rooms you belong to whose members you can all reach; no bot needs adding to get work, since coordinate_bots reaches bots outside the room directly" });
         }
-        const { action, memberIds, name, bulletin, responder, description, section } = parsed.data;
-        if (section !== undefined && action !== "move_section") return json(res, 400, { error: "section goes with action move_section only" });
+        const { action, bulletin } = parsed.data;
         if (cloudGuestDriven(internalCapability.threadId)) {
           if (action !== "set_bulletin" || bulletin === undefined) return json(res, 403, { error: OUTSIDE_STAYS_HERE });
           const proposed = outsideWrites.submitBulletin(chief, internalCapability.threadId, room, redactSecretsInText(bulletin));
           return json(res, proposed.status, proposed.body);
         }
         if (action === "new_thread") {
-          const opened = openRoomThread({ store, turn: internalCapability, room, name, savingCredential: phoneSecretSubmissions.hasGroup(room.id) });
+          const opened = openRoomThread({ store, turn: internalCapability, room, name: parsed.data.name, savingCredential: phoneSecretSubmissions.hasGroup(room.id) });
           return json(res, opened.status, opened.body);
         }
-        const patch: Record<string, unknown> = {};
-        if (action === "rename") {
-          if (name === undefined) return json(res, 400, { error: "rename requires a name" });
-          patch.name = redactSecretsInText(name);
-        } else if (action === "set_bulletin") {
-          if (bulletin === undefined) return json(res, 400, { error: "set_bulletin requires bulletin text; use an empty string to clear it" });
-          patch.bulletin = redactSecretsInText(bulletin);
-        } else if (action === "set_description") {
-          if (description === undefined) return json(res, 400, { error: "set_description requires description: one line, at most 120 characters; an empty string clears it" });
-          patch.description = redactSecretsInText(description);
-        } else if (action === "set_responder") {
-          const members = room.queuedChange?.memberIds ?? room.memberIds;
-          const picked = roomResponderFromTool(responder, members, { decider: deciderReady(cfg, "roomRouting"), quickModel: sideJobs.text("room-routing", chief.id) !== null, fallbackBotId: chief.id });
-          if ("error" in picked) return json(res, 400, { error: picked.error });
-          patch.defaultResponder = picked.responder;
-        } else if (action === "move_section") {
-          const moved = roomSectionFromTool(section, store.sections);
-          if ("error" in moved) return json(res, 400, { error: moved.error });
-          patch.section = moved.section ?? null;
-        } else {
-          if (!memberIds || memberIds.some((id) => !allowedIds.has(id))) {
-            return json(res, 403, { error: "memberIds must name only yourself or active bots you can reach (list_bots)" });
-          }
-          const current = room.queuedChange?.memberIds ?? room.memberIds;
-          const next = action === "add_members" ? [...new Set([...current, ...memberIds])]
-            : action === "remove_members" ? current.filter((id) => !memberIds.includes(id)) : memberIds;
-          if (!allowedRoster(next)) return json(res, 403, { error: "keep yourself in the room; only the user can remove its managing Chief" });
-          patch.memberIds = next;
-        }
-        const { group: updated, queued } = changeChannel(room.id, patch, { botId: chief.id, threadId: internalCapability.threadId });
-        if (queued) return json(res, 202, { ok: true, queued: true, memberIds: updated.memberIds, memberCount: updated.memberIds.length, message: roomChangeQueuedNote(queued) });
-        const detail = action === "set_responder" ? `: ${roomResponderLine(updated.defaultResponder, (id) => store.bot(id)?.name ?? id)}`
-          : action === "move_section" ? `: it is now under ${updated.section || "General"} in the sidebar` : "";
-        return json(res, 200, { ok: true, memberIds: updated.memberIds, memberCount: updated.memberIds.length, message: `Updated room “${updated.name}”${detail}.` });
+        const asked = chiefRoomPatch({ ...parsed.data, action }, room, { chiefId: chief.id, reachable: (id) => allowedIds.has(id), sections: store.sections,
+          auto: { decider: deciderReady(cfg, "roomRouting"), quickModel: sideJobs.text("room-routing", chief.id) !== null, fallbackBotId: chief.id } });
+        if (!("patch" in asked)) return json(res, asked.status, asked.body);
+        const { group: updated, queued } = changeChannel(room.id, asked.patch, { botId: chief.id, threadId: internalCapability.threadId });
+        const answer = chiefRoomAnswer(action, updated, queued, (id) => store.bot(id)?.name ?? id);
+        return json(res, answer.status, answer.body);
       }
       if (await dispatchRoutes([createInternalMcpRoutes({
         ...mcpServerDeps(internalSender, internalCapability.threadId, internalCapability.generation), readBody: readInternalBody,
@@ -16806,7 +16741,7 @@ const firstSnapshot = whenFirstSnapshotServed(server); server.listen(PORT, "127.
   engineProgressReady = true;
   companyRuntimeReady();
   console.log(`duskbot server on http://127.0.0.1:${PORT}`);
-  if (roomChanges.pending()) scheduleRoomChangeDrain();
+  if (roomChanges.pending()) roomChanges.drainSoon();
   void wslPortShareWarning(PORT).then((warning) => { if (warning) console.warn(warning); }, () => {});
   startFreeBackupPreinstall(process.env, () => freeBackupInstalled(), {}, () => broadcast({ kind: "config", ...configStatus() }));
   personWaits.boot(); browserSweep.start(); if (!sealedFixture()) browserPart.start(); autoInstallBrowserEngine(); startCloudTeamPolicy({ cloudHome: CLOUD_HOME, dataDir: DATA_DIR, managed: managedPolicy, sessions }); moveFreeze.hold(() => appTriggers.start(), () => void appTriggers.stop()); startCloudHomeConnectedApps({ cloudHome: CLOUD_HOME !== null, dataDir: DATA_DIR, cloudGrant: CLOUD_ENV.DUSK_CLOUD_CONNECTED_APPS_GRANT, apply: (access) => { composio.setManagedBrokerAccess(access); broadcast({ kind: "config", ...configStatus() }); } });
