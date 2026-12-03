@@ -3,6 +3,7 @@ import { AnimatePresence } from "motion/react";
 import { createPortal } from "react-dom";
 import { Check, Copy } from "../../icons";
 
+import { useBotFollowUps, type FollowUp } from "@/lib/bot-follow-ups";
 import { automationSentence, automationsFrom, automationStatus, AUTOMATION_FIX_LABEL, lastWhen, nextWhen, plainWhen, runLine, type Automation, type AutomationFix } from "@/lib/automations";
 import { appWhen } from "@/lib/app-automations";
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -68,6 +69,7 @@ export function BotRoutines({ bot, defaultRunOn, label = true }: { bot: Bot; def
     appTriggers: appTriggers.triggers.filter((trigger) => trigger.botId === bot.id),
     runs: state.routineRuns,
   }), [state.routines, state.webhooks, appTriggers.triggers, state.routineRuns, bot.id, remote]);
+  const { followUps, cancel: cancelFollowUp } = useBotFollowUps(bot.id, state.routineRuns);
 
   // a chat card, a notice or a run's chat names a routine: open it here, or straight into its form
   const focus = state.routinesFocus;
@@ -131,7 +133,7 @@ export function BotRoutines({ bot, defaultRunOn, label = true }: { bot: Bot; def
   ) : null;
 
   const loadFailed = state.routinesLoadState === "error";
-  if (automations.length === 0 && editing !== "new") {
+  if (automations.length === 0 && followUps.length === 0 && editing !== "new") {
     return (
       <>
         {loadFailed
@@ -161,10 +163,32 @@ export function BotRoutines({ bot, defaultRunOn, label = true }: { bot: Bot; def
             onEdit={(on) => setEditing(on ? automation.id : null)}
           />
         ))}
+        {followUps.map((item) => <FollowUpRow key={`${item.kind}:${item.id}`} item={item} onCancel={() => cancelFollowUp(item)} />)}
         {add}
       </Card>
       {phonePush}
     </>
+  );
+}
+
+/** A follow-up the bot set itself: its name, when it fires, and Cancel. */
+function FollowUpRow({ item, onCancel }: { item: FollowUp; onCancel: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hint = upperFirst(item.at !== undefined ? nextWhen(item.at) : t("botPanel.followUp.until", { when: nextWhen(item.kind === "wait" ? item.until : item.at) }));
+  const cancel = () => {
+    setBusy(true);
+    setError(null);
+    onCancel().catch((cause: unknown) => setError(friendlyError(cause))).finally(() => setBusy(false));
+  };
+  return (
+    <div data-panel-follow-up={item.id} className="rounded-lg">
+      <div className={rowCls}>
+        <RowText title={<span className="block truncate">{item.name}</span>} hint={<span className="block truncate">{hint}</span>} />
+        <button type="button" className={buttonCls} disabled={busy} aria-label={t("botPanel.followUp.cancel", { name: item.name })} onClick={cancel}>{t("common.cancel")}</button>
+      </div>
+      {error && <p role="alert" className="m-0 px-2 pb-1.5 text-[12px] leading-4 text-danger">{error}</p>}
+    </div>
   );
 }
 

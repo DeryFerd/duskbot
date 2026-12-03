@@ -345,7 +345,7 @@ describe("a bot's routines that have not loaded", () => {
     const retry = [...container.querySelectorAll("button")].find((button) => button.textContent === "Try again")!;
     flushSync(() => retry.click());
     await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "routinesHydrated", routines: [routine], runs: [] })));
-    expect(String(fixture.api.mock.calls[0]![0])).toMatch(/^\/api\/routines\?since=\d+$/);
+    expect(fixture.api.mock.calls.map(([path]) => String(path)).filter((path) => path.startsWith("/api/routines"))).toEqual([expect.stringMatching(/^\/api\/routines\?since=\d+$/)]);
   });
 
   it("still says so above the bot's webhooks when its routines failed", () => {
@@ -355,5 +355,38 @@ describe("a bot's routines that have not loaded", () => {
     mount();
     expect(row("hook-1")).not.toBeNull();
     expect(container.querySelector("[role=alert]")!.textContent).toContain("Couldn't load routines");
+  });
+});
+
+describe("what a bot set to happen later on its own", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const followUp = (id: string) => container.querySelector<HTMLElement>(`[data-panel-follow-up="${id}"]`);
+  const again = { id: "run-again", routineId: "routine-gone", routineName: "Next likes wave", target: "bot", botId: "bot-a", runOn: "maus", scheduledFor: now + 7_200_000,
+    status: "queued", manual: false, againOf: "run-1", createdAt: now };
+  const wait = { id: "wait-1", botId: "bot-a", label: "Likes on the launch post", at: now + 3_600_000, until: now + 86_400_000 };
+
+  it("lists its waits and its next runs by name with when they fire, with no routines at all, and cancels each", async () => {
+    fixture.state.routines = [];
+    fixture.state.routineRuns = [again, { ...again, id: "other-bot", botId: "bot-b" }];
+    fixture.api.mockImplementation(async (path: unknown) => (path === "/api/waits" ? { waits: [wait, { ...wait, id: "wait-b", botId: "bot-b" }] } : {}));
+    mount();
+    await vi.waitFor(() => expect(followUp("wait-1")).not.toBeNull());
+    expect(container.querySelector('[data-panel-empty="routines"]')).toBeNull();
+    expect(followUp("wait-1")!.textContent).toContain("Likes on the launch post");
+    expect(followUp("run-again")!.textContent).toContain("Next likes wave");
+    expect(followUp("wait-b")).toBeNull();
+    expect(followUp("other-bot")).toBeNull();
+    expect([...container.querySelectorAll("[data-panel-follow-up]")].map((el) => el.getAttribute("data-panel-follow-up"))).toEqual(["wait-1", "run-again"]);
+    flushSync(() => followUp("wait-1")!.querySelector<HTMLButtonElement>('button[aria-label="Cancel Likes on the launch post"]')!.click());
+    flushSync(() => followUp("run-again")!.querySelector<HTMLButtonElement>("button")!.click());
+    await settle();
+    expect(writes()).toEqual([["/api/waits/wait-1/cancel", "POST", undefined], ["/api/routine-runs/run-again/cancel", "POST", undefined]]);
+  });
+
+  it("keeps the empty line when nothing at all is scheduled", async () => {
+    fixture.state.routines = [];
+    mount();
+    await settle();
+    expect(container.querySelector('[data-panel-empty="routines"]')!.textContent).toBe("Routines are recurring tasks this bot runs on a schedule. Ask it in chat to set one up.");
   });
 });

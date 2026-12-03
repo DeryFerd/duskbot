@@ -834,6 +834,7 @@ export class RoutineManager {
   async cancelRun(id: string, reason?: string): Promise<RoutineRun | null> {
     const run = this.runs.find((r) => r.id === id);
     if (!run || !["queued", "running", "waiting"].includes(run.status)) return null;
+    const started = run.status !== "queued";
     run.status = "cancelled";
     if (run.target === "room-goal") run.goalStatus = "stopped";
     run.attention = undefined;
@@ -841,7 +842,7 @@ export class RoutineManager {
     if (reason) run.error = reason;
     this.saveLater();
     this.emitRun(run);
-    if (run.threadId) {
+    if (run.threadId && started) {
       if (run.target === "room-goal") {
         await this.options.interruptGoal?.(run.groupId, run.threadId).catch(() => {});
       } else {
