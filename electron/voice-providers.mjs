@@ -15,6 +15,8 @@ export class VoiceProviderError extends Error {
 const SAMPLE_RATE = 16_000;
 const ASSEMBLY_POLL_MS = 600;
 const ASSEMBLY_MAX_MS = 90_000;
+const SONIOX_POLL_MS = 300;
+const SONIOX_MAX_MS = 90_000;
 const MESSAGE_MAX = 300;
 
 const isAbort = (error) => error?.name === "AbortError" || error?.name === "TimeoutError";
@@ -48,11 +50,14 @@ async function send(doFetch, url, init, service) {
     throw new VoiceProviderError("network", `Could not reach ${service}.`);
   }
   if (response.ok) return response;
-  const detail = await response.text().then((text) => serviceMessage(text), () => "");
+  const said = await response.text().then((text) => serviceMessage(text), () => "");
   const status = response.status;
-  if (status === 401 || status === 403) throw new VoiceProviderError("bad-key", `${service} did not accept the key.${detail ? ` ${detail}` : ""}`, status);
-  if (status === 429) throw new VoiceProviderError("rate-limited", `${service} is busy or out of credit right now.${detail ? ` ${detail}` : ""}`, status);
-  throw new VoiceProviderError("service", `${service} answered ${status}.${detail ? ` ${detail}` : ""}`, status);
+  const error = status === 401 || status === 403 ? new VoiceProviderError("bad-key", `${service} did not accept the key.`, status)
+    : status === 429 ? new VoiceProviderError("rate-limited", `${service} is busy or out of credit right now.`, status)
+      : new VoiceProviderError("service", `${service} could not hear that.`, status);
+  // the service's own words are for the log, never the card
+  error.detail = `${service} ${status}${said ? `: ${said}` : ""}`;
+  throw error;
 }
 
 /** A short readable reason from an error body, never the whole body. */
@@ -151,11 +156,56 @@ async function assemblyAi({ wav, key, model, language, signal }, doFetch) {
   }
 }
 
+/** Soniox's async API: the clip is uploaded as a file, transcribed by id, then both are deleted, since Soniox keeps
+ * them (and counts them against the account's storage) until they are. */
+async function soniox({ wav, key, model, language, signal }, doFetch) {
+  const service = "Soniox";
+  const base = "https://api.soniox.com/v1";
+  const auth = { authorization: `Bearer ${key}` };
+  const form = new FormData();
+  form.append("file", wavBlob(wav), "audio.wav");
+  const uploaded = await json(await send(doFetch, `${base}/files`, { method: "POST", headers: auth, body: form, signal }, service), service);
+  const fileId = uploaded?.id;
+  if (typeof fileId !== "string" || !/^[\w-]+$/.test(fileId)) throw new VoiceProviderError("service", `${service} did not take the recording.`);
+  let transcriptionId = null;
+  try {
+    const lang = languageOf(language);
+    const created = await json(await send(doFetch, `${base}/transcriptions`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ model, file_id: fileId, ...(lang ? { language_hints: [lang] } : {}) }),
+      signal,
+    }, service), service);
+    const id = created?.id;
+    if (typeof id !== "string" || !/^[\w-]+$/.test(id)) throw new VoiceProviderError("service", `${service} did not start the transcript.`);
+    transcriptionId = id;
+    const started = Date.now();
+    for (let status = created.status; status !== "completed";) {
+      if (status === "error") {
+        const error = new VoiceProviderError("service", `${service} could not hear that.`);
+        error.detail = `${service} transcription error${typeof created.error_message === "string" ? `: ${serviceMessage(JSON.stringify({ message: created.error_message }))}` : ""}`;
+        throw error;
+      }
+      if (Date.now() - started > SONIOX_MAX_MS) throw new VoiceProviderError("service", `${service} took too long.`);
+      await sleep(SONIOX_POLL_MS, signal);
+      const polled = await json(await send(doFetch, `${base}/transcriptions/${id}`, { method: "GET", headers: auth, signal }, service), service);
+      status = polled?.status;
+      if (status === "error") created.error_message = polled?.error_message;
+    }
+    const transcript = await json(await send(doFetch, `${base}/transcriptions/${id}/transcript`, { method: "GET", headers: auth, signal }, service), service);
+    return typeof transcript?.text === "string" ? transcript.text : "";
+  } finally {
+    // best effort and never waited on: a failed delete leaves a file Soniox removes on its own schedule
+    const drop = (url) => Promise.resolve().then(() => doFetch(url, { method: "DELETE", headers: auth })).catch(() => {});
+    void (transcriptionId ? drop(`${base}/transcriptions/${transcriptionId}`) : Promise.resolve()).then(() => drop(`${base}/files/${fileId}`));
+  }
+}
+
 /** One clip's words through one service's batch endpoint. Not whisper.cpp, which runs a program (voice-input-main.mjs). */
 export async function transcribeClip(request) {
   const { provider, wav, signal } = request ?? {};
   const info = VOICE_PROVIDER_INFO[provider];
-  if (!info || provider === "whisper-cpp") throw new VoiceProviderError("not-set-up", "This speech service is not available here.");
+  if (!info || provider === "whisper-cpp" || provider === "local") throw new VoiceProviderError("not-set-up", "This speech service is not available here.");
   if (!(wav instanceof Uint8Array)) throw new TypeError("wav must be a Uint8Array");
   const key = typeof request.key === "string" ? request.key.trim() : "";
   if (info.key === "required" && !key) throw new VoiceProviderError("not-set-up", `Add your ${info.name} key in Settings > Voice first.`);
@@ -165,6 +215,7 @@ export async function transcribeClip(request) {
   const parts = { wav, key, model, language: request.language, signal };
 
   if (provider === "assemblyai") return (await assemblyAi(parts, doFetch)).trim();
+  if (provider === "soniox") return (await soniox(parts, doFetch)).trim();
 
   let url, init;
   if (provider === "openai") ({ url, init } = openAiStyle("https://api.openai.com/v1/audio/transcriptions", parts));
@@ -243,6 +294,8 @@ const PIECE_MAX_MS = 25_000;
 const PIECE_SOFT_MS = 8_000;
 const WORD_GAP_MS = 160;
 const PIECE_TIMEOUT_MS = 60_000;
+// ElevenLabs refuses a file under 100 ms with a 400
+const PIECE_MIN_MS = 120;
 
 function levelOf(frame) {
   let sum = 0;
@@ -250,8 +303,9 @@ function levelOf(frame) {
   return Math.sqrt(sum / (frame.length || 1));
 }
 
-function joinFrames(frames) {
-  const out = new Int16Array(frames.reduce((n, frame) => n + frame.length, 0));
+/** The frames as one run of samples, padded with silence to at least `min` samples. */
+function joinFrames(frames, min = 0) {
+  const out = new Int16Array(Math.max(min, frames.reduce((n, frame) => n + frame.length, 0)));
   let at = 0;
   for (const frame of frames) {
     out.set(frame, at);
@@ -345,7 +399,7 @@ export function createPieceSession({ transcribe, onText, onError, sampleRate = S
     lastLoud = -1;
     const index = texts.length;
     texts.push(null);
-    queue.push({ index, wav: encodeWav16(joinFrames(piece), sampleRate) });
+    queue.push({ index, wav: encodeWav16(joinFrames(piece, Math.ceil((sampleRate * PIECE_MIN_MS) / 1000)), sampleRate) });
     pump();
   };
 
