@@ -20,7 +20,9 @@ export interface HomeRelease { sha256: string; url?: string; file?: string; sign
 /** `forgiven`: rollbacks (version@at) already cleared from failed_here as the computer's, never twice */
 /** `personHeld`: since when the person on the home has held this install or rollback (`key`), for PERSON_HOLD_MAX_MS */
 /** `workHeld`: since when work the home reports as running (a turn, a run) has held this install, for WORK_HOLD_MAX_MS */
-export interface HomeUpdateState { guard: UpdateRecord; refused: string | null; stuck: boolean; retryAt: number | null; forgiven?: string[]; personHeld?: { key: string; since: number } | null; workHeld?: { key: string; since: number } | null }
+/** `forceAt`: when the operator asked to update now: the next install skips the person and work holds, until it is tried
+ *  or FORCE_UPDATE_MAX_MS goes by */
+export interface HomeUpdateState { guard: UpdateRecord; refused: string | null; stuck: boolean; retryAt: number | null; forgiven?: string[]; personHeld?: { key: string; since: number } | null; workHeld?: { key: string; since: number } | null; forceAt?: number | null }
 
 /** known open risk: a home on these versions exits at every start once phone-relay.json holds a tunnel (its bundled link
  *  agent runs as a command), so it gets no link grant and its saved tunnel is moved aside before it starts */
@@ -45,6 +47,9 @@ export const WORK_HOLD_MAX_MS = 24 * 3_600_000;
 /** an install restarts the home: never this close to a scheduled run, which the busy list read earlier in the pass
  *  cannot show yet once it starts */
 export const DUE_RUN_GUARD_MS = 3 * 60_000;
+/** an operator's "update now" that found no moment to install (the computer down, the home not answering) lapses after
+ *  this, so it never restarts the home under its person much later */
+export const FORCE_UPDATE_MAX_MS = 6 * 3_600_000;
 /** Releases rolled back on runs_failed in this window, while docker gates were down on homes set up before 2026-11-19:
  *  their runs failed for want of their computer, not for the release. A cloud whose last rollback is in the window gets
  *  these versions back once, offered again once its computer answers. `to` runs past this fix's deploy: until then the
@@ -122,6 +127,14 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     // a fresh machine (a recovery, a rebuild) runs whatever its setup installed: that is the version now, with nothing before it
     if (!u.guard.trial && b.installed && u.guard.current?.sha256 !== b.installed) { u.guard.current = known(b.installed); u.guard.previous = null; }
     return u;
+  }
+
+  /** the newest release offered to this cloud, unless it is what the home runs, and why it may not install, if it may not */
+  function offerFor(c: StoredCloud, guard: UpdateRecord) {
+    const pkg = deps.releases().find((p): p is HomeRelease => p !== null && offeredTo(p, c.id));
+    if (!pkg || pkg.sha256 === c.managed!.installed) return null;
+    const version = versionOf(pkg), offer = version ? { version, sha256: pkg.sha256 } : null;
+    return { pkg, version, offer, why: offer ? refusal(guard, offer) : "invalid" as const };
   }
 
   /** true while the person on the home holds this restart (`key`), up to PERSON_HOLD_MAX_MS from the first hold */
@@ -240,37 +253,37 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
       await rollback(c, x, u, verdict);
       return true;
     }
+    if (u.forceAt != null && now - u.forceAt >= FORCE_UPDATE_MAX_MS) { u.forceAt = null; log(c, "update_now_lapsed", "operator", { version: u.guard.current?.version ?? null }, "operator"); deps.save(c); }
     if (u.guard.trial || !x.busy) return false;
-    const pkg = deps.releases().find((p): p is HomeRelease => p !== null && offeredTo(p, c.id));
-    if (!pkg || pkg.sha256 === c.managed.installed) return false;
-    const version = versionOf(pkg), offer = version ? { version, sha256: pkg.sha256 } : null;
-    const why = offer ? refusal(u.guard, offer) : "invalid";
+    const found = offerFor(c, u.guard);
+    if (!found) return false;
+    const { pkg, version, offer, why } = found;
     if (why) {
       if (u.refused !== `${pkg.sha256}:${why}`) { u.refused = `${pkg.sha256}:${why}`; log(c, "update_refused", why, { version }); deps.save(c); }
       return false;
     }
     // staged: it waits for an idle moment
-    const working = !idleForUpdate(x.busy);
+    const working = !idleForUpdate(x.busy), forced = u.forceAt != null;
     if (!working && u.workHeld) u.workHeld = null;
-    if ((working && workWaits(c, u, `install:${pkg.sha256}`)) || (u.retryAt !== null && u.retryAt > now)) return false;
+    if ((working && !forced && workWaits(c, u, `install:${pkg.sha256}`)) || (u.retryAt !== null && u.retryAt > now)) return false;
     if (x.nextDueAt != null && Math.abs(x.nextDueAt - now) < DUE_RUN_GUARD_MS) return false;
     // a home whose computer is down is repaired first: a trial there would blame the release for it
     if (deps.computer?.downRecently(c)) return false;
-    if (personWaits(c, u, x.busy, `install:${pkg.sha256}`, offer!.version)) return false;
+    if (!forced && personWaits(c, u, x.busy, `install:${pkg.sha256}`, offer!.version)) return false;
     const before = await deps.computer?.check(c, "before_update", now - 2 * 60_000, true);
     if (before?.health === "down") return false;
     if (pkg.file) await deps.provider.upload(c.serverId, deps.image.packagePath, readFileSync(pkg.file));
     const floor = pkg.signature ? u.guard.policy.floor : null;
     const done = await deps.provider.run(c.serverId, deps.image.installCommand(pkg.sha256, pkg.url, pkg.signature, floor), 600);
     if (!done.ok || !done.stdout.includes("installed")) {
-      u.retryAt = now + INSTALL_RETRY_MS;
+      u.retryAt = now + INSTALL_RETRY_MS; u.forceAt = null;
       log(c, "update_install_failed", done.stdout.includes("older package") ? "older" : done.stdout.includes("below floor") ? "below_floor" : "install", { version: offer!.version });
       deps.save(c);
       return true;
     }
     const from = u.guard.current?.version ?? null;
-    startTrial(u.guard, offer!, now); u.retryAt = null; u.refused = null; u.personHeld = null; u.workHeld = null; c.managed.installed = pkg.sha256;
-    log(c, "update_applied", working ? "work_overdue" : "idle", { from, to: offer!.version });
+    startTrial(u.guard, offer!, now); u.retryAt = null; u.refused = null; u.personHeld = null; u.workHeld = null; u.forceAt = null; c.managed.installed = pkg.sha256;
+    log(c, "update_applied", forced ? "operator" : working ? "work_overdue" : "idle", { from, to: offer!.version });
     deps.save(c);
     const started = await deps.provider.run(c.serverId, deps.image.startCommand(x.origin, x.upstream), 120);
     if (!started.ok) {
@@ -302,6 +315,29 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     deps.save(c);
     return { ended: version };
   }
+  /** the version "update now" would install on this cloud: the newest offered to it that verifies, is newer than what it
+   *  runs and the signed policy allows; null with none, or while a version is on trial. reads only, changes nothing */
+  function pendingUpdate(c: StoredCloud): string | null {
+    if (!c.managed || !c.serverId) return null;
+    const guard = structuredClone(c.managed.update?.guard ?? freshUpdateRecord(known(c.managed.installed)));
+    if (guard.trial) return null;
+    if (c.managed.installed && guard.current?.sha256 !== c.managed.installed) { guard.current = known(c.managed.installed); guard.previous = null; }
+    const policy = deps.policy();
+    if (policy) acceptPolicy(guard, policy);
+    const found = offerFor(c, guard);
+    return found && !found.why ? found.version : null;
+  }
+  /** the operator's "update now" for a home whose person or stuck work holds its install: the next pass installs the
+   *  pending release through the same checks, trial and rollback, skipping only those two holds; audited */
+  function updateNow(c: StoredCloud, reason: string): { queued: string } | { refused: "no_update" } {
+    const version = pendingUpdate(c);
+    if (!version) return { refused: "no_update" };
+    const u = stateOf(c);
+    u.forceAt = deps.now(); u.retryAt = null;
+    log(c, "update_now", "operator", { version, why: reason }, "operator");
+    deps.save(c);
+    return { queued: version };
+  }
   /** the package a new machine's setup installs: the newest release offered to this cloud that verifies and the signed
    *  policy allows, else null for the one the service started with. a home set up on the start package waited for its
    *  update while its person was on it, so new clouds spent their first hours on a release weeks old (2026-11-28) */
@@ -317,6 +353,6 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     }
     return best?.pkg ?? null;
   }
-  return { step, endTrial, asideRelay, setupRelease, state: (c: StoredCloud) => c.managed?.update ?? null };
+  return { step, endTrial, pendingUpdate, updateNow, asideRelay, setupRelease, state: (c: StoredCloud) => c.managed?.update ?? null };
 }
 export type HomeUpdates = ReturnType<typeof createHomeUpdates>;

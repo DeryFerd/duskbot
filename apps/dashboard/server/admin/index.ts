@@ -278,6 +278,7 @@ export function createAdmin(options: AdminOptions) {
     const view = billing.clouds.view(c), sub = store().subscriptions.find(item => item.id === c.subscriptionId);
     const status = view.status, managed = !!billing.clouds.managed && !!c.managed;
     const usable = !c.ended && !(c.destroyAt !== null && c.destroyAt <= now());
+    const updateTo = managed && usable && c.suspended === null && status === "running" ? billing.clouds.managed?.pendingUpdate?.(c) ?? null : null;
     return {
       id: c.id, name: c.name, accountId: c.accountId, owner: emails.get(c.accountId) ?? null, kind: c.kind, plan: BILLING_CONFIG.desktops[c.kind]?.label.toLowerCase() ?? c.kind,
       placement: c.placement, region: c.region, regionLabel: regionLabel(c.region, !!c.backend), status, setupStep: c.setupStep, backend: c.backend ?? null, origin: c.origin,
@@ -289,10 +290,11 @@ export function createAdmin(options: AdminOptions) {
         resume: c.suspended !== null ? c.status === "suspended" && usable : usable && ["stopped", "sleeping"].includes(c.status),
         delete: managed && !!c.ended && c.status !== "destroyed" && c.status !== "destroying",
         endTrial: managed && !!billing.endTrials && !!billing.clouds.managed?.endTrial && usable,
+        updateNow: updateTo !== null && !!billing.clouds.managed?.updateNow,
         retrySetup: managed && !!billing.clouds.retrySetup && usable && c.status === "error" && c.setupStep !== null && c.suspended === null,
         reopen: !!billing.clouds.reopen && !!c.ended && !c.review && c.suspended === null && !["destroyed", "destroying"].includes(c.status) && !(c.destroyAt !== null && c.destroyAt <= now()),
       },
-      reopenedUntil: c.reopenedUntil ?? null,
+      reopenedUntil: c.reopenedUntil ?? null, updateTo,
     };
   }
   const emailMap = () => new Map(directory().accounts.map(account => [account.id, account.email]));
@@ -520,6 +522,13 @@ export function createAdmin(options: AdminOptions) {
     const row = cloudRow(cloud, emailMap()), key = action.replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
     if (!(key in row.actions) || !row.actions[key as keyof typeof row.actions]) throw new AdminError(409, "not_available", `This cloud can't ${action.replace("-", " ")} in its current state.`);
     if (input.confirm !== cloud.id && input.confirm !== cloud.name) throw new AdminError(400, "confirm_required", "Type the cloud's name to confirm.");
+    if (key === "updateNow") {
+      const answer = billing.clouds.managed!.updateNow!(cloud, "admin_panel");
+      await audit(owner.id, "cloud.update_now", cloud.id, "refused" in answer ? { ok: false, code: answer.refused } : { ok: true, version: answer.queued, from: row.status });
+      if ("refused" in answer) throw new AdminError(409, answer.refused, "No newer home release can install on this cloud.");
+      void billing.clouds.reconcile().catch(() => {});
+      return { cloud: cloudRow(cloud, emailMap()), version: answer.queued };
+    }
     if (key === "retrySetup") {
       const answer = billing.clouds.retrySetup!(cloud.id, "admin_panel");
       await audit(owner.id, "cloud.retry_setup", cloud.id, "refused" in answer ? { ok: false, code: answer.refused } : { ok: true, already: answer.already });
@@ -841,7 +850,7 @@ export function createAdmin(options: AdminOptions) {
         await audit(owner.id, "revenue.sync", null, result);
         return send(result);
       }
-      const action = /^\/clouds\/(c[0-9a-f]{24})\/(pause|resume|delete|end-trial|retry-setup|reopen)$/.exec(route);
+      const action = /^\/clouds\/(c[0-9a-f]{24})\/(pause|resume|delete|end-trial|update-now|retry-setup|reopen)$/.exec(route);
       if (action) return send(await cloudAction(owner, action[1]!, action[2]!, options.bodyObject(await options.readBody(req))));
     }
     throw new AdminError(404, "not_found", "Route not found.");

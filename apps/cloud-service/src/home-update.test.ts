@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMPUTER_CHECK_MARK, DESKTOP_IMAGE_STATUS, homeControlScript, homeSetupScript, HOME_CONTROL, HOME_SCREEN_DIRECT_PORTS } from "./home.ts";
-import { createReleaseFile, DUE_RUN_GUARD_MS, MISBLAMED, PERSON_HOLD_MAX_MS, WORK_HOLD_MAX_MS, type HomeRelease } from "./home-update.ts";
+import { createReleaseFile, DUE_RUN_GUARD_MS, FORCE_UPDATE_MAX_MS, MISBLAMED, PERSON_HOLD_MAX_MS, WORK_HOLD_MAX_MS, type HomeRelease } from "./home-update.ts";
 import { COMPUTER_CHECK_MS } from "./computer-health.ts";
 import { signRelease, type ReleaseKey } from "./release-signing.ts";
 import { createPolicySource, signPolicy, verifyPolicy } from "./update-policy.ts";
@@ -149,6 +149,62 @@ describe("staged home updates", () => {
     await t.pass();
     expect(t.c.managed!.installed).toBe(sha("1.1.0"));
     expect(t.actions()).toEqual(["update_applied:work_overdue"]);
+  });
+
+  it("the operator's update now installs a release held by stuck work and its person on the next pass, on that cloud only", async () => {
+    const held = await updating(), t = await updating();
+    for (const x of [held, t]) { x.offer(release("1.1.0")); x.f.power.busy = ["turn", "run", "focus"]; await x.pass(); }
+    expect(t.c.managed!.update!.workHeld).toMatchObject({ key: `install:${sha("1.1.0")}` });
+    const managed = t.f.service.managed!;
+    expect(managed.pendingUpdate!(t.c)).toBe("1.1.0");
+    expect(managed.updateNow!(t.c, "admin_panel")).toEqual({ queued: "1.1.0" });
+    expect(t.c.managed!.update!.forceAt).toBe(t.f.now());
+    expect(t.f.audit.entries(t.c.id).find(e => e.action === "update_now")).toMatchObject({ actor: "operator", reason: "operator", detail: { version: "1.1.0", why: "admin_panel" } });
+    for (const x of [held, t]) { x.f.power.busy = ["turn", "run", "focus"]; await x.pass(); }
+    expect(t.c.managed!.installed).toBe(sha("1.1.0"));
+    expect(t.c.managed!.update!.guard.trial).toMatchObject({ to: { version: "1.1.0" }, selfTest: "pending" });
+    expect(t.c.managed!.update!.forceAt).toBeNull();
+    expect(t.c.managed!.update!.workHeld).toBeNull();
+    expect(t.actions()).toEqual(["update_now:operator", "update_applied:operator"]);
+    expect(held.c.managed!.installed).toBe(sha("1.0.0"));
+    expect(held.c.managed!.update!.forceAt).toBeUndefined();
+    // a trial is running: nothing is pending until it settles
+    expect(managed.pendingUpdate!(t.c)).toBeNull();
+    expect(managed.updateNow!(t.c, "admin_panel")).toEqual({ refused: "no_update" });
+  });
+
+  it("update now never installs what the signature or the signed policy refuses, and is refused with nothing newer", async () => {
+    const t = await updating();
+    const managed = t.f.service.managed!;
+    expect(managed.updateNow!(t.c, "admin_panel")).toEqual({ refused: "no_update" });
+    t.offer({ ...release("1.2.0"), signature: release("1.1.0").signature });
+    expect(managed.pendingUpdate!(t.c)).toBeNull();
+    t.offer(release("1.2.0"));
+    t.setPolicy({ serial: 5, floor: null, blocked: ["1.2.0"] });
+    expect(managed.pendingUpdate!(t.c)).toBeNull();
+    expect(managed.updateNow!(t.c, "admin_panel")).toEqual({ refused: "no_update" });
+    t.setPolicy({ serial: 6, floor: null, blocked: [] });
+    expect(managed.updateNow!(t.c, "admin_panel")).toEqual({ queued: "1.2.0" });
+    // blocked after it was asked for: the install is still refused by the same check as any other
+    t.setPolicy({ serial: 7, floor: null, blocked: ["1.2.0"] });
+    t.f.power.busy = ["turn"];
+    await t.pass();
+    expect(t.c.managed!.installed).toBe(sha("1.0.0"));
+    expect(t.commands().filter(x => x.includes("omb-home install") && x.includes(sha("1.2.0")))).toHaveLength(0);
+  });
+
+  it("an update now that found no moment to install lapses, so it never restarts the home under its person much later", async () => {
+    const t = await updating();
+    t.offer(release("1.1.0"));
+    t.f.power.busy = ["turn"];
+    await t.pass();
+    t.f.service.managed!.updateNow!(t.c, "admin_panel");
+    t.f.advance(FORCE_UPDATE_MAX_MS);
+    t.f.power.busy = ["turn", "focus"];
+    await t.pass();
+    expect(t.c.managed!.installed).toBe(sha("1.0.0"));
+    expect(t.c.managed!.update!.forceAt).toBeNull();
+    expect(t.actions()).toContain("update_now_lapsed:operator");
   });
 
   it("a quiet moment restarts the work hold, so a later run never inherits an old one", async () => {

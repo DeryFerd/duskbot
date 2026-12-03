@@ -10,12 +10,13 @@ import { AnimatePresence } from "../ui/motion";
 import { AdminHeader, ConfirmAction, Failed, Loading, n, Status } from "./ui";
 
 const REOPEN_DEFAULT_DAYS = 3, REOPEN_DAY_CHOICES = Array.from({ length: 14 }, (_, i) => i + 1);
-type Action = "pause" | "resume" | "reopen" | "delete" | "end-trial" | "retry-setup";
+type Action = "pause" | "resume" | "reopen" | "delete" | "end-trial" | "update-now" | "retry-setup";
 const COPY: Record<Action, { title: (name: string) => string; body: string; button: string; done: string }> = {
   pause: { title: (name) => `pause ${name}?`, body: "the machine powers off. the owner's bots stop answering until it's resumed, by you or by them.", button: "pause cloud", done: "paused" },
   resume: { title: (name) => `resume ${name}?`, body: "the machine starts again and its bots come back within a few minutes.", button: "resume cloud", done: "resuming" },
   reopen: { title: (name) => `reopen ${name}?`, body: "its plan ended. it runs again for the days you pick, at no charge, so the owner can move their bots off. after that it ends again on its own: a final backup, then its data is kept 30 days.", button: "reopen cloud", done: "reopening" },
   "end-trial": { title: (name) => `end the update trial on ${name}?`, body: "the home update on trial is kept now instead of after its day of trial, once its self-test has passed, so the next release installs at the cloud's next quiet moment.", button: "end trial", done: "trial ended" },
+  "update-now": { title: (name) => `update ${name} now?`, body: "the newest signed home release installs on the next pass, even while its owner is on it or work shows as running. the home restarts, and the usual self-test and rollback still apply.", button: "update now", done: "update queued" },
   "retry-setup": { title: (name) => `retry setup on ${name} now?`, body: "its next setup attempt runs on the next pass instead of hours after the error. it starts from the step that failed, on a paying plan only.", button: "retry setup", done: "setup retry queued" },
   delete: { title: (name) => `delete ${name}?`, body: "this skips the retention wait and the owner's undo window. a final backup is taken, then the machine and its disk are deleted. it can't be undone.", button: "delete cloud", done: "deleting" },
 };
@@ -46,6 +47,7 @@ export function CloudTable({ clouds, onChanged, owner = true }: { clouds: CloudR
                   { label: "resume", disabled: !c.actions.resume, onSelect: () => setPending({ cloud: c, action: "resume" }) },
                   ...(c.actions.reopen ? [{ label: "reopen for a few days", onSelect: () => { setDays(REOPEN_DEFAULT_DAYS); setPending({ cloud: c, action: "reopen" }); } }] : []),
                   ...(c.actions.endTrial ? [{ label: "end update trial", onSelect: () => setPending({ cloud: c, action: "end-trial" }) }] : []),
+                  ...(c.actions.updateNow ? [{ label: c.updateTo ? `update now to ${c.updateTo}` : "update now", onSelect: () => setPending({ cloud: c, action: "update-now" }) }] : []),
                   ...(c.actions.retrySetup ? [{ label: "retry setup now", onSelect: () => setPending({ cloud: c, action: "retry-setup" }) }] : []),
                   { label: c.actions.delete ? "delete now" : "delete (ended managed clouds only)", danger: true, disabled: !c.actions.delete, onSelect: () => setPending({ cloud: c, action: "delete" }) },
                 ]} />
