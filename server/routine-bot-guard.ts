@@ -179,3 +179,12 @@ export function onceSiblingRefusal(existing: Pick<OnceSibling, "id" | "name">): 
     'For more runs, change that one with action=update to schedule {"type":"interval","every_minutes":…,"starts_at":…,"ends_at":…} (window_start and window_end if useful) ' +
     "and say in its instructions what each run does and how it knows how far the job is; or let its run set itself to run once more with action=again. Tell the person it is one automation.";
 }
+
+/** Why a bot's new routine from `threadId` is one it already has, or null: the same check of the same thing, or one more
+ * one-time run of a job this chat already set up. */
+export function repeatRefusal(routines: readonly (ExistingRoutine & OnceSibling)[], botId: string, threadId: string, definition: RoutineRequestDefinition, now: number): string | null {
+  const twin = duplicateOf(routines, botId, definition);
+  if (twin) return duplicateRefusal(twin);
+  const sibling = onceSiblingOf(routines, botId, threadId, definition, now);
+  return sibling ? onceSiblingRefusal(sibling) : null;
+}
