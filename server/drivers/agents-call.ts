@@ -110,9 +110,6 @@ export function signInBefore(r: Json, site: string): string | null {
   if (r.outcome === "declined-before") {
     return `The person declined to sign in to ${site} a moment ago, so do not ask again. Finish the task another way if one exists (a connected app, the site's public pages, a web search); otherwise say in one short line what you could not do without it.`;
   }
-  if (r.reused === true) {
-    return `The person already has the sign-in card for ${site}; nothing new was sent. Write nothing more and end your turn: dusk bot resumes you when they finish or decline.`;
-  }
   return null;
 }
 

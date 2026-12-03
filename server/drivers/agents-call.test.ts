@@ -442,7 +442,6 @@ describe("request_sign_in after the person already answered", () => {
   it("tells the bot to look at the page instead of asking again, and nothing when a card went out", () => {
     expect(signInBefore({ outcome: "signed-in-before" }, "example.com")).toMatch(/already signed in to example\.com.*do not ask again.*fill_login/);
     expect(signInBefore({ outcome: "declined-before" }, "example.com")).toMatch(/declined.*do not ask again/);
-    expect(signInBefore({ reused: true }, "example.com")).toMatch(/already has the sign-in card/);
     expect(signInBefore({ messageId: "m1", site: "example.com" }, "example.com")).toBeNull();
   });
 });

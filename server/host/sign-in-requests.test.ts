@@ -121,16 +121,19 @@ describe("one ask per site per task", () => {
 });
 
 describe("one sign-in ask per site", () => {
-  it("hands back the open sign-in card instead of posting the same one again", async () => {
+  it("does not ask again once the person signed in during this task, and asks anew in a later task", async () => {
     const run = harness();
     run.person("check my orders");
-    await run.requestSignIn(bot, "t1", "example.com", "to open your orders");
-    expect(await run.requestSignIn(bot, "t1", "https://example.com/login", "")).toEqual({ messageId: "m2", site: "example.com", place: "browser", reused: true });
+    await run.requestSignIn(bot, "t1", "example.com", "");
+    run.messages.find((message) => message.kind === "signin")!.signIn!.done = true;
+    expect(await run.requestSignIn(bot, "t1", "example.com", "")).toEqual({ site: "example.com", place: "browser", outcome: "signed-in-before" });
     expect(cards(run.messages)).toHaveLength(1);
-    expect(run.pleas).toHaveLength(1);
+    expect(await run.requestSignIn(bot, "t1", "other.example.org", "")).toMatchObject({ site: "other.example.org", messageId: expect.any(String) });
+    run.person("now check my returns");
+    expect(await run.requestSignIn(bot, "t1", "example.com", "")).toMatchObject({ site: "example.com", messageId: expect.any(String) });
   });
 
-  it("does not ask again once the person signed in, even when they said so in chat, until the sign-in is old", async () => {
+  it("does not ask again when the person's latest line answered the card", async () => {
     const run = harness();
     run.person("check my orders");
     await run.requestSignIn(bot, "t1", "example.com", "");
@@ -138,9 +141,6 @@ describe("one sign-in ask per site", () => {
     run.person("done, signed in");
     expect(await run.requestSignIn(bot, "t1", "example.com", "")).toEqual({ site: "example.com", place: "browser", outcome: "signed-in-before" });
     expect(cards(run.messages)).toHaveLength(1);
-    expect(await run.requestSignIn(bot, "t1", "other.example.org", "")).toMatchObject({ site: "other.example.org", messageId: expect.any(String) });
-    run.later(31 * 60_000);
-    expect(await run.requestSignIn(bot, "t1", "example.com", "")).toMatchObject({ site: "example.com", messageId: expect.any(String) });
   });
 
   it("does not ask again right after the person declined", async () => {
@@ -150,6 +150,14 @@ describe("one sign-in ask per site", () => {
     run.messages.find((message) => message.kind === "signin")!.signIn!.cancelled = true;
     expect(await run.requestSignIn(bot, "t1", "example.com", "")).toEqual({ site: "example.com", place: "browser", outcome: "declined-before" });
     expect(cards(run.messages)).toHaveLength(1);
+  });
+
+  it("still replaces a card the person has not answered yet with a newer one", async () => {
+    const run = harness();
+    run.person("check my orders");
+    await run.requestSignIn(bot, "t1", "example.com", "");
+    expect(await run.requestSignIn(bot, "t1", "example.com", "a new reason")).toMatchObject({ messageId: "m3" });
+    expect(run.messages[1]!.signIn?.superseded).toBe(true);
   });
 });
 
