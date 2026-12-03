@@ -115,6 +115,41 @@ describe("finish guard", () => {
     for (const text of ["I'll check again once the deploy finishes.", "Let me know if you want the long version.", "The Redragon K552 is the best pick at ₹2,289.", "Let me check: want the wired one or the wireless one?", "I'll send the link at 9.", "Let me check the prices. Done: the cheapest is 1,599.", "Sources:"]) expect(announcesStep(text), text).toBe(false);
   });
 
+  it("reads a plain \"I'll\" step, a step under way and a long closing whose last sentence names the next step", () => {
+    for (const text of [
+      "I'll write the draft and link it from the hub.",
+      "Checking replies on every platform now.",
+      "Here are the first 5. Continuing with the rest.",
+      "Okay, I will go through the remaining posts.",
+      `Here is where things stand: ${"the ledger has 40 rows and the first three weeks are filed in their folders, ".repeat(3)}and the totals match.\n\nThe rest of the weeks are next. I'll compile the remaining folders and compare the balances.`,
+    ]) expect(announcesStep(text), text).toBe(true);
+    for (const text of [
+      "I'll send the link at 9.",
+      "I'll check again once the deploy finishes.",
+      "I'll write the summary tomorrow morning.",
+      "I'll compile the weekly report every Monday at 8.",
+      "I'll be here if you need anything.",
+      "Checking replies on every platform turned up two new ones, both answered.",
+      "All 50 rows are in the table above; the totals match the ledger.",
+    ]) expect(announcesStep(text), text).toBe(false);
+  });
+
+  it("carries on a reply the engine cut off at its output limit, and leaves a finished one alone", () => {
+    expect(finishReason({ text: "| State | Capital |\n| --- | --- |\n| Alabama | Montg", tools: 0, plan: null, cut: true })).toEqual({ kind: "cut" });
+    expect(finishReason({ text: "| State | Capital |\n| Alabama | Montgomery |", tools: 0, plan: null })).toBeNull();
+    expect(continueNote({ kind: "cut" })).toContain("cut off");
+    const carried: string[] = [];
+    const guard = createFinishGuard({ botOf: () => "bot-1", held: () => false, carryOn: async (_b, _t, note) => { carried.push(note); }, line: () => {}, later: (run) => run() });
+    const send = (body: Body) => guard.onEvent({ eventId: "e", provider: "fake", threadId: "t1", createdAt: "", ...body } as RuntimeEvent);
+    for (let i = 0; i < MAX_CONTINUES + 1; i += 1) {
+      send({ type: "turn.started" });
+      send({ type: "item.completed", itemType: "assistant_text", text: "| a | b |\n| 1 | 2" });
+      send({ type: "turn.completed", ok: true, stopReason: "max_tokens" });
+    }
+    expect(carried).toHaveLength(MAX_CONTINUES);
+    expect(carried[0]).toBe(continueNote({ kind: "cut" }));
+  });
+
   it("reads a last line that only asks whether to carry on, but never one about sending, buying or deleting", () => {
     for (const text of ["Slides 1 to 3 are done.\n\nShall I continue with the rest?", "Want me to keep going?", "Continue?"]) expect(asksToCarryOn(text), text).toBe(true);
     for (const text of ["Want me to continue and send it to the team?", "Should I proceed with booking the 08:10 train?", "Which subject line should go out?", "Shall I continue? Here is more text after."]) expect(asksToCarryOn(text), text).toBe(false);

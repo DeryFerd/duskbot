@@ -30,6 +30,21 @@ describe("announcesAction before anything ran", () => {
   });
 });
 
+describe("announcesAction on a long reply", () => {
+  const body = "Here are the first matches from the three boards, with links and pay for each posting I opened so far. ".repeat(5);
+  it.each([
+    "I'll go through the remaining boards and post the rest here.",
+    "I'll dig into the other two platforms for replies.",
+    "Let me find the remaining contacts and finish the list.",
+  ])("a closing paragraph that names the next step is an announcement: %s", (tail) => {
+    expect(announcesAction(`${body}\n\n${tail}`)).toBe(true);
+  });
+  it("a closing that names a time is a promise, not a step left in this turn", () => {
+    expect(announcesAction(`${body}\n\nI'll go through the new postings tomorrow at 9.`)).toBe(false);
+    expect(announcesAction(`${body}\n\nI'll update the list every Monday.`)).toBe(false);
+  });
+});
+
 describe("claimsUnmadeChange", () => {
   it.each([
     "I've sent the email to your landlord.",

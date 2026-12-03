@@ -232,6 +232,8 @@ describe("settleAsks", () => {
     expect(settleAsks([ask("a", "what's 18% of 2450")], turn(["18% of 2450 is 441."]))).toEqual([{ id: "a", state: "delivered" }]);
     expect(settleAsks([ask("a", "what's 18% of 2450")], turn(["On it, checking now."]))).toEqual([]);
     expect(settleAsks([ask("a", "what's 18% of 2450")], turn([]))).toEqual([]);
+    expect(settleAsks([ask("a", "write the PR summary as a saved doc")], turn(["I'll write the draft and link it from your notes hub."]))).toEqual([]);
+    expect(settleAsks([ask("a", "write the PR summary as a saved doc")], turn(["Saved it.", "I'll draft the summary now."]))).toEqual([]);
     expect(settleAsks([ask("a", "thanks!")], turn(["Anytime."]))).toEqual([{ id: "a", state: "delivered" }]);
     expect(settleAsks([ask("a", "send that email")], turn(["Which email do you mean?"]))).toEqual([{ id: "a", state: "blocked" }]);
   });

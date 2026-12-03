@@ -6,7 +6,9 @@
 // type "continue". A turn waiting on the person, any other question, a failed or
 // stopped turn and a person's own next message all leave it alone.
 import type { RuntimeEvent } from "../contracts.ts";
+import { announcesStep } from "../announce.ts";
 import { effectfulCall } from "../drivers/openai-chat-habits.ts";
+import { CUT_OFF_NOTE } from "../drivers/openai-chat-final.ts";
 import { CARD_TOOL, callEvidence, claimedDeeds, unbackedClaimNote, unbackedDeeds, type Deed } from "../claim-check.ts";
 import { DELIVERABLE_TOOL, deliverableCheckNote } from "./deliverable-check.ts";
 import { claimsDone, openChecklist, promisesFollowUp, ranTool, readBackWrite, schedulesCall, schedulesWork, stopGateNote, type TurnForAsks } from "../turn-stop-gates.ts";
@@ -26,23 +28,17 @@ const AGREED = /\b(?:you'?re|you are)\s+(?:absolutely\s+|completely\s+|totally\s
 
 export type PlanSteps = { open: number; total: number; steps?: string[] };
 export type FinishReason = { kind: "plan"; open: number; total: number; steps?: string[] } | { kind: "ack" } | { kind: "next" }
-  | { kind: "promise" } | { kind: "checklist"; items: string[] } | { kind: "unread"; tool: string } | { kind: "asks"; items: string[] } | { kind: "claim"; deeds: Deed[] };
+  | { kind: "cut" } | { kind: "promise" } | { kind: "checklist"; items: string[] } | { kind: "unread"; tool: string } | { kind: "asks"; items: string[] } | { kind: "claim"; deeds: Deed[] };
 
 const lastParagraph = (text: string) => text.trim().split(/\n\s*\n/).at(-1)!.trim();
 const lastSentence = (paragraph: string) => paragraph.split("\n").at(-1)!.trim().split(/(?<=[.!])\s+/).at(-1)!;
 // Something that leaves the chat or is hard to undo always waits for the person, however the question is worded.
 const OUTWARD = /\b(?:send|sending|email|post|posting|publish|book|booking|buy|buying|order|pay|paying|delete|deleting|remove|deploy|deploying|submit|cancel|share|push|merge|sign)\b/i;
-const WAITS = /\b(?:once|when|after|if|later|tomorrow|tonight|again|back|until|wait|waiting|meanwhile|soon|know)\b/i;
-const ANNOUNCED = /^(?:(?:ok(?:ay)?|right|now|next|alright|got it)[,.!]?\s+)?(?:let me|let's|now i['\u2019]ll|next,? i['\u2019]ll|i['\u2019]ll now|i will now|i['\u2019]m (?:now )?going to|i am (?:now )?going to)\s+(?:now\s+)?(?:check|look|read|open|run|fetch|pull|search|verify|test|try|write|create|update|fix|compare|build|draft|start|dig|go through|find|grab|get|gather|load|scan|calculate|work out|put together|make|finish|continue|move on)\b/i;
 const CARRY_ON = /^(?:(?:shall|should|can|may) i|(?:do you )?want me to|would you like me to)\s+(?:continue|keep going|proceed|carry on|go on|finish(?: the rest| up| off)?|do the rest|move on)\b[^?]*\?\s*$|^(?:continue|keep going|carry on|proceed)\?\s*$/i;
 
-/** The reply ends by saying what it will do next in this turn, without having done it. */
-export function announcesStep(text: string): boolean {
-  const tail = lastParagraph(text);
-  const last = lastSentence(tail);
-  if (!tail || tail.length > 240 || tail.includes("?") || WAITS.test(last)) return false;
-  return ANNOUNCED.test(last) || (tail.length <= 160 && /(?::|\.\.\.|\u2026)$/.test(tail) && !/^(?:sources|links|notes?)\b/i.test(last));
-}
+const CUT_OFF = /^(?:max_tokens|length|max_output_tokens)$/;
+
+export { announcesStep };
 
 /** The reply's last sentence only asks whether to carry on with work already underway. */
 export function asksToCarryOn(text: string): boolean {
@@ -87,8 +83,9 @@ export function planSignature(plan: PlanSteps): string {
 const endsOnQuestion = (text: string) => /\?\s*[)"'”]?\s*$/.test(text.trim());
 
 /** Why a finished turn should carry on, or null. */
-export function finishReason(turn: { text: string; tools: number; plan: PlanSteps | null; toolsAfterText?: number; scheduled?: boolean; effectful?: number; gated?: readonly string[]; unread?: string | null; asks?: readonly string[]; evidence?: ReadonlySet<string>; card?: boolean }): FinishReason | null {
+export function finishReason(turn: { text: string; tools: number; plan: PlanSteps | null; toolsAfterText?: number; cut?: boolean; scheduled?: boolean; effectful?: number; gated?: readonly string[]; unread?: string | null; asks?: readonly string[]; evidence?: ReadonlySet<string>; card?: boolean }): FinishReason | null {
   if (!turn.text.trim()) return null;
+  if (turn.cut) return { kind: "cut" };
   // a tool run after the last words (a choice card, a file, the very step it named) answers them
   const lastWords = !turn.toolsAfterText;
   // only once work is underway: a question before any tool ran may be the soul's own "ask before you start"
@@ -110,6 +107,7 @@ export function finishReason(turn: { text: string; tools: number; plan: PlanStep
 
 export function continueNote(reason: FinishReason): string {
   if (reason.kind === "promise") return stopGateNote("follow_up");
+  if (reason.kind === "cut") return CUT_OFF_NOTE;
   if (reason.kind === "claim") return unbackedClaimNote(reason.deeds);
   if (reason.kind === "checklist") return stopGateNote("checklist", { items: reason.items });
   if (reason.kind === "unread") return stopGateNote("unconfirmed_write", { tool: reason.tool });
@@ -203,10 +201,10 @@ export function createFinishGuard(deps: FinishGuardDeps) {
         if ((event.type === "session.exited" || !event.ok) && turn.carriable) deps.asks?.failed?.(threadId);
         if (event.type !== "turn.completed" || !event.ok || event.stopReason === "cancelled" || event.stopReason === "interrupted") return;
         const asks = turn.carriable ? deps.asks?.settle(threadId, { said: turn.said, scheduled: turn.scheduled, handedOff: turn.handedOff }) ?? [] : [];
-        const reason = finishReason({ ...turn, asks, ...(event.claimsChecked ? { evidence: undefined } : {}), ...(event.stopGates ? { gated: event.stopGates } : {}) });
+        const reason = finishReason({ ...turn, asks, cut: CUT_OFF.test(event.stopReason ?? ""),...(event.claimsChecked ? { evidence: undefined } : {}), ...(event.stopGates ? { gated: event.stopGates } : {}) });
         const botId = reason && turn.carriable ? deps.botOf(threadId) : null;
         const state = carried.get(threadId) ?? { count: 0, plans: 0, ours: false };
-        if (!reason && turn.made && turn.carriable && !state.reviewed && deps.review) {
+        if (!reason && (turn.made || (turn.effectful > 0 && claimsDone(turn.text))) && turn.carriable && !state.reviewed && deps.review) {
           const reviewer = deps.botOf(threadId);
           if (reviewer) void reviewOnce(reviewer, threadId, turn, state);
           return;

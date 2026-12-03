@@ -5,6 +5,7 @@
 // carries on inside the turn; the finish guard starts one carry-on turn for engines that own their loop.
 
 import { isOutboundTool } from "../shared/outbound.ts";
+import { announcesStep } from "./announce.ts";
 import { BRIDGE_TOOL, effectfulCall } from "./drivers/openai-chat-habits.ts";
 import { CARD_TOOL, callEvidence, claimedDeeds, unbackedClaimNote, unbackedDeeds } from "./claim-check.ts";
 
@@ -139,7 +140,7 @@ export function settleAsks(asks: readonly Ask[], turn: TurnForAsks): Array<{ id:
   const all = words.join("\n");
   const said = stems(all);
   const later = turn.scheduled || turn.handedOff;
-  const ackOnly = words.length > 0 && words.every((text) => ACK_ONLY.test(text));
+  const ackOnly = words.length > 0 && (words.every((text) => ACK_ONLY.test(text)) || announcesStep(words.at(-1)!));
   const changes: Array<{ id: string; state: AskState }> = [];
   for (const ask of open) {
     const taken = words.length > 0 && addresses(ask, said, open.length === 1);
