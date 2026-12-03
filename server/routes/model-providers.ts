@@ -101,7 +101,14 @@ export function savedKeyNamed(configs: InstanceConfigMap, named: string, current
   return keys[Number(number) - 1]?.[0];
 }
 
-export function createModelProviderRoutes(deps: ModelProviderRouteDeps): RouteHandler {
+type ConnectBody = { key?: string; fields?: ProviderFields; models?: string[]; displayName?: string };
+export type Connected =
+  | { ok: true; instanceId: string; displayName: string; check?: string; model?: string; already?: true }
+  | { ok: false; status: number; body: { error: string } & Record<string, unknown> };
+
+export type ModelProviderRoutes = RouteHandler & { connect(def: ModelProviderDef, body: ConnectBody): Promise<Connected> };
+
+export function createModelProviderRoutes(deps: ModelProviderRouteDeps): ModelProviderRoutes {
   /** One key against the provider: its model list, then a 1-token reply. A provider whose key works only in its own
    *  region (MiniMax global and China) is tried at each of its addresses until one takes the key; `baseUrl` is that one. */
   async function checkKey(def: ModelProviderDef, fields: ProviderFields | undefined, key: string, model: string | undefined) {
@@ -141,8 +148,47 @@ export function createModelProviderRoutes(deps: ModelProviderRouteDeps): RouteHa
     }
     // the model that answered is kept, so the connection always has one even when the provider lists none
     const proven = found.answered && !model && found.model && !(checked.listed.ok && checked.listed.models.length) ? found.model : undefined;
-    return { result: found.result, refusal: null, ...(region ? { region } : {}), ...(proven ? { proven } : {}) };
+    return { result: found.result, refusal: null, ...(region ? { region } : {}), ...(proven ? { proven } : {}), ...(found.model ? { model: found.model } : {}) };
   }
+  /** Checks a key, then saves it as a connection of its own; the same key of the same provider again is the connection
+   *  it already is, never a second copy. */
+  async function connect(def: ModelProviderDef, body: ConnectBody): Promise<Connected> {
+    // a local server that answers only on ::1 is saved at that address
+    const here = def.local && !body.fields?.baseUrl?.trim() ? await localBaseUrl(def, deps.place, deps.fetch) : null;
+    if (here && here !== def.baseUrl) body = { ...body, fields: { ...body.fields, baseUrl: here } };
+    const precheck = buildConnection(def, body, deps.place);
+    if ("error" in precheck) return { ok: false, status: 400, body: { error: precheck.error } };
+    const key = body.key?.trim();
+    const same = key ? Object.entries(deps.instances()).find(([, entry]) => {
+      const config = entry.config as { key?: unknown; url?: unknown } | undefined;
+      return config?.key === key && typeof config.url === "string" && providerOfUrl(config.url)?.id === def.id;
+    }) : undefined;
+    if (same) {
+      const config = same[1].config as { model?: unknown; managedModels?: unknown };
+      const model = typeof config.model === "string" ? config.model : Array.isArray(config.managedModels) && typeof config.managedModels[0] === "string" ? config.managedModels[0] : undefined;
+      return { ok: true, instanceId: same[0], displayName: same[1].displayName ?? def.label, already: true, ...(model ? { model } : {}) };
+    }
+    const checked = await checkBeforeSave(def, body);
+    if (checked?.refusal) return { ok: false, status: 400, body: checked.refusal };
+    if (deps.busy.get()) return { ok: false, status: 409, body: { error: "provider settings are already being updated" } };
+    deps.busy.set(true);
+    try {
+      const instances = deps.instances();
+      const displayName = keyName(def, body.displayName, instances);
+      const built = buildConnection(def, { ...body, displayName, ...(checked?.region ? { fields: { ...body.fields, baseUrl: checked.region } } : {}),
+        ...(checked?.proven ? { proven: checked.proven } : {}) }, deps.place);
+      if ("error" in built) return { ok: false, status: 400, body: { error: built.error } };
+      instances[built.instanceId] = built.entry;
+      await deps.persistProviderInstance(built.instanceId, instances);
+      const config = built.entry.config as { model?: string; managedModels?: string[] };
+      const catalogModel = def.catalogId ? Object.keys(deps.catalog.get().providers[def.catalogId]?.models ?? {})[0] : undefined;
+      const model = config.model ?? config.managedModels?.[0] ?? checked?.model ?? catalogModel;
+      return { ok: true, instanceId: built.instanceId, displayName, ...(checked ? { check: checked.result } : {}), ...(model ? { model } : {}) };
+    } finally {
+      deps.busy.set(false);
+    }
+  }
+
   const now = deps.now ?? Date.now;
   let probe: { at: number; running: Promise<Set<string>> } | undefined;
   const running = () => {
@@ -177,7 +223,7 @@ export function createModelProviderRoutes(deps: ModelProviderRouteDeps): RouteHa
     return parsed.data;
   };
 
-  return async (ctx) => {
+  const handler: RouteHandler = async (ctx) => {
     const { res, url, path, method, json } = ctx;
     if (!path.startsWith("/api/model-providers")) return PASS;
 
@@ -251,28 +297,11 @@ export function createModelProviderRoutes(deps: ModelProviderRouteDeps): RouteHa
       if (!body) return;
       const def = resolveProvider(body.provider, deps.catalog.get());
       if (!def) return json(res, 404, { error: "Unknown provider." });
-      // a local server that answers only on ::1 is saved at that address
-      const here = def.local && !body.fields?.baseUrl?.trim() ? await localBaseUrl(def, deps.place, deps.fetch) : null;
-      if (here && here !== def.baseUrl) body.fields = { ...body.fields, baseUrl: here };
-      const precheck = buildConnection(def, body, deps.place);
-      if ("error" in precheck) return json(res, 400, { error: precheck.error });
-      const checked = await checkBeforeSave(def, body);
-      if (checked?.refusal) return json(res, 400, checked.refusal);
-      if (deps.busy.get()) return json(res, 409, { error: "provider settings are already being updated" });
-      deps.busy.set(true);
-      try {
-        const instances = deps.instances();
-        const displayName = keyName(def, body.displayName, instances);
-        const built = buildConnection(def, { ...body, displayName, ...(checked?.region ? { fields: { ...body.fields, baseUrl: checked.region } } : {}),
-          ...(checked?.proven ? { proven: checked.proven } : {}) }, deps.place);
-        if ("error" in built) return json(res, 400, { error: built.error });
-        instances[built.instanceId] = built.entry;
-        await deps.persistProviderInstance(built.instanceId, instances);
-        return json(res, 201, { instanceId: built.instanceId, displayName, place: deps.place, instances: await deps.describeInstances(), ...(checked ? { check: checked.result } : {}) });
-      } finally {
-        deps.busy.set(false);
-      }
+      const done = await connect(def, body);
+      if (!done.ok) return json(res, done.status, done.body);
+      return json(res, 201, { instanceId: done.instanceId, displayName: done.displayName, place: deps.place, instances: await deps.describeInstances(), ...(done.check ? { check: done.check } : {}) });
     }
     return PASS;
   };
+  return Object.assign(handler, { connect });
 }

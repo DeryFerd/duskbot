@@ -37,6 +37,7 @@ const SERVER_HOSTS: Record<string, ProviderIconPreset> = {
   "openrouter.ai": "openrouter", "*.openrouter.ai": "openrouter",
   "api.anthropic.com": "anthropic",
   "api.llama.com": "meta", "api.meta.ai": "meta",
+  "api.minimax.io": "minimax", "api.minimax.cn": "minimax", "api.minimaxi.com": "minimax",
 };
 const SERVER_MARKS = Object.entries(SERVER_HOSTS).map(([host, preset]) =>
   [new RegExp(`^${host.replaceAll(".", "\\.").replaceAll("*", "[a-z0-9-]+")}$`), preset] as const);

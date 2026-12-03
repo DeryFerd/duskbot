@@ -643,7 +643,7 @@ import { createAntigravityLeftoverRoutes } from "./routes/antigravity-leftovers.
 import { createAntigravityAccountRoutes } from "./routes/antigravity-accounts.ts";
 import { createConfigRoutes } from "./routes/config.ts"; import { createBootRoutes } from "./routes/boot.ts";
 import { createInstanceRoutes } from "./routes/instances.ts";
-import { createModelProviderRoutes, savedKeyNamed } from "./routes/model-providers.ts";
+import { createModelProviderRoutes, savedKeyNamed } from "./routes/model-providers.ts"; import { createInternalAiKeyRoutes } from "./routes/internal-ai-keys.ts";
 import { ModelCatalogStore } from "./model-catalog/catalog.ts";
 import { placeFromEnv } from "../shared/model-providers.ts";
 import { createMcpConfig } from "./host/mcp-config.ts";
@@ -13573,10 +13573,10 @@ ROUTES.push(createInstanceRoutes({
   releaseProvider, onAuthChanged: () => { clearPlanUsageCache(); limitClock.invalidate(); }, chooseProvider: (instanceId) => { const instances = withProviderChosen(cfg, instanceId); if (instances) { saveConfig({ instances }, { replaceInstances: true }); cfg.instances = instances; } },
 }));
 const modelCatalog = new ModelCatalogStore({ dataDir: DATA_DIR });
-ROUTES.push(createModelProviderRoutes({
+const modelProviderRoutes = createModelProviderRoutes({
   catalog: modelCatalog, place: placeFromEnv(process.env), describeInstances, instances: () => persistableInstanceConfigs(cfg),
   persistProviderInstance, busy: { get: () => providerConfigBusy, set: (busy) => { providerConfigBusy = busy; } }, sealer,
-}));
+}); ROUTES.push(modelProviderRoutes);
 // a dusk cloud with no Composio key connects apps through the person's own Composio, signed in from their browser
 const cloudComposio = createCloudComposioConnect({ dataDir: DATA_DIR, servers: () => cfg.mcpServers,
   add: (name, url) => { const parsed = parseMcpServerMutation(name, { type: "http", url, enabled: true }); if (parsed.ok) mcpConfig.add(name, parsed.server); },
@@ -14761,7 +14761,7 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
         return json(res, 201, proposed);
       }
       if (await dispatchRoutes([createInternalChiefTeamRoutes({ bot: () => store.bot(internalCapability.botId), requireActive: requireActiveInternalCapability,
-        teams: teamSetupTeams, bots: () => store.bots, instances: async () => selectableInstances(await registry.describe()) })], { req, res, url, path, method, auth, json, readBody })) return;
+        teams: teamSetupTeams, bots: () => store.bots, instances: async () => selectableInstances(await registry.describe()) }), createInternalAiKeyRoutes({ caller: () => ({ bot: store.bot(internalCapability.botId), threadId: internalCapability.threadId }), requireActive: requireActiveInternalCapability, path: (threadId) => store.activePath(threadId), bots: () => store.bots, connect: modelProviderRoutes.connect, switchModel: (one, selection) => { const current = store.projectBotForTask(one.id, one.threadId), checked = current ? checkedTaskModelSwitch(current, selection, true, false, false, false, true) : null; if (!checked?.ok) return checked?.status === 400 ? "needs_ok" : "failed"; store.switchTaskModel(one.id, one.threadId, checked.selection, true, false, { modelChosen: true }); broadcast({ kind: "bot", bot: wireBot(store.bot(one.id)!) }); return "switched"; } })], { req, res, url, path, method, auth, json, readBody })) return;
       if (method === "POST" && path === "/api/internal/team-setup-requests") {
         const parsed = z.object({ fromBotId: z.string().optional(), fromThreadId: z.string().optional(), plan: z.unknown() }).strict().safeParse(await readInternalBody());
         if (!parsed.success) return json(res, 400, { error: "Invalid team setup request" });

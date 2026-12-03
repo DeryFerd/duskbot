@@ -82,9 +82,10 @@ describe("an instance's mark", () => {
   });
 
   it("names the provider of a saved key, MiniMax's China address included, and never sends the address", () => {
-    expect(instanceIcon(server("https://api.minimax.io/v1"))).toEqual({ providerId: "minimax" });
-    expect(instanceIcon(server("https://api.minimax.cn/v1"))).toEqual({ providerId: "minimax" });
-    expect(instanceIcon(server("https://api.minimaxi.com/v1"))).toEqual({ providerId: "minimax" });
+    const mark = { kind: "preset", preset: "minimax" };
+    expect(instanceIcon(server("https://api.minimax.io/v1"))).toEqual({ icon: mark, providerId: "minimax" });
+    expect(instanceIcon(server("https://api.minimax.cn/v1"))).toEqual({ icon: mark, providerId: "minimax" });
+    expect(instanceIcon(server("https://api.minimaxi.com/v1"))).toEqual({ icon: mark, providerId: "minimax" });
     expect(JSON.stringify(instanceIcon(server("https://api.minimax.io/v1")))).not.toContain("api.minimax.io");
   });
 

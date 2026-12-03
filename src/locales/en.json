@@ -4718,6 +4718,7 @@
   "engines.found.using": "Turning on…",
   "engines.found.status": "Found",
   "engines.disconnect": "Disconnect",
+  "engines.disconnectName": "Disconnect {name}",
   "engines.disconnectHint": "dusk bot stops using it and leaves it out of every list until you reconnect it",
   "engines.disconnectTitle": "Disconnect {name}?",
   "engines.disconnectBody": "Bots using {name} switch to another AI you use. Its app and sign-in on this computer stay as they are, and you can reconnect it any time.",

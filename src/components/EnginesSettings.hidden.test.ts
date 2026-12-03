@@ -84,7 +84,10 @@ describe("a provider found on this computer", () => {
 describe("disconnecting a provider", () => {
   it("asks first, then leaves it out of every list", async () => {
     flushSync(() => root.render(createElement(DisconnectProvider, { instance: instance({}) })));
-    flushSync(() => host.querySelector<HTMLButtonElement>('[data-disconnect-engine="grok"]')!.click());
+    const button = host.querySelector<HTMLButtonElement>('[data-disconnect-engine="grok"]')!;
+    // two keys of one provider each have a Disconnect a screen reader tells apart
+    expect(button.getAttribute("aria-label")).toBe("Disconnect Grok");
+    flushSync(() => button.click());
     expect(fixture.calls).toEqual([]);
     const confirm = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Disconnect" && !button.hasAttribute("data-disconnect-engine"))!;
     expect(document.body.textContent).toContain("Disconnect Grok?");

@@ -15,6 +15,8 @@ import { ModelCatalogStore } from "./model-catalog/catalog.ts";
 import { instanceIcon } from "./provider-icon.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { createModelProviderRoutes } from "./routes/model-providers.ts";
+import { createInternalAiKeyRoutes, type KeySwitch } from "./routes/internal-ai-keys.ts";
+import type { BotRecord, Message } from "./store.ts";
 import { dispatchRoutes } from "./routes/table.ts";
 import { recordEvents } from "./testing/events.ts";
 
@@ -62,7 +64,7 @@ afterEach(async () => {
 async function serve(fetchImpl: typeof fetch) {
   const saved: InstanceConfigMap = {};
   const catalog = new ModelCatalogStore({ dataDir: "/nonexistent", fetchDisabled: true, openCodeCachePath: null, log: () => {} });
-  const routes = [createModelProviderRoutes({
+  const providerRoutes = createModelProviderRoutes({
     catalog, place: "cloud", sealer: createCardSealer(),
     describeInstances: async () => Object.entries(saved).map(([instanceId, entry]) => ({
       instanceId, driverKind: entry.driver, displayName: entry.displayName, access: entry.access, ...instanceIcon(entry), snapshot: { state: "available", authenticated: true },
@@ -71,7 +73,8 @@ async function serve(fetchImpl: typeof fetch) {
     persistProviderInstance: async (_id, instances) => { Object.assign(saved, instances); },
     busy: { get: () => false, set: () => {} },
     fetch: fetchImpl,
-  })];
+  });
+  const routes = [providerRoutes];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const auth = { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth;
@@ -87,7 +90,7 @@ async function serve(fetchImpl: typeof fetch) {
     return { status: response.status, body: JSON.parse(text) as Record<string, any>, text };
   };
   const providers = async () => (await (await realFetch(`${base}/api/model-providers`)).json()) as { providers: Array<{ id: string; connected: string[] }> };
-  return { saved, connect, providers };
+  return { saved, connect, providers, providerRoutes };
 }
 
 /** One turn on a saved connection, through the same driver the app runs it with. */
@@ -170,5 +173,82 @@ describe("MiniMax keys", () => {
     expect(chat.filter((call) => call.auth === `Bearer ${GLOBAL_KEY}`).length).toBeGreaterThan(0);
     expect(chat.filter((call) => call.auth === `Bearer ${SECOND_KEY}`).length).toBeGreaterThan(0);
     expect(chat.every((call) => call.auth === `Bearer ${GLOBAL_KEY}` || call.auth === `Bearer ${SECOND_KEY}`)).toBe(true);
+  });
+});
+
+describe("a MiniMax key pasted in chat", () => {
+  const said = (role: "user" | "bot", text: string) => ({ id: text, at: 0, role, kind: "text", text }) as Message;
+  const bot = (id: string, name: string) => ({ id, name, threadId: `t-${id}`, modelSelection: { instanceId: "opencodeGo", model: "opencode/big-pickle" } }) as unknown as BotRecord;
+
+  async function chat(messages: Message[], body: Record<string, unknown>, providerRoutes: Awaited<ReturnType<typeof serve>>["providerRoutes"], switched: Array<[string, string]>, refuse: Set<string> = new Set()) {
+    const mia = bot("mia", "Mia"), leo = bot("leo", "Leo");
+    const route = createInternalAiKeyRoutes({
+      caller: () => ({ bot: mia, threadId: "t-mia" }), requireActive: () => {}, path: () => messages, bots: () => [mia, leo],
+      connect: providerRoutes.connect,
+      switchModel: (one, selection): KeySwitch => { if (refuse.has(one.name)) return "needs_ok"; switched.push([one.name, `${selection.instanceId}/${selection.model}`]); return "switched"; },
+    });
+    const server = createServer(async (req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      if (!await dispatchRoutes([route], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: { kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth, json, readBody })) json(res, 404, {});
+    });
+    servers.push(server);
+    await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+    const response = await realFetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/internal/ai-keys`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const text = await response.text();
+    return { status: response.status, body: JSON.parse(text) as Record<string, any>, text };
+  }
+
+  it("is connected by the bot from the person's own message, checked, moved onto by every bot asked, and runs a turn, with the key in no answer", async () => {
+    const seen: Seen[] = [];
+    const minimax = fakeMiniMax(seen);
+    const { saved, providerRoutes } = await serve(minimax as unknown as typeof fetch);
+    const switched: Array<[string, string]> = [];
+    const messages = [said("user", `here is my minimax key ${CHINA_KEY} use it for all bots`)];
+    const answer = await chat(messages, { provider: "MiniMax", useFor: ["all"] }, providerRoutes, switched);
+    expect(answer.status).toBe(200);
+    expect(answer.text).not.toContain(CHINA_KEY);
+    const [id, entry] = Object.entries(saved)[0]!;
+    expect(entry).toMatchObject({ displayName: "MiniMax", config: { url: "https://api.minimax.cn/v1", key: CHINA_KEY, model: "MiniMax-M3.1-Flash" } });
+    expect(answer.body).toMatchObject({ instanceId: id, name: "MiniMax", switched: ["Mia", "Leo"] });
+    expect(answer.body.text).toContain("Mia and Leo now use it with MiniMax-M3.1-Flash.");
+    expect(switched).toEqual([["Mia", `${id}/MiniMax-M3.1-Flash`], ["Leo", `${id}/MiniMax-M3.1-Flash`]]);
+
+    // the same paste again is the same connection, never a copy
+    const again = await chat(messages, { provider: "minimax" }, providerRoutes, []);
+    expect(again.body).toMatchObject({ instanceId: id });
+    expect(Object.keys(saved)).toHaveLength(1);
+
+    vi.stubGlobal("fetch", minimax);
+    seen.length = 0;
+    const done = await turn(id, saved[id]!);
+    expect(done.completed).toMatchObject({ ok: true });
+    expect(seen.filter((call) => call.path === "/v1/chat/completions").every((call) => call.host === "api.minimax.cn" && call.auth === `Bearer ${CHINA_KEY}`)).toBe(true);
+  });
+
+  it("takes the labelled one of two pasted keys, names it, and moves only the bot named", async () => {
+    const { saved, providerRoutes } = await serve(fakeMiniMax([]) as unknown as typeof fetch);
+    const switched: Array<[string, string]> = [];
+    const messages = [said("user", `I have two MiniMax keys\nKey 1: ${GLOBAL_KEY}\nKey 2: ${SECOND_KEY}`)];
+    await chat(messages, { provider: "MiniMax", keyName: "Key 1" }, providerRoutes, []);
+    const second = await chat(messages, { provider: "MiniMax", keyName: "Key 2", name: "Key 2", useFor: ["Leo", "Rex"] }, providerRoutes, switched, new Set());
+    expect(Object.values(saved).map((entry) => [entry.displayName, (entry.config as { key: string }).key])).toEqual([["MiniMax", GLOBAL_KEY], ["Key 2", SECOND_KEY]]);
+    expect(switched.map(([name]) => name)).toEqual(["Leo"]);
+    expect(second.body.text).toContain("No bot is called Rex.");
+  });
+
+  it("refuses a wrong key in one plain line and saves nothing, asks in chat when no key was pasted, and says when a bot needs the person's OK", async () => {
+    const { saved, providerRoutes } = await serve(fakeMiniMax([]) as unknown as typeof fetch);
+    const wrong = await chat([said("user", "my minimax key sk-api-not-a-real-key-9999")], { provider: "MiniMax" }, providerRoutes, []);
+    expect(wrong.body).toMatchObject({ failed: true });
+    expect(wrong.body.text).toContain("MiniMax did not accept this key.");
+    expect(saved).toEqual({});
+    const none = await chat([said("user", "can you use minimax?")], { provider: "MiniMax" }, providerRoutes, []);
+    expect(none.body).toMatchObject({ missing: true });
+    expect(none.body.text).toContain("paste it in this chat");
+    expect(none.body.text).toContain("never send them to Settings or the Vault");
+    const held = await chat([said("user", `minimax key: ${GLOBAL_KEY}`)], { provider: "MiniMax", useFor: ["me", "Leo"] }, providerRoutes, [], new Set(["Leo"]));
+    expect(held.body.needsOk).toEqual(["Leo"]);
+    expect(held.body.text).toContain("Leo stayed on its current AI");
+    expect((await chat([], { provider: "Acme AI" }, providerRoutes, [])).status).toBe(400);
   });
 });

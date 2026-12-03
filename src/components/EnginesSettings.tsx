@@ -321,7 +321,8 @@ export function DisconnectProvider({ instance }: { instance: InstanceInfo }) {
   return (
     <RowsCard>
       <ItemRow title={t("engines.disconnect")} hint={t("engines.disconnectHint")}>
-        <button type="button" className="ui-button" data-disconnect-engine={instance.instanceId} disabled={busy} onClick={() => setConfirming(true)}>
+        <button type="button" className="ui-button" data-disconnect-engine={instance.instanceId} aria-label={t("engines.disconnectName", { name: instance.displayName })}
+          disabled={busy} onClick={() => setConfirming(true)}>
           {t("engines.disconnect")}
         </button>
       </ItemRow>

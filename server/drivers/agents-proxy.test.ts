@@ -668,6 +668,7 @@ describe("agents-proxy MCP surface", () => {
       "message_person",
       "report_bug",
       "app_settings",
+      "connect_ai_key",
       "chat_app_bots",
       "memory_update",
       "retry_thread",
