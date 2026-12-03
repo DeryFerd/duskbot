@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Notification } from "../shared/notification.ts";
 import type { Message } from "./store.ts";
-import { cancelWaitFromCard, createWaitHost, waitRunChat, type WaitHostDeps } from "./wait-host.ts";
+import { cancelWaitFromCard, createWaitHost, type WaitHostDeps } from "./wait-host.ts";
 import type { WaitRecord } from "./waits.ts";
 
 const NOW = 1_700_000_000_000;
@@ -96,15 +96,12 @@ describe("the store side of waits", () => {
     expect(store.message(id).card).not.toHaveProperty("undone");
   });
 
-  it("queues the follow-up as an outside event that joins the chat, except on a Cloud home", () => {
+  it("queues the follow-up as an event that reports to the chat it was asked in, except on a Cloud home", () => {
     host.followUp({ ...wait, followUp: "Deploy it." });
     expect(enqueue).toHaveBeenLastCalledWith({ webhookId: "wait:w1", webhookName: "the build", prompt: "[Wait finished: the build] Deploy it.",
       botId: "bot-1", runOn: "maus", deliveryId: "w1", receivedAt: NOW, eventSource: "wait", resultsThreadId: "t-1" });
     cloudHost.followUp({ ...wait, followUp: "Deploy it." });
     expect(enqueue.mock.lastCall![0]).not.toHaveProperty("resultsThreadId");
-    expect(waitRunChat({ botId: "bot-1", resultsThreadId: "t-1" }, () => true, false)).toBe("t-1");
-    expect(waitRunChat({ botId: "bot-1", resultsThreadId: "t-1" }, () => true, true)).toBeNull();
-    expect(waitRunChat({ botId: "bot-1", resultsThreadId: "room" }, () => false, false)).toBeNull();
   });
 
   it("knows a deleted bot from an idle one", () => {

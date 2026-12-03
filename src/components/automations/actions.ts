@@ -8,7 +8,7 @@ import { confirmWithSystem } from "@/lib/system-dialog";
 import type { RoutineRun } from "@/lib/routines";
 import { keptWebhookAddress, loadWebhookCredentials, removeWebhookCredential, saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-credentials";
 import type { WebhookCredential } from "@/lib/webhooks";
-import { api, openBotThread, useStore } from "@/state/store";
+import { api, openBot, openBotThread, useStore, type Bot } from "@/state/store";
 import { friendlyError } from "@/lib/plain-error";
 
 export function useAutomationActions() {
@@ -96,9 +96,17 @@ export function useAutomationActions() {
       setTimeout(() => setCopied((current) => (current === automation.id ? null : current)), 1_800);
     });
 
+  /** The chat a run speaks in: the one it worked in, or for a run that worked apart, the chat it reported to. */
+  const runChat = (bot: Bot | undefined, run: RoutineRun | null | undefined) => {
+    const chat = (threadId: string | undefined) => threadId && bot?.tasks?.some((task) => task.threadId === threadId && !task.routineRunId) ? threadId : undefined;
+    return chat(run?.threadId) ?? chat(run?.resultsThreadId);
+  };
+
   const openRun = (automation: Automation, run: RoutineRun | undefined) => {
     const bot = state.bots.find((candidate) => candidate.id === automation.botId);
-    if (bot && run?.threadId) openBotThread(dispatch, bot, run.threadId);
+    const chat = runChat(bot, run);
+    if (bot && chat) openBotThread(dispatch, bot, chat);
+    else if (bot && run?.threadId) openBot(dispatch, bot);
   };
 
   /** Answer: the chat its waiting run asks in, or a plain word that nothing there waits on the person any more. */
@@ -106,7 +114,8 @@ export function useAutomationActions() {
     const run = runWaitingOnYou(automation);
     const bot = state.bots.find((candidate) => candidate.id === automation.botId);
     const thread = run?.threadId ? bot?.tasks?.find((task) => task.threadId === run.threadId) : undefined;
-    if (bot && thread) openBotThread(dispatch, bot, thread.threadId);
+    const chat = runChat(bot, run);
+    if (bot && thread && chat) openBotThread(dispatch, bot, chat);
     if (!thread || thread.activity !== "waiting-on-you") dispatch({ type: "notice", notice: { kind: "note", botName: bot?.name ?? null, text: t("automations.answer.nothingWaiting") } });
   };
 

@@ -204,11 +204,14 @@ export interface RoutineManagerOptions {
   botState: (botId: string) => "ready" | "busy" | "missing";
   goalState?: (groupId: string | undefined, coordinatorBotId: string) => "ready" | "busy" | "missing";
   createTask: (botId: string, title: string, run?: RoutineRun) => { threadId: string } | null;
+  /** The chat a run works in instead of a conversation of its own; its reports are its turns there. */
   joinConversation?: (run: RoutineRun) => string | null;
+  /** A turn runs, settles or is queued in this chat: a run joining it waits. */
+  chatBusy?: (botId: string, threadId: string) => boolean;
   createGoalTask?: (groupId: string, title: string) => { threadId: string } | null;
   isResultsThread?: (botId: string, threadId: string) => boolean;
   resolveResultsThread?: (routine: Routine, forceNew: boolean) => { threadId: string; main?: true } | undefined;
-  /** The open chat a routine made from a chat reports to, so it reads that way from the moment it is made. */
+  /** The open room a routine made in a room reports to, so it reads that way from the moment it is made. */
   sourceResultsThread?: (routine: Routine) => string | undefined;
   eventResultsThread?: (event: { webhookId: string; webhookName: string; botId: string }) => string | undefined;
   frozenResultsThread?: (botId: string, threadId: string) => boolean;
@@ -1100,7 +1103,8 @@ export class RoutineManager {
         }
         const sameRoutineWorking = triggerSource === "schedule" && this.runs.some(other =>
           other.id !== run.id && other.routineId === run.routineId && ["running", "waiting"].includes(other.status));
-        const state = sameRoutineWorking ? "busy" : this.targetState(run);
+        const joined = run.threadId || (run.target === "room-goal" ? null : this.options.joinConversation?.(run)) || null;
+        const state = sameRoutineWorking || (joined && this.options.chatBusy?.(run.botId, joined)) ? "busy" : this.targetState(run);
         if (state === "busy") {
           if (run.deferredAt == null) {
             run.deferredAt = now;
@@ -1123,7 +1127,6 @@ export class RoutineManager {
         const startedAt = this.now();
         const suffix = ` · ${new Date(startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
         const title = `${run.routineName.slice(0, 80 - suffix.length).trimEnd()}${suffix}`;
-        const joined = run.threadId || (run.target === "room-goal" ? null : this.options.joinConversation?.(run)) || null;
         const task = joined
           ? { threadId: joined }
           : run.target === "room-goal"
@@ -1137,8 +1140,9 @@ export class RoutineManager {
             : "Could not create a task for this run");
           continue;
         }
-        Object.assign(run, { threadId: task.threadId, startedAt, status: "running" } satisfies Partial<RoutineRun>);
-        try { this.save(); } catch (error) { Object.assign(run, { status: "queued", startedAt: undefined } satisfies Partial<RoutineRun>); throw error; }
+        const resultsBefore = run.resultsThreadId;
+        Object.assign(run, { threadId: task.threadId, startedAt, status: "running", ...(joined && !run.threadId && run.target === "bot" ? { resultsThreadId: joined } : {}) } satisfies Partial<RoutineRun>);
+        try { this.save(); } catch (error) { Object.assign(run, { status: "queued", startedAt: undefined, resultsThreadId: resultsBefore } satisfies Partial<RoutineRun>); throw error; }
         this.emitRun(run);
         try {
           const prompt = run.prompt ?? this.routines.find((r) => r.id === run.routineId)?.prompt;

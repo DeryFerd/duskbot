@@ -1,6 +1,6 @@
 import type { Notification } from "../shared/notification.ts";
 import { buildNotification } from "./notify.ts";
-import type { RoutineManager, RoutineRun } from "./routines.ts";
+import type { RoutineManager } from "./routines.ts";
 import type { BotRecord, Store } from "./store.ts";
 import type { WaitManager, WaitManagerOptions } from "./waits.ts";
 
@@ -14,16 +14,6 @@ export interface WaitHostDeps {
   enqueue(input: Parameters<RoutineManager["enqueueWebhook"]>[0]): { id: string };
   cloudHome: boolean;
   now?: () => number;
-}
-
-/** The chat a wait's follow-up run works in: the one it was asked in, never on a Cloud home or in a room. */
-export function waitRunChat(
-  run: Pick<RoutineRun, "botId" | "resultsThreadId">,
-  directChat: (botId: string, threadId: string) => boolean,
-  cloudHome: boolean,
-): string | null {
-  if (cloudHome || !run.resultsThreadId) return null;
-  return directChat(run.botId, run.resultsThreadId) ? run.resultsThreadId : null;
 }
 
 type CardStore = Pick<Store, "messagesFor" | "patchMessage">;

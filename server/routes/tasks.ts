@@ -71,6 +71,9 @@ export interface TaskRouteDeps {
   greetNewChat?(botId: string, threadId: string, fromThreadId?: string): void;
   /** The conversation the bot opens to when threads are hidden. */
   mainThread?(botId: string): string | undefined;
+  /** A conversation the person just started (/new, New conversation) becomes the bot's starred chat, where its automations
+   * work from then on. */
+  starChat?(botId: string, threadId: string): void;
   /** An engine with this id is set up here, so a conversation may name it as a backup. */
   engineHere?(instanceId: string): boolean;
 }
@@ -204,7 +207,10 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         && !store.activePath(body.from).some((message) => message.role === "user")) {
         const kept = store.switchTask(bot.id, body.from);
         const task = kept && store.taskByThread(bot.id, body.from);
-        if (kept && task) return json(res, 200, { bot: publicBot(kept), task: wireTask(task, kept.modelSelection), kept: true });
+        if (kept && task) {
+          deps.starChat?.(bot.id, task.threadId);
+          return json(res, 200, { bot: publicBot(store.bot(bot.id)!), task: wireTask(task, kept.modelSelection), kept: true });
+        }
       }
       const task = store.createTask(bot.id, typeof body.title === "string" ? body.title : undefined, body.select !== false, body.projectId, undefined, body.approvalMode, undefined, cwd,
         startsSideConversation(store, bot.id));
@@ -212,6 +218,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       // Who opened it decides who may answer its cards on a shared workspace.
       if (auth.kind === "session") threadStarters.set(task.threadId, actorKey(auth));
       archiveEmptySideConversations(store, bot.id, task.threadId, (threadId) => threadBusy(bot.id, threadId));
+      if (body.select !== false) deps.starChat?.(bot.id, task.threadId);
       if (typeof body.from === "string") deps.leftForNewChat?.(bot.id, body.from, task.threadId);
       else if (body.greet === true) deps.greetNewChat?.(bot.id, task.threadId);
       return json(res, 201, { bot: publicBot(store.bot(bot.id)!), task: wireTask(task, store.bot(bot.id)!.modelSelection) });

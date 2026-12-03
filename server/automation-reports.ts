@@ -1,6 +1,7 @@
-// A bot's automations report into the chat they belong to. A run still works in its own hidden conversation with a
-// fresh session; when it ends with something to say, its last reply lands in that chat as one bot message named after
-// the automation, and a run with nothing to tell writes nothing. A card a run waits on is copied there, and answering
+// A bot's automations work in its starred chat as its own turns there. A run that keeps a conversation of its own (a
+// webhook or an app's event, a read-and-draft run, one that delivers to the brief, one someone else wrote on a Cloud)
+// reports into that chat instead: when it ends with something to say, its last reply lands there as one bot message
+// named after the automation, and a run with nothing to tell writes nothing. A card a run waits on is copied there, and answering
 // the copy answers the run. Nothing is written into a chat while a turn runs or settles in it: a line waits for the
 // next flush, which the server runs whenever it releases what was queued behind a turn, ahead of that queue. A routine
 // that delivers to the brief posts no line: its answer goes to the brief, which reads it as a small JSON result.
@@ -294,7 +295,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
       const said = turnId ? store.activePath(run.threadId).findLast((message) => message.role === "bot" && message.kind === "text" && message.turnId === turnId) : replyOf(run);
       const reply = read(said);
       if (!reply.quiet) {
-        if (said?.text && SILENT_LINE.test(said.text.trim().split(/\r?\n/).at(-1) ?? "")) store.patchMessage(run.threadId, said.id, { text: reply.text });
+        if (said?.text && (reply.question !== undefined || SILENT_LINE.test(said.text.trim().split(/\r?\n/).at(-1) ?? ""))) store.patchMessage(run.threadId, said.id, { text: reply.text });
         return false;
       }
       if (said) store.patchMessage(run.threadId, said.id, { quietRun: true });
@@ -313,6 +314,11 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     speaksFor(run: RoutineRun): boolean {
       return run.target === "bot" && destination(run) !== null
         && (run.deliver === "brief" || (run.status !== "missed" && (run.status !== "failed" || Boolean(run.threadId))));
+    },
+    /** A bot's run works in this chat now, and its replies are its report. */
+    answersHere(threadId: string): boolean {
+      const run = deps.routines()?.runForThread(threadId);
+      return run?.target === "bot" && run.deliver !== "brief" && run.threadId === threadId && run.resultsThreadId === threadId;
     },
     /** This conversation is a run's own, and only its last reply reaches the chat the run reports to. */
     reportsElsewhere(threadId: string): boolean {

@@ -55,12 +55,14 @@ export function routineRunDefinition(routine: Routine): Pick<RoutineRun,
   };
 }
 
-/** A bot routine's run works in the chat it reports to, as any message there would. A webhook's payload, a room goal, a
- * run whose answer goes to the brief and a read-and-draft run keep a conversation of their own.
- * Security invariant: a read-and-draft run is confined by its conversation (server/read-and-draft.ts), so it never
- * joins one a person works in. */
-export function runAnswersInItsChat(run: Pick<RoutineRun, "target" | "triggerSource" | "resultsThreadId" | "deliver" | "access">): boolean {
-  return run.target === "bot" && run.triggerSource !== "webhook" && run.deliver !== "brief" && run.access !== "read-and-draft" && Boolean(run.resultsThreadId);
+/** A bot's run works in its starred chat, as any message there would. A room goal, a run whose answer goes to the brief, a
+ * read-and-draft run and a run of words from outside (a webhook, an app's event) keep a conversation of their own and
+ * report into that chat. A wait's follow-up and another routine's hand-on are the bot's own work and join it.
+ * Security invariant: a read-and-draft run is confined by its conversation (server/read-and-draft.ts), and outside words
+ * stay in the conversation they came into (server/host/outside-lineage.ts), so neither joins one a person works in. */
+export function runWorksInChat(run: Pick<RoutineRun, "target" | "triggerSource" | "eventSource" | "deliver" | "access">): boolean {
+  if (run.target !== "bot" || run.deliver === "brief" || run.access === "read-and-draft") return false;
+  return run.triggerSource !== "webhook" || run.eventSource === "wait" || run.eventSource === "routine";
 }
 
 /** The run worked in a conversation of its own, not one it joined, so that conversation stays the run's once it ends. */

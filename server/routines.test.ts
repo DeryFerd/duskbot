@@ -7,7 +7,7 @@ import type { GroupGoalRunStatus } from "../shared/group-goal-run.ts";
 import { runOutcome } from "../shared/usage-signals.ts";
 import { isRoutineProblemRun } from "../shared/routines.ts";
 import { ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED } from "./routine-execution.ts";
-import { ranApart, runAnswersInItsChat } from "./routine-run-definition.ts";
+import { ranApart, runWorksInChat } from "./routine-run-definition.ts";
 import { schedulerDueOf } from "./routine-due.ts";
 import { QUESTION_WAIT_MS } from "./routine-waits.ts";
 import {
@@ -1276,7 +1276,7 @@ describe("persistent routine results destinations", () => {
 
   it("gives the chat it joined back to the person once the run ends, where a run's own conversation stays the run's", async () => {
     const h = resultsHarness();
-    h.options.joinConversation = (run) => runAnswersInItsChat(run) ? run.resultsThreadId! : null;
+    h.options.joinConversation = (run) => runWorksInChat(run) ? run.resultsThreadId! : null;
     const routine = h.manager.create({ ...input(), resultsThreadId: "chosen" });
     h.manager.runNow(routine.id);
     await h.manager.tick();
@@ -1287,15 +1287,35 @@ describe("persistent routine results destinations", () => {
     expect(ranApart({ threadId: "own", resultsThreadId: "chosen" })).toBe(true);
   });
 
-  it("answers in its chat only for a bot routine that reports to one", () => {
-    const run = { target: "bot", triggerSource: "schedule", resultsThreadId: "main" } as const;
-    expect(runAnswersInItsChat(run)).toBe(true);
-    expect(runAnswersInItsChat({ ...run, triggerSource: "manual" })).toBe(true);
-    expect(runAnswersInItsChat({ ...run, triggerSource: "webhook" })).toBe(false);
-    expect(runAnswersInItsChat({ ...run, target: "room-goal" })).toBe(false);
-    expect(runAnswersInItsChat({ ...run, deliver: "brief" })).toBe(false);
-    expect(runAnswersInItsChat({ ...run, access: "read-and-draft" })).toBe(false);
-    expect(runAnswersInItsChat({ ...run, resultsThreadId: undefined })).toBe(false);
+  it("waits while the person's turn runs in the starred chat, then works there and reports there, with no conversation of its own", async () => {
+    const h = resultsHarness();
+    let busy = true;
+    h.options.joinConversation = () => "starred";
+    h.options.chatBusy = (_botId, threadId) => threadId === "starred" && busy;
+    const routine = h.manager.create(input());
+    const run = h.manager.runNow(routine.id)!;
+    await h.manager.tick();
+    expect(h.started).toEqual([]);
+    expect(h.manager.listRuns().find((one) => one.id === run.id)).toMatchObject({ status: "queued", deferredAt: expect.any(Number) });
+    busy = false;
+    await h.manager.tick();
+    expect(h.taskTitles).toEqual([]);
+    expect(h.started).toEqual([expect.objectContaining({ threadId: "starred" })]);
+    expect(h.manager.listRuns().find((one) => one.id === run.id)).toMatchObject({ status: "running", threadId: "starred", resultsThreadId: "starred" });
+  });
+
+  it("works in its chat only for a bot's own work, never for words from outside, the brief or read-and-draft", () => {
+    const run = { target: "bot", triggerSource: "schedule" } as const;
+    expect(runWorksInChat(run)).toBe(true);
+    expect(runWorksInChat({ ...run, triggerSource: "manual" })).toBe(true);
+    expect(runWorksInChat({ ...run, triggerSource: "webhook", eventSource: "wait" })).toBe(true);
+    expect(runWorksInChat({ ...run, triggerSource: "webhook", eventSource: "routine" })).toBe(true);
+    expect(runWorksInChat({ ...run, triggerSource: "webhook" })).toBe(false);
+    expect(runWorksInChat({ ...run, triggerSource: "webhook", eventSource: "app" })).toBe(false);
+    expect(runWorksInChat({ ...run, triggerSource: "webhook", eventSource: "job" })).toBe(false);
+    expect(runWorksInChat({ ...run, target: "room-goal" })).toBe(false);
+    expect(runWorksInChat({ ...run, deliver: "brief" })).toBe(false);
+    expect(runWorksInChat({ ...run, access: "read-and-draft" })).toBe(false);
   });
 
   it("does not route webhook or room-goal executions through bot results tasks", async () => {
@@ -4336,7 +4356,7 @@ describe("runs that report into a chat", () => {
     expect(h.taskTitles).toHaveLength(0);
   });
 
-  it("finds a conversation's live run before an older finished one", async () => {
+  it("finds a chat's live run before an older finished one, and none once the chat is the person's again", async () => {
     const h = harness();
     h.options.joinConversation = () => "chat";
     const routine = h.manager.create(input());
@@ -4347,7 +4367,7 @@ describe("runs that report into a chat", () => {
     await h.manager.tick();
     expect(h.manager.runForThread("chat")?.id).toBe(second.id);
     h.manager.handleRuntimeEvent(event("chat", "turn.completed"));
-    expect(h.manager.runForThread("chat")?.id).toBe(second.id);
+    expect(h.manager.runForThread("chat")).toBeNull();
     expect(first.id).not.toBe(second.id);
   });
 

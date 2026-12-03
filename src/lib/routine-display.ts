@@ -99,12 +99,3 @@ export function isLimitSkip(run: Pick<RoutineRun, "status" | "error">): boolean 
   if (run.status !== "missed" || !run.error) return false;
   return [t("server.allowance.held"), en["server.allowance.held"]].some((template) => templatePattern(template).test(run.error!));
 }
-
-/** False once the routine or webhook a run came from is known to be deleted; true while that is not known yet. */
-export function runOwnerExists(
-  ownerId: string,
-  known: { routines: readonly { id: string }[]; routinesLoadState: string; webhooks: readonly { id: string }[]; webhooksLoaded: boolean },
-): boolean {
-  if (known.routines.some((routine) => routine.id === ownerId) || known.webhooks.some((webhook) => webhook.id === ownerId)) return true;
-  return known.routinesLoadState !== "ready" || !known.webhooksLoaded;
-}

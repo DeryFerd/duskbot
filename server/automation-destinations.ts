@@ -1,7 +1,8 @@
-// Where an automation's runs report: the chat a routine chose, else the chat or room it was made in while that is open,
-// else the bot's main chat. On a Cloud home a chat the owner writes in never gets words they did not choose, so it stays
-// theirs: a routine someone else wrote, and every outside event, report into a chat of their own.
+// Where an automation's runs work and report: the bot's starred (main) chat, or the room a routine was made in while that
+// is open. On a Cloud home a chat the owner writes in never gets words they did not choose, so it stays theirs: a routine
+// someone else wrote, and every outside event, report into a chat of their own.
 import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
+import { runWorksInChat } from "./routine-run-definition.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import { threadTitleFrom, type Message, type Store, type TaskRecord } from "./store.ts";
 
@@ -11,6 +12,8 @@ export interface AutomationDestinationDeps {
   runs(): readonly Pick<RoutineRun, "webhookId" | "botId" | "resultsThreadId">[];
   /** A Team Cloud: a routine reports to the bot's shared chat, never into one person's chat a teammate could write it for. */
   team?: boolean;
+  /** Off a Cloud: only the owner can write routines here, or the owner wrote this one. */
+  ownersRoutine?(routineId: string): boolean;
   /** Only on a Cloud home. */
   cloud: {
     owner: string;
@@ -45,17 +48,15 @@ export function createAutomationDestinations(deps: AutomationDestinationDeps) {
     const conversation = store.groupTaskByThread(room.id, roomThread);
     return conversation && conversation.archivedAt === undefined ? roomThread : undefined;
   };
-  // the bot promises a routine made in a chat reports "here in this chat", so it does while that chat is open
-  const sourceChat = (routine: Pick<Routine, "id" | "name" | "botId" | "sourceThreadId">): string | undefined => {
+  /** The open room conversation a routine was made in: its runs report there, as the bot promised in that room. */
+  const sourceRoom = (routine: Pick<Routine, "id" | "botId" | "sourceThreadId">): string | undefined => {
     const bot = store.bot(routine.botId);
-    if (deps.team || !routine.sourceThreadId || !bot || bot.hidden) return undefined;
-    if (cloud && (cloud.opener(routine.id) !== cloud.owner || !cloud.ownersChat(routine.sourceThreadId))) return undefined;
-    const task = store.taskByThread(bot.id, routine.sourceThreadId);
-    if (task) return !task.routineRunId && task.archivedAt === undefined && !legacyResultsThread(routine.name, task) ? task.threadId : undefined;
+    if (deps.team || !routine.sourceThreadId || !bot || bot.hidden || store.taskByThread(bot.id, routine.sourceThreadId)) return undefined;
+    if (cloud && cloud.opener(routine.id) !== cloud.owner) return undefined;
     return openRoom(bot.id, routine.sourceThreadId);
   };
   return {
-    sourceChat,
+    sourceRoom,
     openRoom,
     /** The chat of its own an outside event's run reports into on a Cloud: never the person's, and never a wait's, which reports to the chat that set it. */
     eventChat(run: Pick<RoutineRun, "botId" | "routineName" | "resultsThreadId" | "eventSource">): string | undefined {
@@ -65,17 +66,28 @@ export function createAutomationDestinations(deps: AutomationDestinationDeps) {
     routine(routine: Routine, forceNew: boolean): { threadId: string; main?: true } | undefined {
       const bot = store.bot(routine.botId);
       const opener = cloud?.opener(routine.id);
+      const room = forceNew ? undefined : sourceRoom(routine);
+      if (room) return { threadId: room };
+      const main = bot && !bot.hidden ? deps.mainThread(bot.id) : undefined;
+      if (main && (!cloud || opener === cloud.owner)) return { threadId: main, main: true };
       // A routine outside work wrote reports nowhere a person already works, whatever chat it names.
       const chosen = !forceNew && opener !== CLOUD_OUTSIDE_KEY && routine.resultsThreadId && bot && !bot.hidden ? store.taskByThread(bot.id, routine.resultsThreadId) : undefined;
-      const main = bot && !bot.hidden ? deps.mainThread(bot.id) : undefined;
-      const mainAllowed = main && (!cloud || opener === cloud.owner);
-      const archivedSource = chosen?.threadId === routine.sourceThreadId && chosen?.archivedAt !== undefined;
-      if (chosen && !chosen.routineRunId && !archivedSource && !(mainAllowed && legacyResultsThread(routine.name, chosen))) return { threadId: chosen.threadId };
-      const source = forceNew ? undefined : sourceChat(routine);
-      if (source) return { threadId: source };
-      if (mainAllowed) return { threadId: main, main: true };
+      if (chosen && !chosen.routineRunId) return { threadId: chosen.threadId };
       const threadId = cloud ? chatOfItsOwn(routine.botId, routine.name, opener!) : undefined;
       return threadId ? { threadId } : undefined;
+    },
+    /** The starred chat a bot's run works in, as any turn there would, or undefined when it works apart and reports there.
+     * Security invariant: a chat's lineage and level belong to its person, so a run joins it only when the owner wrote the
+     * routine (on a Cloud the opener is the owner, and no guest wrote in that chat), never on a Team Cloud, and never for
+     * a run whose words came from outside (runWorksInChat). */
+    runChat(run: Pick<RoutineRun, "target" | "botId" | "routineId" | "triggerSource" | "eventSource" | "deliver" | "access" | "resultsThreadId">): string | undefined {
+      if (!runWorksInChat(run) || deps.team) return undefined;
+      const bot = store.bot(run.botId);
+      if (!bot || bot.hidden) return undefined;
+      if (run.resultsThreadId && !store.taskByThread(bot.id, run.resultsThreadId) && openRoom(bot.id, run.resultsThreadId)) return undefined;
+      if (cloud ? run.triggerSource === "webhook" || cloud.opener(run.routineId) !== cloud.owner : !deps.ownersRoutine?.(run.routineId)) return undefined;
+      const main = deps.mainThread(bot.id);
+      return main && (!cloud || cloud.ownersChat(main)) ? main : undefined;
     },
     event({ webhookId, webhookName, botId }: { webhookId: string; webhookName: string; botId: string }): string | undefined {
       const bot = store.bot(botId);

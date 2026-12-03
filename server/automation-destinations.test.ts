@@ -59,39 +59,55 @@ function home(tasks: Array<{ threadId: string; title: string; archivedAt?: numbe
   return createAutomationDestinations({ store, mainThread: () => "last-written", runs: () => [], cloud: null, team });
 }
 
-describe("where a routine made in a chat reports", () => {
+describe("where a bot's routine works and reports", () => {
   const made = { id: "r", name: "Stretch", botId: "bot", sourceThreadId: "set-here" } as Routine;
   const chats = [{ threadId: "set-here", title: "Planning" }, { threadId: "last-written", title: "Later" }];
 
-  it("reports to the chat it was set in, not the one the person last wrote in", () => {
-    expect(home(chats).routine(made, false)).toEqual({ threadId: "set-here" });
-    expect(home(chats).sourceChat(made)).toBe("set-here");
-  });
-
-  it("follows the main chat once the chat it was set in is archived or deleted, and again after it comes back", () => {
-    const archived = [{ ...chats[0], archivedAt: 1 }, chats[1]];
-    expect(home(archived).routine(made, false)).toEqual({ threadId: "last-written", main: true });
-    expect(home(archived).routine({ ...made, resultsThreadId: "set-here" }, false)).toEqual({ threadId: "last-written", main: true });
-    expect(home([chats[1]]).routine(made, false)).toEqual({ threadId: "last-written", main: true });
-    expect(home(chats).routine({ ...made, resultsThreadId: "set-here" }, false)).toEqual({ threadId: "set-here" });
-  });
-
-  it("keeps a chat chosen after it was made, and the main chat for one made in another bot's or a run's chat", () => {
-    expect(home(chats).routine({ ...made, resultsThreadId: "last-written" }, false)).toEqual({ threadId: "last-written" });
-    expect(home(chats).routine({ ...made, botId: "other" }, false)).toEqual({ threadId: "last-written", main: true });
-    expect(home([{ ...chats[0], routineRunId: "run" }, chats[1]]).routine(made, false)).toEqual({ threadId: "last-written", main: true });
-    expect(home(chats).routine({ ...made, sourceThreadId: undefined }, false)).toEqual({ threadId: "last-written", main: true });
+  it("reports to the starred chat, not the chat it was set in or one chosen before", () => {
+    expect(home(chats).routine(made, false)).toEqual({ threadId: "last-written", main: true });
+    expect(home(chats).routine({ ...made, resultsThreadId: "set-here" }, false)).toEqual({ threadId: "last-written", main: true });
+    expect(home(chats).sourceRoom(made)).toBeUndefined();
   });
 
   it("on a Team Cloud reports to the shared chat as before", () => {
     expect(home(chats, true).routine(made, false)).toEqual({ threadId: "last-written", main: true });
   });
 
-  it("on a Cloud, only for the owner's routine made in a chat no guest wrote in", () => {
+  it("on a Cloud, reports to the starred chat only for the owner's routine", () => {
     const owners = { ...made, sourceThreadId: "person-chat", resultsThreadId: undefined } as Routine;
-    expect(world("owner").destinations.routine(owners, false)).toEqual({ threadId: "person-chat" });
-    expect(world("owner").destinations.routine({ ...owners, sourceThreadId: "guest-chat" }, false)).toEqual({ threadId: "main", main: true });
-    expect(world("p_someone").destinations.sourceChat(owners)).toBeUndefined();
+    expect(world("owner").destinations.routine(owners, false)).toEqual({ threadId: "main", main: true });
+    expect(world("p_someone").destinations.routine(owners, false)).toEqual({ threadId: "made-1" });
+  });
+});
+
+describe("where a bot's run works", () => {
+  const run = { target: "bot", botId: "bot", routineId: "r", triggerSource: "schedule" } as const;
+  const owned = (ownersRoutine: boolean, team = false) => {
+    const store = { bot: () => ({ id: "bot" }), createTask: () => null, messagesFor: () => [], taskByThread: () => undefined, groupByThread: () => undefined } as unknown as AutomationDestinationDeps["store"];
+    return createAutomationDestinations({ store, mainThread: () => "starred", runs: () => [], cloud: null, team, ownersRoutine: () => ownersRoutine });
+  };
+
+  it("works in the starred chat for the owner's routine, a Run now, a wait's follow-up and a routine handing on", () => {
+    expect(owned(true).runChat(run)).toBe("starred");
+    expect(owned(true).runChat({ ...run, triggerSource: "manual" })).toBe("starred");
+    expect(owned(true).runChat({ ...run, triggerSource: "webhook", eventSource: "wait" })).toBe("starred");
+    expect(owned(true).runChat({ ...run, triggerSource: "webhook", eventSource: "routine" })).toBe("starred");
+  });
+
+  it("works apart for words from outside, read-and-draft, the brief, a room goal, someone else's routine and a Team Cloud", () => {
+    expect(owned(true).runChat({ ...run, triggerSource: "webhook" })).toBeUndefined();
+    expect(owned(true).runChat({ ...run, triggerSource: "webhook", eventSource: "app" })).toBeUndefined();
+    expect(owned(true).runChat({ ...run, access: "read-and-draft" })).toBeUndefined();
+    expect(owned(true).runChat({ ...run, deliver: "brief" })).toBeUndefined();
+    expect(owned(true).runChat({ ...run, target: "room-goal" })).toBeUndefined();
+    expect(owned(false).runChat(run)).toBeUndefined();
+    expect(owned(true, true).runChat(run)).toBeUndefined();
+  });
+
+  it("on a Cloud, works in the starred chat only for the owner's routine and only while no guest wrote there", () => {
+    expect(world("owner").destinations.runChat(run)).toBe("main");
+    expect(world("p_someone").destinations.runChat(run)).toBeUndefined();
+    expect(world("owner").destinations.runChat({ ...run, triggerSource: "webhook", eventSource: "wait" })).toBeUndefined();
   });
 });
 
