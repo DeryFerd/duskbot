@@ -26,8 +26,7 @@ import { captureCliTree, cliVersionReader, describeSpawnFailure, execCli, killCl
 import { CodexAppServerPool, codexSpawnKey, codexWarmEnabled, type CodexUsageTotal } from "./codex-app-server-pool.ts";
 import { codexLaunch, codexLaunchSlot, codexRpcTimeoutMs, keepStopping, RELAUNCH_EXIT_WAIT_MS, spawnHoldingSlot, tryCodexLaunchSlot } from "./codex-process.ts";
 import { isReservedMcpEnvEntry } from "../mcp-registry.ts";
-import { MCP_RESTART_ENV } from "../mcp-app-catalog.ts";
-import { DRY_RUN_NAME_ENV, DRY_RUN_UPSTREAM_ENV } from "../dry-run-mcp.ts";
+import { HARNESS_SET_MCP_ENV } from "../mcp-app-catalog.ts";
 
 import type {
   DriverCreateInput,
@@ -77,7 +76,6 @@ import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, directoryCallTarget } from "../m
 export { decodeCodexSelection, readCodexModelCatalog, STATIC_CODEX_MODELS } from "./codex-catalog.ts";
 
 const DRIVER_KIND = "codex";
-const HARNESS_SET_MCP_ENV = new Set([MCP_RESTART_ENV, DRY_RUN_NAME_ENV, DRY_RUN_UPSTREAM_ENV]);
 
 /** A warm app-server holds the turn's thread under other settings than this turn asks for. */
 class StaleWarmThread extends Error {}
