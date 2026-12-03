@@ -79,6 +79,8 @@ async function runModel(model: string): Promise<Result[]> {
         }
         const ms = Date.now() - (stopAt || started);
         const messages = (await api.call("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as Message[];
+        // the judge reads a document the bot made, not only its card
+        for (const m of messages.slice(before)) if (m.document?.id) m.documentText = String((await api.call("GET", `/api/bots/${bot.id}/documents/${m.document.id}`).catch(() => ({}))).content ?? "").slice(0, 6_000) || undefined;
         const shown = (from: number) => messages.slice(from).filter((m) => m.role === "bot").map(rowText).filter(Boolean);
         const output = item.followUps?.length
           ? messages.slice(before).filter((m) => m.role === "user" || m.role === "bot").map((m) => m.role === "user" ? `[person] ${m.text ?? ""}` : rowText(m)).filter(Boolean).join("\n---\n")

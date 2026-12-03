@@ -3,7 +3,7 @@
 import { gatewayFromEnv } from "../memory-eval/sandbox.ts";
 import type { Case } from "./cases.ts";
 
-export type Message = { id: string; role: string; kind?: string; text?: string; tool?: { name?: string; input?: string }; attachments?: Array<{ name?: string; mime?: string }>; document?: unknown };
+export type Message = { id: string; role: string; kind?: string; text?: string; tool?: { name?: string; input?: string }; attachments?: Array<{ name?: string; mime?: string }>; document?: { id?: string }; documentText?: string };
 
 /** what the person saw in one bot row: its words, plus the files and cards it carried, named for the judge */
 export function rowText(m: Message): string {
@@ -12,7 +12,7 @@ export function rowText(m: Message): string {
   if (m.kind === "app") return "[interactive app, shown working in the chat]";
   const parts = [m.text?.trim() ?? ""];
   for (const file of m.attachments ?? []) parts.push(`[file card: ${file.name ?? "file"}]`);
-  if (m.document) parts.push("[document card]");
+  if (m.document) parts.push(m.documentText ? `[document card, its text:]\n${m.documentText}\n[end of document]` : "[document card]");
   if (m.kind && m.kind !== "text") parts.push(`[${m.kind} card]`);
   return parts.filter(Boolean).join(" ");
 }
