@@ -16,9 +16,9 @@ function storage(): Storage | undefined {
 export function readShowPeerReplies(): boolean {
   if (sessionChoice !== undefined) return sessionChoice;
   try {
-    return storage()?.getItem(SHOW_PEER_REPLIES_KEY) !== "0";
+    return storage()?.getItem(SHOW_PEER_REPLIES_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -56,5 +56,5 @@ export function setShowPeerReplies(enabled: boolean): void {
 }
 
 export function useShowPeerReplies(): boolean {
-  return useSyncExternalStore(subscribe, readShowPeerReplies, () => true);
+  return useSyncExternalStore(subscribe, readShowPeerReplies, () => false);
 }

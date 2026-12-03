@@ -47,14 +47,16 @@ afterEach(() => {
 });
 
 describe("bot-to-bot reply visibility", () => {
-  it("defaults on and ignores malformed values without writing anything", async () => {
+  it("defaults folded and ignores malformed values without writing anything", async () => {
     const preference = await import("./peer-replies-preference");
-    expect(preference.useShowPeerReplies()).toBe(true);
-    expect(hook.serverSnapshot!()).toBe(true);
-    for (const value of ["", "false", "broken", "1"]) {
+    expect(preference.useShowPeerReplies()).toBe(false);
+    expect(hook.serverSnapshot!()).toBe(false);
+    for (const value of ["", "false", "broken", "0", "true"]) {
       local.setItem(preference.SHOW_PEER_REPLIES_KEY, value);
-      expect(preference.useShowPeerReplies()).toBe(true);
+      expect(preference.useShowPeerReplies()).toBe(false);
     }
+    local.setItem(preference.SHOW_PEER_REPLIES_KEY, "1");
+    expect(preference.useShowPeerReplies()).toBe(true);
     local.setItem.mockClear();
     preference.useShowPeerReplies();
     expect(local.setItem).not.toHaveBeenCalled();
@@ -111,13 +113,17 @@ describe("bot-to-bot reply visibility", () => {
     storageEvent(preference.SHOW_PEER_REPLIES_KEY, memoryStorage());
     expect(listener).toHaveBeenCalledOnce();
 
-    local.clear();
-    storageEvent(null);
+    local.setItem(preference.SHOW_PEER_REPLIES_KEY, "1");
+    storageEvent(preference.SHOW_PEER_REPLIES_KEY);
     expect(listener).toHaveBeenCalledTimes(2);
     expect(hook.snapshot!()).toBe(true);
+    local.clear();
+    storageEvent(null);
+    expect(listener).toHaveBeenCalledTimes(3);
+    expect(hook.snapshot!()).toBe(false);
     unsubscribe();
     storageEvent(null);
-    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenCalledTimes(3);
   });
 
   it.each(["getter", "read", "write", "missing"])("keeps the choice usable when storage fails at %s", async (failure) => {
@@ -130,6 +136,8 @@ describe("bot-to-bot reply visibility", () => {
       if (failure === "read") local.getItem.mockImplementation(() => { throw new Error("blocked"); });
     }
     const preference = await import("./peer-replies-preference");
+    expect(preference.useShowPeerReplies()).toBe(false);
+    preference.setShowPeerReplies(true);
     expect(preference.useShowPeerReplies()).toBe(true);
     preference.setShowPeerReplies(false);
     expect(preference.useShowPeerReplies()).toBe(false);
