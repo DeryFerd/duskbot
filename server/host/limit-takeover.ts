@@ -151,7 +151,8 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     return null;
   };
 
-  /** Its provider failed a turn on this model before the turn did anything: until when it is skipped. */
+  /** Its provider failed a turn on this model before the turn did anything: until when it is skipped as a backup. The
+   * model's own next turn still tries it first. */
   const holdProvider = (selection: ModelSelection): number => {
     const until = now() + PROVIDER_FAILURE_HOLD_MS;
     providerHolds.set(modelKey(selection), until);
@@ -289,13 +290,12 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     heldAtStart(bot: ThreadBot, selection: ModelSelection, recovering = false, threadId?: string): { scope: TakeoverScope; resetsAt?: number } | null {
       const engineUntil = deps.blockedUntil(selection.instanceId);
       const model = engineUntil === null ? modelHeld(selection) : null;
-      const providerUntil = engineUntil === null && !model ? providerHeldUntil(selection) : null;
-      const scope: TakeoverScope | null = engineUntil !== null ? "engine" : model ? model.scope : providerUntil !== null ? "provider"
+      const scope: TakeoverScope | null = engineUntil !== null ? "engine" : model ? model.scope
         : signedOutHeld(selection.instanceId) ? "signed-out" : null;
       if (!scope) return null;
       const carries = (deps.enabled?.() ?? true) && backups(bot.id, selection, scope, approvalModeFor(bot), threadId).length > 0;
       if (!carries && !(recovering && scope !== "signed-out")) return null;
-      const resetsAt = scope === "engine" ? deps.resetAt?.(selection.instanceId) ?? undefined : scope === "provider" ? providerUntil ?? undefined : model?.resetsAt;
+      const resetsAt = scope === "engine" ? deps.resetAt?.(selection.instanceId) ?? undefined : model?.resetsAt;
       return { scope, ...(resetsAt && resetsAt > now() ? { resetsAt } : {}) };
     },
     /** Every runtime event of a bot's thread, with the model its turn ran on: a model's own limit holds that model, a

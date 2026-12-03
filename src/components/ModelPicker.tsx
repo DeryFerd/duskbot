@@ -302,7 +302,7 @@ export function ModelPicker({
     target?.scrollIntoView?.({ block: "nearest" });
   }, [open, placement]);
 
-  const selection = bot.modelSelection;
+  const selection = threadId ? answeringModel(state.bots.find((candidate) => candidate.id === bot.id) ?? bot, threadId, bot.modelSelection) : bot.modelSelection;
   const refocusAfterPick = useRefocusAfterPick(menuRef, open, selection, query);
   useEffect(() => setRefreshFailedId(null), [state.instances]);
   // the bot's own engine stays in view whatever it is, so its model never reads as missing

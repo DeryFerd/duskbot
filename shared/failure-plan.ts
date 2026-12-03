@@ -9,7 +9,7 @@ export type FailureKind = FailedReplyReason | "claude_update" | "place" | "resta
 
 /** The named kinds a person tells failures apart by. Every FailureKind is one of these, and each has one plain
  * sentence and one button; a usage limit is a notice, never an error. */
-export type ErrorKind = "signed_out" | "key_rejected" | "out_of_credit" | "usage_limit" | "plan" | "busy" | "no_reply" | "model" | "chat_full"
+export type ErrorKind = "signed_out" | "key_rejected" | "out_of_credit" | "usage_limit" | "plan" | "busy" | "no_reply" | "model" | "region" | "chat_full"
   | "ai_setup" | "folder" | "no_ai" | "computer" | "repeating" | "interrupted" | "refused" | "other";
 
 export const ERROR_KIND_OF: Readonly<Record<FailureKind, ErrorKind>> = {
@@ -27,6 +27,7 @@ export const ERROR_KIND_OF: Readonly<Record<FailureKind, ErrorKind>> = {
   cli_exit: "no_reply",
   model_not_found: "model",
   bad_request: "model",
+  region_blocked: "region",
   context: "chat_full",
   session_lost: "chat_full",
   cli_missing: "ai_setup",
@@ -85,6 +86,7 @@ export const FAILURE_PLANS: Readonly<Record<ErrorKind, FailurePlan>> = {
   busy: { heal: ["retry", "backup"], action: "retry", instead: "switch_ai", line: "Your AI is busy right now. Try again in a moment." },
   no_reply: { heal: ["retry", "backup"], action: "retry", instead: "switch_ai", line: "Your AI didn't reply. Try again." },
   model: { heal: ["backup"], action: "switch_ai", instead: "retry", line: "Your AI couldn't answer with this model. Pick another model for this bot." },
+  region: { heal: ["backup"], action: "switch_ai", line: "This model's provider doesn't serve the region your bot runs in. Choose another model to keep going." },
   chat_full: { heal: [], action: "new_chat", instead: "switch_ai", line: "Your AI can't keep going in this chat. Start a new chat to carry on." },
   ai_setup: { heal: ["backup"], action: "set_up_engine", line: "Your AI isn't ready where this bot runs. Set it up again to keep going." },
   no_ai: { heal: [], action: "connect_ai", after: "retry", line: "The free backup is busy. Connect an AI you already use to keep chatting." },
@@ -105,6 +107,8 @@ const SIGNED_OUT_WORDS = /not logged in|logged out|\/login|not signed in|sign in
 const USAGE_WORDS = /usage limit|limit reached|hit your [\w' -]{0,30}limit/i;
 const SESSION_LOST_WORDS = /\bNo conversation found with session ID\b/i;
 const CREDIT_WORDS = /out of credits?|payment required|insufficient (?:funds|balance|credits?)/i;
+// a provider that serves no requests from where the AI runs (server/drivers/retry.ts REGION_BLOCKED)
+const REGION_WORDS = /\bHTTP 451\b|\blocation_blocked\b|\bunsupported_country(?:_region_territory)?\b|\b(?:not|isn['’]t) (?:available|supported) in your (?:location|region|country)\b/i;
 const RATE_WORDS = /\b429\b|rate.?limit|too many requests/i;
 const BUSY_WORDS = /overloaded|\b529\b|\b503\b|capacity|service unavailable/i;
 const SLOW_WORDS = /timeout|timed out|ETIMEDOUT/i;
@@ -143,6 +147,7 @@ export function rowFailureKind(tool: Pick<FailedTurnTool, "name" | "reason" | "s
     : tool.limitResetsAt || USAGE_WORDS.test(cause) ? "usage_limit"
     : tool.setup && SIGNED_OUT_WORDS.test(cause) ? "signed_out"
     : SESSION_LOST_WORDS.test(cause) ? "session_lost"
+    : REGION_WORDS.test(cause) ? "region_blocked"
     : RATE_WORDS.test(cause) ? "rate_limit"
     : BUSY_WORDS.test(cause) ? "overloaded"
     : SLOW_WORDS.test(cause) ? "timeout"

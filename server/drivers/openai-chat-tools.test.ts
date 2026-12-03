@@ -256,6 +256,24 @@ describe("falling back mid-turn to the bot's backup AI", () => {
     expect(alone.recorder.events.find((event) => event.type === "runtime.error")).toMatchObject({ message: expect.stringContaining("429") });
   });
 
+  it("moves a turn its provider refuses for its region (HTTP 451 location_blocked) to the backup at once, and every turn tries its own model first", async () => {
+    const backup = await backupAi((_body, response) => answer(response, "Answered by the backup."));
+    const blocked = "Dagon Inference is not available in your location. Business in the EU or UK? Email eu@example.invalid. (location_blocked)";
+    const f = await fixture((_body, response) => refuse(response, 451, blocked));
+    await f.start({ approvalMode: "full", chatBackups: () => [backup.backup] });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    // no retry of the refused route: one request, then the backup
+    expect(f.requests).toHaveLength(1);
+    expect(backup.seen).toHaveLength(1);
+    expect(f.recorder.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "Answered by the backup." }));
+    expect(f.recorder.events.some((event) => event.type === "runtime.error")).toBe(false);
+    const again = await fixture((_body, response) => refuse(response, 451, blocked));
+    await again.start({ approvalMode: "full", chatBackups: () => [backup.backup] });
+    expect(await again.completed()).toMatchObject({ ok: true });
+    expect(again.requests).toHaveLength(1);
+    expect(backup.seen).toHaveLength(2);
+  });
+
   it("never falls back once the reply has started showing, nor on a provider's safety block", async () => {
     const backup = await backupAi((_body, response) => answer(response));
     const blocked = await fixture((_body, response) => refuse(response, 400, "Your request was flagged by our content policy (content_policy_violation)"));

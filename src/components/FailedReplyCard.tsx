@@ -52,6 +52,10 @@ export function useTrailingRows(messages: readonly Message[], live = true): Trai
   return useMemo(() => live ? trailingRows(messages) : null, [messages, live]);
 }
 
+function modelLabel(engine: { models: { options: readonly { id: string; label?: string }[] } } | undefined, model: string | undefined): string {
+  return engine?.models.options.find((option) => option.id === model)?.label || model || t("failedReply.yourAi");
+}
+
 export function foldedNoticeIds(rows: TrailingRows | null): ReadonlySet<string> {
   return new Set(rows?.notices.map((m) => m.id) ?? []);
 }
@@ -245,7 +249,7 @@ export function FailedReplyCard({ rows, group = false, botId: ownBotId, threadId
       if (action === "open_folder") return leadBotId ? { label: t("botPanel.page.folder"), onClick: () => openBotSettings(dispatch, "access", { botId: leadBotId, page: "folder" }) } : null;
       if (action === "set_up_engine") return { label: t("failedReply.setUp", { engine: engineName }), onClick: () => dispatch(openEngines) };
       if (action === "new_chat") return !group && leadBotId ? { label: t("failedReply.newChat"), onClick: () => { close(); dispatch({ type: "newTask", botId: leadBotId }); } } : null;
-      if (action === "switch_ai") return leadBotId ? { label: t("chat.rescue.switchAi"), onClick: () => openBotSettings(dispatch, "model", { botId: leadBotId }) } : null;
+      if (action === "switch_ai") return leadBotId ? { label: t(lead.kind === "region_blocked" ? "failedReply.chooseModel" : "chat.rescue.switchAi"), onClick: () => openBotSettings(dispatch, "model", { botId: leadBotId }) } : null;
       return null;
     };
     const plan = failurePlan(lead.kind);
@@ -263,7 +267,9 @@ export function FailedReplyCard({ rows, group = false, botId: ownBotId, threadId
   const limited = lead.kind === "usage_limit";
   const limitAi = lead.engine ? providerName(lead.engine) : t("failedReply.limitHold.anAi");
   const title = limited ? (tool.limitResetsAt ? t("failedReply.limitHit", { ai: limitAi, time: resetTime(tool.limitResetsAt) }) : t("failedReply.limitHitUnknown", { ai: limitAi }))
-    : lead.kind === "blocker" ? t("chat.blocker.title") : failedReplyTitle(items.map((item) => item.bot?.name ?? item.message.from?.name ?? ""), group);
+    : lead.kind === "blocker" ? t("chat.blocker.title")
+    : lead.kind === "region_blocked" && !group ? t(onServer ? "failedReply.regionTitleServer" : "failedReply.regionTitle", { model: modelLabel(lead.engine, lead.bot?.modelSelection.model) })
+    : failedReplyTitle(items.map((item) => item.bot?.name ?? item.message.from?.name ?? ""), group);
   return (
     <div className="mb-2 w-full px-5" data-failed-reply="" {...(limited ? { "data-limit-notice": "" } : {})}>
       <ChatErrorCard

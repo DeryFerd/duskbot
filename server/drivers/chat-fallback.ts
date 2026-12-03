@@ -27,7 +27,7 @@ export interface ChatBackup {
 }
 
 const MOVES: ReadonlySet<string> = new Set(["rate_limited", "quota", "overloaded", "server_error", "connection_reset", "timeout", "auth",
-  "unknown_model", "not_found", "invalid_request"]);
+  "unknown_model", "not_found", "invalid_request", "region_blocked"]);
 
 /** A request its provider refused or never answered, which ran nothing and may go through on another AI: a limit, an
  * outage, a key or model the provider turned down. A provider's safety block, or the model's own reply, never moves. */
@@ -38,7 +38,7 @@ export function movesToBackup(error: unknown): boolean {
 
 const REFUSED_CONTENT = /content[_ ]?(?:policy|filter|management)|moderation|flagged|safety|prohibited|violat/i;
 
-export const backupNotice = (from: string, to: string): string => `${from} didn't answer, so ${to} is carrying on with this reply.`;
+export const backupNotice =(from: string, to: string): string => `${from} didn't answer, so ${to} is carrying on with this reply.`;
 
 /** The backups still untried for this turn, read once, on the first failure that needs one. */
 export class TurnBackups {
