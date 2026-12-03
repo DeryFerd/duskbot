@@ -387,11 +387,11 @@ async function fetchProviderForLogin(
     return errorRow(account, signInAgain(account.driver));
   }
 
-  let outcome = await fetchSignedIn(account, { ...credential, token }, loginKey, now, deps);
+  let outcome = await fetchSignedIn(account, { ...credential, token }, now, deps);
   if (outcome.kind === "auth" && credential.refreshToken && credential.store) {
     const renewed = await tryRenewCredential({ ...credential, token }, true, deps);
     if (renewed.status === "renewed" && renewed.token !== token) {
-      outcome = await fetchSignedIn(account, { ...credential, token: renewed.token }, loginKey, now, deps);
+      outcome = await fetchSignedIn(account, { ...credential, token: renewed.token }, now, deps);
     }
   }
 
@@ -416,7 +416,6 @@ async function fetchProviderForLogin(
 async function fetchSignedIn(
   account: PlanAccount,
   credential: PlanCredential & { token: string },
-  loginKey: string,
   now: number,
   deps: PlanUsageDeps,
 ): Promise<ProviderOutcome> {
