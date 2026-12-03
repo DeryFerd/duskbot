@@ -84,7 +84,6 @@ export interface JobsHostDeps extends Omit<LaunchDeps, "secret"> {
   wrote(bot: BotRecord, threadId: string): void;
   notify(notification: Notification | null): void;
   routines(): Pick<RoutineManager, "enqueueWebhook" | "mergeIntoQueuedRun">;
-  cloudHome: boolean;
   limits?: Partial<JobLimits>;
   now?: () => number;
   log?: (line: string) => void;
@@ -197,7 +196,7 @@ export function createJobsHost(deps: JobsHostDeps) {
     const routines = deps.routines();
     const merged = routines.mergeIntoQueuedRun(webhookId, delivery.id, (prompt) => mergeEventBlock(prompt, jobBlock(job, delivery)));
     if (merged) return;
-    const chat = !deps.cloudHome && deps.directChat(job.botId, job.threadId) ? job.threadId : undefined;
+    const chat = deps.directChat(job.botId, job.threadId) ? job.threadId : undefined;
     routines.enqueueWebhook({
       webhookId, webhookName: job.label, prompt: jobRunPrompt(job, delivery), botId: job.botId, runOn: "maus",
       deliveryId: delivery.id, receivedAt: delivery.at, eventSource: "job", ...(chat ? { resultsThreadId: chat } : {}),
@@ -306,10 +305,9 @@ export function createJobsHost(deps: JobsHostDeps) {
     try {
       const { job, replaced } = supervisor.start(spec);
       ctx.started?.(job.id);
-      const where = deps.cloudHome ? " On this cloud its runs report in a chat of their own named after it." : "";
       const text = [
         `${replaced ? "Replaced and started" : "Started"} background job ${job.label} (id ${job.id}). It keeps running after this turn and starts again by itself if it stops with an error or this computer restarts.`,
-        `Each \`dusk-notify "<text>"\` it runs wakes you with that text and your on_notify instructions; \`dusk-notify --tell "<text>"\` posts the text in this chat as is.${where}`,
+        `Each \`dusk-notify "<text>"\` it runs wakes you with that text and your on_notify instructions; \`dusk-notify --tell "<text>"\` posts the text in this chat as is.`,
         "Check it once in a few seconds with action logs, then tell the person in one sentence what it watches and when they'll hear from you; do not keep checking.",
         ...(telegram ? [TELEGRAM_NOTE] : []),
       ].join(" ");

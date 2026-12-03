@@ -12,7 +12,6 @@ export interface WaitHostDeps {
   wrote(bot: BotRecord, threadId: string): void;
   notify(notification: Notification | null): void;
   enqueue(input: Parameters<RoutineManager["enqueueWebhook"]>[0]): { id: string };
-  cloudHome: boolean;
   now?: () => number;
 }
 
@@ -68,7 +67,7 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
         deliveryId: wait.id,
         receivedAt: now(),
         eventSource: "wait",
-        ...(deps.cloudHome ? {} : { resultsThreadId: wait.threadId }),
+        resultsThreadId: wait.threadId,
       });
     },
     showCard(wait) {

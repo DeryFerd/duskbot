@@ -235,10 +235,9 @@ describe("a Team Cloud", () => {
     expect(told).toHaveLength(1);
     await finish(scout.id);
     const bots = (await team.as(ada, "GET", "/api/bots")).body.bots as any[];
-    const results = bots.find((bot) => bot.id === scout.id).tasks.find((task: any) => task.title === "Follow-up hook · Results");
-    expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "person-line-in-results", threadId: results.threadId })).status).toBe(202);
-    expect(confined(await turnWith("person-line-in-results"))).toBe(true);
-    await finish(scout.id);
+    const listed = bots.find((bot) => bot.id === scout.id).tasks.filter((task: any) => !task.background && !task.routineRunId);
+    expect(listed.map((task: any) => task.title), "no results chat made for the outside event").not.toContain("Follow-up hook · Results");
+    expect(listed.map((task: any) => task.threadId)).not.toContain(thread);
   }, hostTimeout(120_000));
 
   it("keeps a person's own new conversation with the same bot at the bot's level, without its brief reading outside work", async () => {

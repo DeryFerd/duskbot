@@ -14,7 +14,8 @@ import type { RoutineManager, RoutineRun } from "./routines.ts";
 import { serverLine } from "./server-lines.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
 import { hostTimeZone } from "./turn-clock.ts";
-import { AUTHORITY, fromNote, routineWho } from "./provenance-label.ts";
+import { AUTHORITY, botWho, fromNote, routineWho, webhookWho } from "./provenance-label.ts";
+import { createBackgroundReports } from "./background-threads.ts";
 
 const NEEDS_INPUT = /^\s*needs input:\s*/i;
 
@@ -67,7 +68,13 @@ export function recoveredText(name: string, at: number, language?: string): stri
 }
 
 /** How the chat's own session reads an automation's line: as its own report, named and dated. */
+const APART_WHO: Partial<Record<AutomationLine["trigger"], (name: string) => string>> = {
+  teammate: (name) => `your work for ${botWho(name)}`, api: () => "a Bot API caller's ask", post: (name) => webhookWho(name), thread: (name) => `your own thread ${JSON.stringify(name)}`,
+};
+
 export function automationContextText(line: AutomationLine, at: number, text: string): string {
+  const apart = APART_WHO[line.trigger];
+  if (apart) return `${fromNote(apart(line.name), `${line.copyOf ? "asked" : "reported"} at ${localTime(at)}`, AUTHORITY.info)}\n${text}`;
   const what = line.partial ? "was partly done" : line.failed ? "could not finish" : line.needsYou ? "asked" : line.recovered ? "recovered" : "reported";
   return `${fromNote(routineWho(line.name), `run, ${what} at ${localTime(at)}`, AUTHORITY.info)}\n${text}`;
 }
@@ -114,6 +121,10 @@ export interface AutomationReportDeps {
   brief?(run: RoutineRun, turnId?: string): void;
   /** The language a line in this conversation is written in (server/server-lines.ts); absent, English. */
   threadLanguage?(threadId: string): string | undefined;
+  /** The bot's starred chat, where a thread it works in apart reports (server/background-threads.ts). */
+  mainThread?(botId: string): string | undefined;
+  /** Security invariant: see BackgroundReportDeps.mayReport. */
+  apartMayReport?(threadId: string): boolean;
 }
 
 export function createAutomationReports(deps: AutomationReportDeps) {
@@ -121,6 +132,8 @@ export function createAutomationReports(deps: AutomationReportDeps) {
   const waiting = new Map<string, Waiting>();
   let resumed = false;
   let flushing = false;
+  const background = deps.mainThread ? createBackgroundReports({ store, mainThread: deps.mainThread, mayReport: (threadId) => deps.apartMayReport?.(threadId) ?? true, busy: deps.busy, wrote: deps.wrote, notify: deps.notify,
+    waitingCardText: (message, threadId) => waitingCardText(message, deps.threadLanguage?.(threadId)) }) : null;
 
   const destination = (run: RoutineRun): { bot: BotRecord; threadId: string; room?: true } | null => {
     const bot = run.resultsThreadId && run.resultsThreadId !== run.threadId ? store.bot(run.botId) : undefined;
@@ -239,6 +252,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
         }
       }
       for (const [key, line] of waiting) if (write(line)) waiting.delete(key);
+      background?.flush();
     } finally {
       flushing = false;
     }

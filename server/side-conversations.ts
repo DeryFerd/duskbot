@@ -1,12 +1,13 @@
 // A bot keeps one long main conversation; a conversation the person starts beside it (/new, New conversation) is a side
 // one: writing in it never makes it main (main-thread.ts), and one left without a word written is archived, not kept.
+import { apartThread } from "../shared/wire.ts";
 import type { Store } from "./store.ts";
 
 type SideStore = Pick<Store, "tasks" | "patchTask" | "activePath">;
 
 /** Whether a conversation the person starts now is a side one: they already have another open conversation here. */
 export function startsSideConversation(store: Pick<Store, "tasks">, botId: string, exceptThreadId?: string): boolean {
-  return store.tasks(botId).some((task) => task.threadId !== exceptThreadId && !task.routineRunId && task.archivedAt === undefined && !task.openedBy);
+  return store.tasks(botId).some((task) => task.threadId !== exceptThreadId && !apartThread(task) && task.archivedAt === undefined && !task.openedBy);
 }
 
 /** Marks a conversation the person just started as a side one when they already have another open conversation here. */

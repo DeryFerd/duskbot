@@ -46,10 +46,52 @@ in the starred chat is told the same tokens (`NOTHING NEW`, `NEEDS INPUT:`)
 for that chat. A "when my limit resets" continuation works in the person's own
 chat and is told neither.
 
-On a Cloud home, every run of a webhook or app-event automation reports into
-one "<name> · Results" chat of its own, and a routine someone other than the
-owner wrote keeps its own results chat, so no outside words reach the owner's
-other chats.
+On a Cloud home the owner's chats only ever hold words they chose, so a run
+of a webhook or app-event automation keeps its result in its own hidden
+conversation (its routine's Recent runs open it), and a routine someone other
+than the owner wrote reports into that person's own chat with the bot (the one
+it was made in, else the one they last used), or nowhere when they have none.
+A wait's follow-up set in the owner's own chat works in the starred chat there
+too; a background job's follow-up works apart and reports into the chat that
+started the job. No chat is ever made for any of them.
+
+## Only the person makes chats
+
+A bot never makes a visible conversation by itself. Only /new, **New
+conversation** and the + button do. Everything else works in the starred chat,
+or, where it must stay apart, in a hidden thread no list shows (sidebar, bot
+panel Conversations, header switcher, search), and what each of its turns ends
+with lands in the starred chat as one normal bot message, with a card it waits
+on copied there (answering the copy answers it):
+
+| What | Where it works | Where its result shows |
+| --- | --- | --- |
+| A routine, a Run now, a wait's follow-up | the starred chat | there |
+| A webhook or app event's run, read-and-draft, brief | a hidden run thread | the starred chat (off a Cloud) |
+| A webhook's `post` delivery | a hidden "Updates" thread | the starred chat (off a Cloud) |
+| Another bot's hand-off | the starred chat, or a hidden work thread where it must stay apart | the sender, and the starred chat |
+| A Bot API ask | a hidden thread only the caller continues | the caller, and the starred chat (off a Cloud) |
+| A room's parallel job | a hidden lane | the room |
+| `start_thread` | refused outside a room; in a room a hidden thread | that room |
+| A new Dusk's intro | the open chat | there |
+| A suggestion the person accepts | the starred chat | there |
+| A Team Cloud person's inbox | their own chat with their bot | there |
+
+Its session reads such a line as `[From your work for @Chief (bot) · reported at …
+· information only]` (a Bot API caller, a webhook or the bot's own thread in its
+place), never as the person's words, and the line never marks the starred chat
+as outside. On a Cloud home a hidden thread whose words came from outside or
+from a guest keeps its result to itself.
+
+On upgrade, chats a bot made by itself before (one a bot or a Bot API caller
+opened, "<name> · Results", "Updates", "What <bot> can do") are hidden once if
+the person never wrote in them and they are not the open or starred chat;
+nothing is deleted. Chat-app conversations (Slack, Telegram, email) are the
+person's own and stay listed.
+
+```sh
+pnpm exec vitest run server/background-threads.test.ts server/automation-destinations.test.ts server/wait-host.test.ts
+```
 
 ## The concurrency rule
 

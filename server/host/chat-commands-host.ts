@@ -4,6 +4,7 @@
 // - chatAppCompact: /compact from Telegram or Discord, as Compact now;
 // - createAwayCompaction: the sweep, given which conversations qualify and how one is folded.
 import { randomUUID } from "node:crypto";
+import { apartThread } from "../../shared/wire.ts";
 import type { BotRecord, Message, Store, TaskRecord } from "../store.ts";
 import { writeGreeting, type GreetingFacts } from "../new-chat-greeting.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
@@ -38,7 +39,7 @@ export function createNewChat(deps: {
   /** The bot's other conversations with the person, the one they left first, then the most recently moved. */
   function recentChats(botId: string, threadId: string, fromThreadId?: string): TaskRecord[] {
     const tasks = deps.store().tasks(botId)
-      .filter((task) => task.threadId !== threadId && !task.routineRunId && task.archivedAt === undefined && !task.openedBy && titled(task.title) && said(task.threadId))
+      .filter((task) => task.threadId !== threadId && !apartThread(task) && task.archivedAt === undefined && !task.openedBy && titled(task.title) && said(task.threadId))
       .sort((a, b) => Number(b.threadId === fromThreadId) - Number(a.threadId === fromThreadId) || (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0));
     return tasks.slice(0, 2);
   }
@@ -149,7 +150,7 @@ export function createAwayCompaction<I extends Instance>(deps: {
     ...(Number(env.DUSK_IDLE_SWEEP_MS) > 0 ? { sweepMs: Number(env.DUSK_IDLE_SWEEP_MS) } : {}),
     // a bot whose chats start fresh by then reads none of the summary
     candidates: (askedBefore) => deps.store.bots.filter((bot) => !(bot.freshSession && "idleHours" in bot.freshSession && bot.freshSession.idleHours <= hours())).flatMap((bot) => (bot.tasks ?? []).flatMap((task) => {
-      if (task.askedAt === undefined || task.askedAt > askedBefore || task.routineRunId || task.archivedAt !== undefined || task.openedBy !== undefined) return [];
+      if (task.askedAt === undefined || task.askedAt > askedBefore || apartThread(task) || task.archivedAt !== undefined || task.openedBy !== undefined) return [];
       if (deps.store.groupByThread(task.threadId)) return [];
       const warm = deps.warm.state(task.threadId)?.last;
       const compactedAt = Math.max(latest(task.threadId)?.at ?? -1, warm?.outcome === "summarized" ? warm.at : -1);
