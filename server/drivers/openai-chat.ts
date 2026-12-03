@@ -13,7 +13,7 @@ import { ASK_USER_TOOL, ASK_USER_TOOL_DEFINITION, askQuestionSummary, parseAskQu
 import { allowsTool, parseToolScope } from "../../shared/tool-scope.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { toolDetailPreview } from "../tool-summary.ts";
-import { ChatToolSessionError, chatToolNotices, mountChatTools, type ChatToolDefinition, type ChatToolSession, type ChatToolResult } from "./chat-mcp-tools.ts";
+import { ChatToolMountError, ChatToolSessionError, chatToolNotices, mountChatTools, type ChatToolDefinition, type ChatToolSession, type ChatToolResult } from "./chat-mcp-tools.ts";
 import { noteToolBudget } from "../tool-budgets.ts";
 import { assertImageTransport, chatImageBudget, chatToolImages, chatUserContent, type ChatContentPart } from "./chat-images.ts";
 import { trimBrowserContext } from "./chat-context-trim.ts";
@@ -553,7 +553,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     emit({ ...base(turn.threadId, turnId), type: "session.started", sessionId: null, model });
 
     void (async () => {
-      let tools: ChatToolSession | undefined;
+      let tools: ChatToolSession | undefined, mounting = false;
       const usage: Usage = { input: 0, output: 0 };
       let hasUsage = false;
       let ok = false;
@@ -577,8 +577,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         if (!model.trim()) { await options.refreshModels?.().catch(() => {}); model = options.models().default; }
         if (!model.trim()) throw new ChatProtocolError(unavailableModelMessage("", options.models().options.map((option) => option.id)), "model_not_set");
         const parsed = parseToolScope(turn.toolScope);
-        if (!parsed.ok) throw new Error(parsed.error);
-        const scope = parsed.scope;
+        if (!parsed.ok) throw new ChatToolMountError(parsed.error, "tool_scope_invalid");
+        const scope = parsed.scope; mounting = true;
         tools = await mountChatTools(options.tools === false ? undefined : turn.integrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs,
           toolSchemaProfileFor({ url: options.apiUrl, model }), turn.cwd ?? turn.toolResultFolder, safeText);
         noteToolBudget(turn.botId, tools.budget); gates.mount(tools.definitions.map((definition) => definition.function.name), turn.automationRun);
@@ -884,7 +884,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         if (!ok) throw stoppedAfter(`${MAX_CHAT_ROUNDS} steps`);
       } catch (value) {
         stopReason = abort.signal.aborted ? "interrupted" : stopReason ?? "error";
-        failure = safeText(asError(inPlainWords(value)).message).slice(0, 2_000); failureCode = failureCodeOf(value) ?? thrownCode(value) ?? (tools ? "chat_loop" : "tools_mount");
+        failure = safeText(asError(inPlainWords(value)).message).slice(0, 2_000); failureCode = failureCodeOf(value) ?? (value instanceof ChatToolMountError ? value.code : undefined) ?? thrownCode(value) ?? (tools ? "chat_loop" : mounting ? "tools_mount" : "turn_setup");
         limitFacts = abort.signal.aborted ? null : chatLimitFacts(value);
         if (limitFacts) carried.keep(turn.threadId, carriedSteps(messages, Math.max(-1, messages.indexOf(request) - priorSteps.length - 1)));
       } finally {
