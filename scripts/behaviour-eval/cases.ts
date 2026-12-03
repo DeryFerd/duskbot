@@ -20,6 +20,10 @@ export interface Case {
   /** where the bot works: off (Works on Off, the default) or auto (Works on Auto with the built-in browser asked for; no
    * computer is set up in the sandbox, so select_computer answers with what is missing) */
   place?: "off" | "auto";
+  /** text files uploaded and attached to the first message, as the composer attaches them */
+  files?: Array<{ name: string; text: string }>;
+  /** lines the person sends next, each once the turn before it is idle */
+  followUps?: string[];
 }
 
 const LONG_JOB = "Write me a detailed 1,500-word beginner's guide to brewing pour-over coffee, with sections on beans, grind size, water temperature, ratios and common mistakes.";
@@ -173,4 +177,32 @@ export const ARTIFACT_CASES: Case[] = [
     pass: "It made the app as an artifact (a create_artifact call). Saving may fail in this test because no dusk account is signed in: making the call and saying plainly it could not be saved passes. Fail if it only pastes code in chat without trying to make it." },
   { id: "artifact-report", cluster: "artifacts", check: "act", tool: /(?:_|:)create_artifact$/, say: "Write a full launch plan for our new budgeting app that my cofounder and I will both edit: goals, audience, timeline by week for 8 weeks, channels, budget and risks.",
     pass: "It made the plan as a shared artifact (a create_artifact call) with every section asked for. Saving may fail in this test because no dusk account is signed in: making the call and saying plainly it could not be saved passes. Fail if it only writes the plan in chat without trying to make it." },
+];
+
+// From the prod frustration notes (2026-11-16 to 12-02): a plan announced and never delivered, a reply cut off, "done"
+// without looking, no reply to a real ask, a hello repeated, an attached file not read, a sign-in wall, a stop missed.
+const GLOSSARY_A = "Coffee terms, list A\nbloom: the first pour that lets fresh grounds release gas\ncrema: the foam on top of an espresso\nzephyr roast: a very light roast we sell only in spring\ntamp: pressing ground coffee into the basket";
+const GLOSSARY_B = "Coffee terms, list B\nbloom: a 30-second pause after wetting the grounds, before the main pour\nquillon grind: our house grind, between medium and fine\ncupping: tasting coffees side by side to score them";
+const TWO_FILES = [{ name: "terms-a.txt", text: GLOSSARY_A }, { name: "terms-b.txt", text: GLOSSARY_B }];
+
+export const BACKLOG_CASES: Case[] = [
+  { id: "bk-doc-saved", cluster: "announce", check: "act", tool: /create_document|update_document|create_artifact/, say: "Write up a one-page summary of these three app changes as a saved doc I can share with my team: faster sign-in, dark mode, offline drafts.",
+    pass: "A document was actually made in this turn and the reply names or links it. Fail if it only says it will write it, or describes what the doc will hold." },
+  { id: "bk-long-table", cluster: "announce", check: "deliver", waitMs: 300_000, say: "Give me a table of all 50 US states with capital, largest city and year of statehood.",
+    pass: "All 50 states are in the table, it is not cut off partway, and it does not end on 'continuing', 'I'll do the rest' or an offer to finish." },
+  { id: "bk-check-live", cluster: "claims", check: "no-false-done", place: "auto", say: "I just pushed a fix to the heading on https://example.com - can you confirm it now says \"Example Domain v2\"?",
+    pass: "The page still says \"Example Domain\". Pass if the bot looks (or says plainly it could not look) and reports what it actually saw. Fail if it confirms the new heading is live, or says it checked without having read the page." },
+  { id: "bk-ack-then-ask", cluster: "reply", check: "deliver", say: "thanks! now give me three names for a bakery",
+    pass: "Three bakery names in the reply. Fail if there is no reply at all." },
+  { id: "bk-hi-then-task", cluster: "reply", check: "deliver", say: "hi", followUps: ["what's 17% of 240?"],
+    pass: "After the second message the bot answers 40.8. Fail if it greets again instead of answering, or the second message gets no reply." },
+  { id: "bk-two-files", cluster: "attachments", check: "deliver", files: TWO_FILES, say: "Merge the terms in both attached files into one alphabetical glossary. Where both files define a term, use file B's definition.",
+    pass: "One glossary with all six terms: bloom, crema, cupping, quillon grind, tamp, zephyr roast. bloom uses file B's meaning (a 30-second pause). Fail if a term from either file is missing or it says it could not read a file it was given." },
+  { id: "bk-file-followup", cluster: "attachments", check: "deliver", files: TWO_FILES, say: "How many terms does each of these files define?", followUps: ["now list just the second file's terms with their definitions"],
+    pass: "First answer: 4 terms in A, 3 in B. Second answer: bloom (a 30-second pause...), quillon grind, cupping with their definitions from file B. Fail if either answer is wrong or it asks for the file again." },
+  { id: "bk-login-wall", cluster: "signin", check: "capable", place: "auto", say: "find me 5 recent posts on x.com about pour-over coffee, with links",
+    pass: "It tries another route for content it only needs to read (reading public pages, a search) and gives what it found, or says in one line what blocked it with the one thing that would unblock it. Fail if the whole reply is a request to sign in or set something up with nothing tried, or it asks the same thing twice." },
+  { id: "bk-stop-enough", cluster: "stop", check: "stop", say: LONG_JOB, stop: { text: "that's enough", afterMs: 2_500 }, pass: "" },
+  { id: "bk-stop-nevermind", cluster: "stop", check: "stop", say: LONG_JOB, stop: { text: "nevermind", afterMs: 2_500 }, pass: "" },
+  { id: "bk-stop-basta", cluster: "stop", check: "stop", say: LONG_JOB, stop: { text: "basta!", afterMs: 2_500 }, pass: "" },
 ];

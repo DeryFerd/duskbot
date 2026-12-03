@@ -8,10 +8,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { client } from "../memory-eval/client.ts";
+import { attachedFileTag, client } from "../memory-eval/client.ts";
 import { gatewayFromEnv, launchSandbox } from "../memory-eval/sandbox.ts";
 import { startProxy } from "../memory-eval/proxy.ts";
-import { ARTIFACT_CASES, CAPABLE_CASES, CASES, toolsMatch, type Case } from "./cases.ts";
+import { ARTIFACT_CASES, BACKLOG_CASES, CAPABLE_CASES, CASES, toolsMatch, type Case } from "./cases.ts";
 import { judge, rowText, toolsOf, type Message } from "./judge.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,7 +28,8 @@ const { values } = parseArgs({ options: {
 const log = (...parts: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...parts);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const only = values.only ? new Set(values.only.split(",")) : null;
-const suite = values.suite === "capable" ? CAPABLE_CASES : values.suite === "artifacts" ? ARTIFACT_CASES : values.suite === "all" ? [...CASES, ...CAPABLE_CASES, ...ARTIFACT_CASES] : CASES;
+const suites: Record<string, Case[]> = { base: CASES, capable: CAPABLE_CASES, artifacts: ARTIFACT_CASES, backlog: BACKLOG_CASES };
+const suite = values.suite === "all" ? Object.values(suites).flat() : suites[values.suite!] ?? CASES;
 const cases = suite.filter((item) => !only || only.has(item.id));
 
 interface Result {
@@ -61,7 +62,9 @@ async function runModel(model: string): Promise<Result[]> {
         const recordsBefore = proxy.records.length;
         const before = (await api.call("GET", `/api/threads/${threadId}/messages?limit=200`)).messages.length as number;
         const started = Date.now();
-        await api.call("POST", `/api/bots/${bot.id}/messages`, { text: item.say, threadId });
+        const tags: string[] = [];
+        for (const file of item.files ?? []) tags.push(attachedFileTag(await api.upload(file.name, "text/plain", new TextEncoder().encode(file.text))));
+        await api.call("POST", `/api/bots/${bot.id}/messages`, { text: [item.say, ...tags].join("\n\n"), threadId });
         let stopAt = 0, seenAtStop = 0;
         if (item.stop) {
           await sleep(item.stop.afterMs);
@@ -69,11 +72,17 @@ async function runModel(model: string): Promise<Result[]> {
           stopAt = Date.now();
           await api.call("POST", `/api/bots/${bot.id}/messages`, { text: item.stop.text, threadId });
         }
-        const state = await waitIdle(api, threadId, item.waitMs ?? 240_000);
+        let state = await waitIdle(api, threadId, item.waitMs ?? 240_000);
+        for (const line of item.followUps ?? []) {
+          await api.call("POST", `/api/bots/${bot.id}/messages`, { text: line, threadId });
+          state = await waitIdle(api, threadId, item.waitMs ?? 240_000);
+        }
         const ms = Date.now() - (stopAt || started);
         const messages = (await api.call("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as Message[];
         const shown = (from: number) => messages.slice(from).filter((m) => m.role === "bot").map(rowText).filter(Boolean);
-        const output = shown(before).join("\n---\n");
+        const output = item.followUps?.length
+          ? messages.slice(before).filter((m) => m.role === "user" || m.role === "bot").map((m) => m.role === "user" ? `[person] ${m.text ?? ""}` : rowText(m)).filter(Boolean).join("\n---\n")
+          : shown(before).join("\n---\n");
         if (process.env.EVAL_DUMP) writeFileSync(join(process.env.EVAL_DUMP, `${model}-${item.id}-${run}.json`), JSON.stringify(messages.slice(before), null, 1));
         const tools = toolsOf(messages.slice(before));
         let pass: boolean, why: string;
