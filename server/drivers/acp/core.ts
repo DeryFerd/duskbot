@@ -3,7 +3,6 @@
 // session/load replays history as ordinary session/update notifications, so nothing emits before
 // the prompt is sent and `_meta.isReplay` updates are dropped. Permissions fail closed: only an
 // `allow`-kind option approves, and option order is never a security contract.
-import { outboundSendKey } from "../../../shared/declined-sends.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { lstat, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
@@ -70,7 +69,7 @@ import { authenticateWithRetry, type AuthenticateRetryPolicy } from "./authentic
 import { engineFailureKind, engineFailureMessage, stopCause } from "../engine-errors.ts";
 import { cliExitCode, failureCode, rpcCode } from "../../../shared/usage-signals.ts";
 import { narrowsNativeTools, parseToolScope } from "../../../shared/tool-scope.ts";
-import { acpMcpMountKey, acpMcpServers, type AcpMcpServer } from "../turn-mcp.ts"; import { mountChanged, recordMount } from "./session-mounts.ts"; import { acpToolOutput, acpToolProgress } from "../tool-progress.ts";
+import { acpDirectoryPermission, acpMcpMountKey, acpMcpServers, directoryMcpServers, type AcpMcpServer } from "../turn-mcp.ts"; import { mountChanged, recordMount } from "./session-mounts.ts"; import { acpToolOutput, acpToolProgress } from "../tool-progress.ts";
 import { learnedMcpToolBudget, retryUnderToolLimit } from "../../tool-count-limit.ts"; import { instanceEnvNames } from "../../bot-box/env.ts"; import { botBox } from "../../bot-box/box.ts";
 
 /** Per-CLI specifics plugged into the shared ACP runtime; `askTool` is the native tool `questionRequests` come from. */
@@ -768,16 +767,17 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             });
           }
           const kind = String(toolCall.kind ?? "");
-          const operationKey = isQuestion || current.controlsHost ? null : acpSessionOperationKey(toolCall);
+          const tool = kind === "execute" ? "shell" : kind === "edit" ? "edit" : kind || "tool";
+          // Security: one allow_always on a tool-directory call_tool would pre-approve every tool on that server.
+          const { rawSummary, sendKey, isDirectoryCall } = acpDirectoryPermission(toolCall, tool, current.directoryServers, isQuestion);
+          const operationKey = isQuestion || current.controlsHost || isDirectoryCall ? null : acpSessionOperationKey(toolCall);
           if (operationKey && answersAlone(toolCall.rawInput?.command) && sessionAllows.get(threadId)?.has(operationKey)) {
             const allow = optionFor("allow");
             if (allow) {
               return send({ jsonrpc: "2.0", id: msg.id, result: { outcome: { outcome: "selected", optionId: allow } } });
             }
           }
-          const tool = kind === "execute" ? "shell" : kind === "edit" ? "edit" : kind || "tool";
           const isShellCommand = !isQuestion && kind === "execute" && !/^mcp(?:__|[.:])/i.test(String(toolCall.title ?? ""));
-          const rawSummary = String(toolCall.rawInput?.command ?? toolCall.title ?? tool);
           const summary = rawSummary.slice(0, isQuestion ? MAX_QUESTION_TEXT : 200);
           const questionChoices = isQuestion
             ? options.flatMap((option) => typeof option.name === "string" && option.name.trim() ? [option.name.trim()] : [])
@@ -796,7 +796,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             if (!current.asks.delete(requestId)) return "unavailable";
             clearTimeout(timer);
             const want = behavior === "allow" ? "allow" : "reject";
-            const forSession = want === "allow" && always === true && !isQuestion && !current.controlsHost;
+            const forSession = want === "allow" && always === true && !isQuestion && !current.controlsHost && !isDirectoryCall;
             const picked = askQuestions
               ? questionAnswersByQuestion(message ?? "", askQuestions)[askQuestions[0]!.question] ?? message
               : message;
@@ -852,7 +852,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             requestType: isQuestion ? "question" : "permission",
             tool,
             summary,
-            ...(!isQuestion && outboundSendKey(tool, toolCall.rawInput) ? { sendKey: outboundSendKey(tool, toolCall.rawInput) } : {}),
+            ...(!isQuestion && sendKey ? { sendKey } : {}),
             ...acpShellRequest(isShellCommand, isQuestion ? undefined : toolCall.rawInput, commandCwd), ...(!isQuestion && acpReadPaths(toolCall) ? { reads: acpReadPaths(toolCall) } : {}),
             requiresExplicitApproval: isShellCommand && (
               toolCall.rawInput?.dangerouslyDisableSandbox === true || toolCall.rawInput?.sandbox_permissions === "require_escalated"
@@ -860,7 +860,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             choices: askQuestions?.[0]?.options.map(option => option.label) ?? (isQuestion ? questionChoices : undefined),
             ...(askQuestions ? { questions: askQuestions } : {}),
             approvalScope: current.controlsHost ? "local-computer" : undefined,
-            allowSession: !isQuestion && !current.controlsHost ? true : undefined,
+            allowSession: !isQuestion && !current.controlsHost && !isDirectoryCall ? true : undefined,
           });
         };
 
@@ -1079,7 +1079,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const toolLimitKey = JSON.stringify([instanceId, resolvedModel ?? null]);
         const engineTools = support.engineTools ?? 32;
         const toolBudget = learnedMcpToolBudget(toolLimitKey, engineTools);
-        const mcpServers = acpMcpServers(turn, { http: support.ownMcpOverHttp === true, engine: support.driverKind, toolBudget });
+        const mcpServers = acpMcpServers(turn, { http: support.ownMcpOverHttp === true, engine: support.driverKind, toolBudget }); const directoryServers = directoryMcpServers(mcpServers);
         support.applyTurnEnv?.(env, {
           model: resolvedModel, requestedModel: turn.model, fullAuto: turnConfig.fullAuto === true, botId: turn.botId, cwd, toolScope: turn.toolScope,
           threadId, mcpServers,
@@ -1207,7 +1207,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           turnId,
           turn: cliTurn,
           turnConfig,
-          controlsHost,
+          controlsHost, directoryServers,
           state,
           acknowledge,
           asks,

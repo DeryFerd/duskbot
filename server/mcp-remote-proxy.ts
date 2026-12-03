@@ -261,7 +261,7 @@ function currentCatalog(signal: AbortSignal): Promise<Catalog> {
         withheld: upstream.filter((tool) => !allowed(tool.name)).map((tool) => tool.name),
         check: argumentProblems,
       });
-      searching ||= searchesCatalog(tools.tools);
+      searching ||= searchesCatalog(tools.tools, SCHEMA_PROFILE?.directoryLimits);
       const built = { tools, searched: searching };
       if (generation === started) catalog = built;
       return built;

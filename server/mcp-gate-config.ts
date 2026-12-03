@@ -105,6 +105,7 @@ export interface StdioServerOptions {
   directory?: { name: string; toolScope?: ToolScope };
   configEnvName?: string;
   apps?: AppMount;
+  schemaProfile?: ToolSchemaProfileId;
 }
 
 export function mcpStdioServer(server: unknown, options: StdioServerOptions = {}): StdioServer | null {
@@ -137,6 +138,7 @@ export function mcpStdioServer(server: unknown, options: StdioServerOptions = {}
       ...options.nodeEnv,
       ...networkEnv(options.sourceEnv ?? process.env, remote.url),
       ...callTimeoutEnv(options.sourceEnv ?? process.env),
+      ...(options.schemaProfile ? { [TOOL_SCHEMA_PROFILE_ENV]: options.schemaProfile } : {}),
       ...(options.configEnvName ? { [options.configEnvName]: JSON.stringify(settings) } : settings),
     },
   };
@@ -174,6 +176,7 @@ export function gateServer(input: {
     sourceEnv: input.sourceEnv,
     ...(directory ? { directory: { name, ...(scoped ? { toolScope: parsed.scope } : {}) } } : {}),
     ...(apps && remote ? { apps } : {}),
+    ...(schemaProfile && remote ? { schemaProfile } : {}),
   };
   if (!scoped && remote && !(input.gateRemote === true && budget > 0)) {
     const proxy = mcpStdioServer(server, proxyOptions);
