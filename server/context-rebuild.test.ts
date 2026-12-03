@@ -9,6 +9,7 @@ import {
   REPLAY_TOOL_LINE_CAP,
   TOOL_LINE_MAX_CHARS,
   type ReplayEntry,
+  windowDropsUnsummarized,
   type ReplayToolCall,
 } from "./context-rebuild.ts";
 import { isContextMessage } from "./delta-context.ts";
@@ -632,5 +633,17 @@ describe("selectReplay window steps", () => {
     const stepped = selectReplay(history(61), { budgetBytes: 24_000, step: 12 });
     expect(stepped.transcript.length).toBeLessThanOrEqual(plain.transcript.length);
     expect(stepped.representedIds.every((id) => plain.representedIds.includes(id))).toBe(true);
+  });
+});
+
+describe("windowDropsUnsummarized", () => {
+  const history = (count: number): ReplayEntry[] => Array.from({ length: count }, (_, index) =>
+    ({ id: `m${index}`, role: index % 2 ? "assistant" : "user", text: `message ${index} ` + "x".repeat(900) }));
+
+  it("is true only once a message would leave the window with no summary covering it", () => {
+    expect(windowDropsUnsummarized(history(10), { budgetBytes: 24_000 })).toBe(false);
+    expect(windowDropsUnsummarized(history(40), { budgetBytes: 24_000 })).toBe(true);
+    const compaction = { id: "m30", firstKeptId: "m28", foldedThroughId: "m27", summary: "checkpoint", tokensBefore: 9_000, by: "harness" as const };
+    expect(windowDropsUnsummarized(history(40), { budgetBytes: 24_000, compaction })).toBe(false);
   });
 });

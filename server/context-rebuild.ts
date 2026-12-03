@@ -256,3 +256,9 @@ export function selectReplay(
   const represented = new Set(representedIds);
   return { transcript, inline, representedIds: history.filter(entry => represented.has(entry.id)).map(entry => entry.id), dropped, compacted: applies ? cut : 0, shortened };
 }
+
+/** A transcript-replay engine sees only the replayed window: whether messages would fall out of it with no summary
+ * covering them, which the bot would then lose. */
+export function windowDropsUnsummarized(history: readonly ReplayEntry[], options: Pick<NonNullable<Parameters<typeof selectReplay>[1]>, "budgetBytes" | "excludedIds" | "compaction">): boolean {
+  return selectReplay(history, options).dropped > 0;
+}
