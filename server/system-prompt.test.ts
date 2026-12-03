@@ -585,8 +585,11 @@ it("a sandboxed engine asks to run a blocked step outside its sandbox instead of
 });
 
 it("pauses only an automation whose steps need an app not connected yet, and keeps one another app calls by link on", () => {
-  expect(TRIGGER_PROMPT).toContain("an automation whose steps need it is made paused until it is");
-  expect(TRIGGER_PROMPT).toContain("one another app calls by link stays on");
+  // the trigger tool carries it, where the automation is made
+  const trigger = availableTools({} as never).find((tool) => tool.name === "trigger")!.description;
+  expect(trigger).toContain("an automation whose steps need it is made paused until it is");
+  expect(trigger).toContain("one another app calls by link stays on");
+  expect(TRIGGER_PROMPT).not.toContain("Connect card");
 });
 
 describe("the secrets rule in a one-to-one chat", () => {
