@@ -12,6 +12,7 @@ import { phoneApp } from "@/lib/store-app";
 import { useStore, type Bot } from "@/state/store";
 import { useBotEditor } from "../bot-settings/BotEditorContext";
 import { buttonCls, fieldCls, Segmented } from "../bot-panel/rows";
+import { BackupPill, MainAiPill } from "../bot-panel/OwnModelPills";
 import { SelectPill } from "../ui/SelectPill";
 import { Toggle } from "../ui/Toggle";
 import { AlwaysOnNote } from "../CloudUpsell";
@@ -113,6 +114,9 @@ export function RoutineForm({ bot, routine, defaultRunOn, onDone }: {
   const [probe, setProbe] = useState<RoutineProbe | null>(routine?.probe ?? null);
   const [watching, setWatching] = useState(Boolean(routine?.probe));
   const [catchUp, setCatchUp] = useState(routine?.catchUpMinutes === undefined ? "" : String(routine.catchUpMinutes));
+  const [main, setMain] = useState(routine?.modelSelection);
+  const [backups, setBackups] = useState(routine?.fallback);
+  const ownsModels = (routine?.target ?? "bot") === "bot";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const patchWhen = (next: Partial<WhenDraft>) => setWhen((current) => ({ ...current, ...next }));
@@ -137,9 +141,13 @@ export function RoutineForm({ bot, routine, defaultRunOn, onDone }: {
     const watched = unchanged ? {} : watching && probe?.url.trim() ? { probe: { kind: probe.kind, url: probe.url.trim() } } : kept ? { probe: null } : {};
     const lateStart = catchUp.trim() ? { catchUpMinutes: Number(catchUp) } : routine?.catchUpMinutes === undefined ? {} : { catchUpMinutes: null };
     const late = showCatchUp ? lateStart : {};
+    const models = !ownsModels ? {} : {
+      ...(JSON.stringify(main) === JSON.stringify(routine?.modelSelection) ? {} : { modelSelection: main ?? null }),
+      ...(JSON.stringify(backups) === JSON.stringify(routine?.fallback) ? {} : { fallback: backups ?? null }),
+    };
     const body: Partial<RoutineInput> = routine
-      ? { name: named, prompt: what, ...(schedule ? { schedule } : {}), ...timed, ...watched, ...late, ...(schedule && !routine.enabled && isDone(routine) ? { enabled: true } : {}) }
-      : { name: named, prompt: what, botId: bot.id, enabled: true, schedule, ...timed, ...watched, ...late, ...(defaultRunOn ? { runOn: defaultRunOn } : {}) };
+      ? { name: named, prompt: what, ...(schedule ? { schedule } : {}), ...timed, ...watched, ...late, ...models, ...(schedule && !routine.enabled && isDone(routine) ? { enabled: true } : {}) }
+      : { name: named, prompt: what, botId: bot.id, enabled: true, schedule, ...timed, ...watched, ...late, ...models, ...(defaultRunOn ? { runOn: defaultRunOn } : {}) };
     setSaving(true);
     setError("");
     try {
@@ -231,6 +239,16 @@ export function RoutineForm({ bot, routine, defaultRunOn, onDone }: {
           className={cn(fieldCls, "mt-1 h-auto max-h-[40vh] min-h-[4.75rem] w-full resize-none py-1.5 [field-sizing:content]")}
         />
       </div>
+      {ownsModels && (
+        <div data-routine-ai="">
+          <span id={`${id}-ai`} className={labelCls}>{upperFirst(t("routines.inline.ai"))}</span>
+          <div role="group" aria-labelledby={`${id}-ai`} className="mt-1 flex flex-wrap items-center gap-1.5">
+            <MainAiPill bot={bot} value={main} onChange={setMain} />
+            <span className="text-[13px] leading-[18px] text-ink-secondary">{t("model.backup.row")}</span>
+            <BackupPill bot={bot} main={main} value={backups} onChange={setBackups} />
+          </div>
+        </div>
+      )}
       {showCatchUp && (
         <div data-routine-catch-up="">
           <label htmlFor={`${id}-catch-up`} className={labelCls}>{upperFirst(t("routines.catchUp.label"))}</label>

@@ -13,6 +13,7 @@ import { ConversationsCard } from "./ConversationsCard";
 import { Card, PanelSections, rowCls, RowText } from "./rows";
 import { ModelSelectRow } from "../native/ModelSelectRow";
 import { ModelRowSlot } from "./model-row-slot";
+import { BackupPill } from "./OwnModelPills";
 import { UsageMeterRow } from "../native/UsageMeter";
 import { answeringModel, useThreadBackup } from "@/lib/thread-backup";
 import { setVoicePrefs, useVoicePrefs, VOICE_LANGUAGES, VOICE_SPEEDS } from "./voice-prefs";
@@ -72,6 +73,7 @@ export function ModelCard({ bot }: { bot: Bot }) {
         </div>
       )}
       <AccountRow bot={bot} />
+      {!HostRow && <ConversationBackupRow bot={bot} />}
       <UsageMeterRow engine={engine} />
     </Card>
   );
@@ -92,6 +94,26 @@ function AccountRow({ bot }: { bot: Bot }) {
     <VoiceChatRow row="account" label={t("botPanel.account.title")}>
       <SelectPill data-panel-select="account" aria-label={t("botPanel.account.title")} value={choice.value} options={options} disabled={bot.yourAccess === "view"} onChange={pick} />
     </VoiceChatRow>
+  );
+}
+
+/** The conversation's backup beside its model: its bot's, No backup, or one of its own. */
+function ConversationBackupRow({ bot }: { bot: Bot }) {
+  const { dispatch } = useStore();
+  const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
+  if (!task) return null;
+  return (
+    <div data-panel-row="backup" className={rowCls}>
+      <RowText title={t("model.backup.row")} />
+      <BackupPill
+        bot={bot}
+        main={task.followsBotModel === false ? task.modelSelection : undefined}
+        value={task.fallback}
+        disabled={bot.yourAccess === "view"}
+        onChange={(fallback) => dispatch({ type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { fallback: fallback ?? null } })}
+        className="-my-[3px] -me-[5px]"
+      />
+    </div>
   );
 }
 
