@@ -2,7 +2,7 @@
 // (Settings > Voice, the engine choice), by electron/voice-providers.mjs (the requests) and by the phone.
 
 /** Services in the order Settings lists them. */
-export const VOICE_PROVIDERS = ["elevenlabs", "openai", "groq", "deepgram", "assemblyai", "whisper-cpp", "openai-compatible"];
+export const VOICE_PROVIDERS = ["elevenlabs", "openai", "groq", "deepgram", "assemblyai", "sarvam", "whisper-cpp", "openai-compatible"];
 
 export const VOICE_PROVIDER_INFO = {
   elevenlabs: {
@@ -44,6 +44,14 @@ export const VOICE_PROVIDER_INFO = {
     realtime: false,
     key: "required",
     keyUrl: "https://www.assemblyai.com/app/api-keys",
+    placeholder: "",
+  },
+  sarvam: {
+    name: "Sarvam AI",
+    models: ["saaras:v4", "saaras:v3"],
+    realtime: false,
+    key: "required",
+    keyUrl: "https://dashboard.sarvam.ai/key-management",
     placeholder: "",
   },
   "whisper-cpp": {

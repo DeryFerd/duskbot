@@ -1,4 +1,4 @@
-export type VoiceProvider = "elevenlabs" | "openai" | "groq" | "deepgram" | "assemblyai" | "whisper-cpp" | "openai-compatible";
+export type VoiceProvider = "elevenlabs" | "openai" | "groq" | "deepgram" | "assemblyai" | "sarvam" | "whisper-cpp" | "openai-compatible";
 
 export interface VoiceProviderInfo {
   name: string;

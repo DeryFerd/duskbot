@@ -94,13 +94,15 @@ test("keys: bad services and bad keys are refused before anything is written", a
 
 test("voiceKeyStatus ignores junk in the stored document", () => {
   assert.deepEqual(voiceKeyStatus({ [VOICE_KEYS_CREDENTIAL_KEY]: { openai: 5, groq: "g", "whisper-cpp": "x", evil: "y" } }),
-    { elevenlabs: false, openai: false, groq: true, deepgram: false, assemblyai: false, "openai-compatible": false });
+    { elevenlabs: false, openai: false, groq: true, deepgram: false, assemblyai: false, sarvam: false, "openai-compatible": false });
   assert.equal(voiceKeyStatus({ [VOICE_KEYS_CREDENTIAL_KEY]: ["x"] }).openai, false);
 });
 
 test("start options are checked field by field", () => {
   assert.deepEqual(sessionOptions({ provider: "groq", language: "en-US", model: "whisper-large-v3", extra: "dropped" }),
     { provider: "groq", language: "en-US", model: "whisper-large-v3", realtime: false, baseUrl: undefined, whisperCpp: undefined });
+  assert.deepEqual(sessionOptions({ provider: "sarvam", language: "hi-IN", model: "saaras:v4" }),
+    { provider: "sarvam", language: "hi-IN", model: "saaras:v4", realtime: false, baseUrl: undefined, whisperCpp: undefined });
   for (const bad of [null, "groq", { provider: "nope" }, { provider: "groq", language: "en US; rm" }, { provider: "groq", model: "a b" },
     { provider: "groq", model: "m".repeat(101) }, { provider: "groq", language: 5 }, { provider: "openai-compatible", baseUrl: {} }]) {
     assert.throws(() => sessionOptions(bad));

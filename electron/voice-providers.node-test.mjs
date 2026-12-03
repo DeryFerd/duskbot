@@ -125,6 +125,34 @@ test("AssemblyAI: an error status is a service failure", async () => {
   await assert.rejects(transcribeClip({ provider: "assemblyai", wav, key: "aa", fetch }), (error) => error.reason === "service" && /audio too short/.test(error.message));
 });
 
+test("Sarvam AI: multipart to speech-to-text with api-subscription-key, saaras:v4, transcribe mode and language mapping", async () => {
+  const { fetch, calls } = fakeFetch(() => ok({ transcript: " namaste world " }));
+  assert.equal(await transcribeClip({ provider: "sarvam", wav, key: "sv-key", language: "en-US", fetch }), "namaste world");
+  const [{ url, init }] = calls;
+  assert.equal(url, "https://api.sarvam.ai/speech-to-text");
+  assert.equal(init.method, "POST");
+  assert.equal(init.headers["api-subscription-key"], "sv-key");
+  assert.equal(init.headers.authorization, undefined);
+  assert.equal(init.body.get("model"), "saaras:v4");
+  assert.equal(init.body.get("mode"), "transcribe");
+  assert.equal(init.body.get("language_code"), "en-IN");
+  assert.equal(init.body.get("file").type, "audio/wav");
+  assert.equal(init.body.get("file").size, wav.length);
+
+  for (const [language, expected] of [
+    ["hi-IN", "hi-IN"],
+    ["or-IN", "od-IN"],
+    ["mr", "mr-IN"],
+    ["fr-FR", "unknown"],
+    [undefined, "unknown"],
+  ]) {
+    await transcribeClip({ provider: "sarvam", wav, key: "sv-key", language, model: "saaras:v3", fetch });
+    const latest = calls.at(-1).init.body;
+    assert.equal(latest.get("model"), "saaras:v3");
+    assert.equal(latest.get("language_code"), expected);
+  }
+});
+
 test("failures map to bad-key, rate-limited, network and service; the key never shows in a message", async () => {
   const cases = [
     [new Response("{}", { status: 401 }), "bad-key"],
