@@ -720,8 +720,8 @@ export const PHONE_FIRST_PAINT_ROWS = 8;
 const firstPaintRows = () => phoneApp() ? PHONE_FIRST_PAINT_ROWS : FIRST_PAINT_ROWS;
 
 /** A chat opened on a long window paints its newest rows first, then mounts the older ones above them a step at a time in
- * interruptible renders, so switching into it never blocks a frame. A search jump or a window off the latest rows
- * (`hold`) mounts whole, since it scrolls to a row that may sit above the tail. */
+ * interruptible renders, so switching into it never blocks a frame. A search jump, a New line or a window off the latest
+ * rows (`hold`) mounts whole, since it scrolls to a row that may sit above the tail. */
 export function useFirstPaintRows(key: string, rows: Message[], hold: boolean, scrollRef?: RefObject<HTMLElement | null>, pinned = false): Message[] {
   const first = firstPaintRows();
   const [shown, setShown] = useState({ key, count: first });
@@ -1185,9 +1185,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   // the bubble the line hangs under keeps its pinched corner until the line has finished leaving, as grok's does
   const presenceLingers = useLingering(presenceVisible, STATUS_EXIT_MS);
   const expandedTail = following && latestVisibleIndex >= 0 && latestVisibleIndex < tailWindowStart(messages.length);
-  // a chat with a New line mounts whole, as a search jump does: it may open at that line rather than the newest row
-  const opensAtUnread = unreadDivider.messageId !== null;
-  const paintedMessages = useFirstPaintRows(transcriptKey, windowedMessages, expandedTail || Boolean(focus && !focus.consumed) || laterCount > 0 || opensAtUnread, scrollRef, following && !opensAtUnread);
+  const paintedMessages = useFirstPaintRows(transcriptKey, windowedMessages, expandedTail || Boolean(focus && !focus.consumed) || laterCount > 0 || unreadDivider.messageId !== null, scrollRef, following && unreadDivider.messageId === null);
   const lastShownRow = windowedMessages.findLast((message) => !quietRow(message, showToolCalls));
   const lastRowIsBubble = Boolean(lastShownRow && isBotTextRow(lastShownRow, bot.id));
   const presenceUnderBubble = lastRowIsBubble;
