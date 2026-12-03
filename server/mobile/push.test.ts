@@ -130,6 +130,12 @@ describe("APNs push", () => {
     });
   });
 
+  it("sends an iPhone's count alone with its own keys: no alert, no sound, the low priority", async () => {
+    expect(await sender().sendBadge!(target, 0)).toBe("sent");
+    expect(received[0].headers).toMatchObject({ "apns-push-type": "alert", "apns-priority": "5", "apns-topic": "com.example.dusk" });
+    expect(JSON.parse(received[0].body)).toEqual({ aps: { badge: 0 } });
+  });
+
   it("carries the sealed preview for the app's extension and the app icon's count", async () => {
     expect(await sender().send(target, { ...message, sealed: "s".repeat(90), badge: 3 })).toBe("sent");
     const body = JSON.parse(received[0].body);
@@ -449,6 +455,21 @@ describe("push relay", () => {
     expect(await push.sendActivity!({ service: "apns", token: "abcdef0123456789" }, activity)).toBe("sent");
     expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ service: "apns", token: "abcdef0123456789", activity });
     expect(await push.sendActivity!({ service: "fcm", token: "abcdef0123456789" }, activity)).toBe("skipped");
+  });
+
+  it("sends an iPhone's count alone through a relay that says it draws one, and never through one that does not", async () => {
+    const answers = (badges: boolean) => vi.fn<typeof fetch>(async (_url, init) => new Response(JSON.stringify(init?.method === "POST" ? { outcome: "sent" } : { services: ["apns"], ...(badges ? { badges: true } : {}) }), { status: 200 }));
+    const older = answers(false);
+    expect(await createPushSender({}, { fetch: older, relay: () => "https://relay.example" }).sendBadge!({ service: "apns", token: "abcdef0123456789" }, 0)).toBe("skipped");
+    expect(older.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+    const current = answers(true);
+    const push = createPushSender({}, { fetch: current, relay: () => "https://relay.example" });
+    expect(await push.sendBadge!({ service: "apns", token: "abcdef0123456789", environment: "sandbox" }, 3)).toBe("sent");
+    expect(await push.sendBadge!({ service: "apns", token: "abcdef0123456789" }, 0)).toBe("sent");
+    const posts = current.mock.calls.filter(([, init]) => init?.method === "POST").map(([, init]) => JSON.parse(String(init?.body)));
+    expect(posts[0]).toEqual({ service: "apns", token: "abcdef0123456789", environment: "sandbox", message: { id: "badge", kind: "badge", botId: "badge", botName: "dusk bot", threadId: "badge", badge: 3 } });
+    expect(current.mock.calls.filter(([, init]) => init?.method !== "POST")).toHaveLength(1);
+    expect(await push.sendBadge!({ service: "fcm", token: "abcdef0123456789" }, 1)).toBe("skipped");
   });
 
   it("keeps its own keys ahead of the relay", async () => {

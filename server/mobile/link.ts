@@ -55,6 +55,8 @@ const MAX_DEVICES = 24;
 const PUSH_RETRY_MS = [10_000, 60_000, 300_000];
 /** a notification waits this long before it pushes, so one read right away (on any device) never buzzes */
 export const PUSH_GRACE_MS = 4_000;
+/** the reads of one moment ("mark all read", a chat with several notifications) give each iPhone one new count */
+export const BADGE_SYNC_MS = 1_000;
 
 const relayId = () => Array.from(randomBytes(10), (byte) => B32[byte & 31]).join("");
 
@@ -223,10 +225,33 @@ export function createMobileLink(deps: MobileLinkDeps) {
       }
     }
   }
+  /** the count each iPhone's icon shows, as last sent to it; an iPhone changes its icon only when a push says so */
+  const iconShows = new Map<string, number>();
+  let badgeSync: ReturnType<typeof setTimeout> | null = null;
+  function syncBadges() {
+    if (badgeSync || !push.sendBadge) return;
+    badgeSync = setTimeout(() => {
+      badgeSync = null;
+      const count = deps.unreadCount?.();
+      if (count === undefined) return;
+      for (const device of devices) {
+        const registration = device.push;
+        if (registration?.service !== "apns" || iconShows.get(device.id) === count) continue;
+        void push.sendBadge!({ service: "apns", token: registration.token, ...(registration.environment ? { environment: registration.environment } : {}) }, count)
+          .catch(() => "failed" as const)
+          .then((outcome) => {
+            if (outcome === "sent") iconShows.set(device.id, count);
+            if (outcome === "gone" && device.push === registration) { device.push = null; persist(); }
+          });
+      }
+    }, BADGE_SYNC_MS);
+    badgeSync.unref?.();
+  }
   function read(ids: readonly string[]) {
     const done = new Set(ids);
     for (const [key, one] of waiting) if (done.has(one.id)) { clearTimeout(one.timer); waiting.delete(key); }
     clearElsewhere(done);
+    syncBadges();
   }
   const activities = createTurnActivities({
     now,
@@ -254,12 +279,14 @@ export function createMobileLink(deps: MobileLinkDeps) {
   function deliver(device: DeviceRecord, message: PushMessage, preview: string, attempt = 0): Promise<void> {
     const registration = device.push;
     if (!registration) return Promise.resolve();
+    const shown = forPhone(registration, message, preview);
     return push.send({
       service: registration.service, token: registration.token,
       ...(registration.environment ? { environment: registration.environment } : {}), ...(registration.draws ? { draws: true } : {}),
-    }, forPhone(registration, message, preview))
+    }, shown)
       .catch(() => "failed" as const)
       .then((outcome) => {
+        if (outcome === "sent" && registration.service === "apns" && shown.badge !== undefined) iconShows.set(device.id, shown.badge);
         if (outcome === "gone" && device.push === registration) { device.push = null; persist(); }
         if (outcome === "sent" && registration.draws) remember(device, message);
         const wait = PUSH_RETRY_MS[attempt];
@@ -708,6 +735,7 @@ export function createMobileLink(deps: MobileLinkDeps) {
         const previewKey = typeof value.previewKey === "string" ? value.previewKey : undefined;
         const draws = service === "fcm" && value.draws === true;
         device.push = { service, token, ...(environment ? { environment } : {}), ...(previewKey ? { previewKey } : {}), ...(draws ? { draws } : {}), updatedAt: now() };
+        iconShows.delete(device.id);
         for (const replaced of devices.filter((one) => one !== device && one.push?.service === service && one.push.token === token)) revoke(replaced.id);
         persist();
         const delivering = push.delivers?.(service) ?? push.configured.includes(service);

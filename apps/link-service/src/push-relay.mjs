@@ -46,8 +46,12 @@ export function pushMessage(value) {
 
 const idsOf = ({ botName: _name, badge: _badge, ...ids }) => ids;
 
+/** an iPhone's app icon count and nothing else, sent when a read elsewhere changes it; its ids are placeholders */
+export const BADGE_KIND = "badge";
+
 /** the APNs alert: stacked under its conversation, opened by the app's extension (mutable-content) to show the preview */
 export function alertBody(message) {
+  if (message.kind === BADGE_KIND) return { aps: { badge: message.badge } };
   const category = pushCategory(message);
   return {
     aps: {
@@ -211,7 +215,7 @@ export function createPushRelay({ env = process.env, now = Date.now, fetch: fetc
   }
 
   function sendAlert(token, environment, message) {
-    return sendApns(token, environment, { "apns-topic": apns.topic, "apns-push-type": "alert", "apns-priority": "10" }, alertBody(message));
+    return sendApns(token, environment, { "apns-topic": apns.topic, "apns-push-type": "alert", "apns-priority": message.kind === BADGE_KIND ? "5" : "10" }, alertBody(message));
   }
 
   function sendActivity(token, environment, activity) {
@@ -264,10 +268,11 @@ export function createPushRelay({ env = process.env, now = Date.now, fetch: fetc
 
   return {
     services,
-    /** GET /v1/push says which services it delivers; POST /v1/push {service, token, environment?, draws?, message | activity}
-     * sends one (an activity is APNs only; `draws`: FCM to an app that draws its own notification) */
+    /** GET /v1/push says which services it delivers, and `badges`: it sends a badge-only push; POST /v1/push {service,
+     * token, environment?, draws?, message | activity} sends one (an activity and a badge are APNs only; `draws`: FCM to
+     * an app that draws its own notification) */
     async route(req, res, { method, readJson, send, fail, ip }) {
-      if (method === "GET") return send(res, 200, { services });
+      if (method === "GET") return send(res, 200, { services, badges: true });
       if (method !== "POST") return fail(res, 405, "method not allowed");
       const body = await readJson(req, 16_384);
       const service = SERVICES.has(body?.service) ? body.service : null;
@@ -277,6 +282,7 @@ export function createPushRelay({ env = process.env, now = Date.now, fetch: fetc
       const activity = body?.activity !== undefined && service === "apns" ? activityMessage(body.activity) : null;
       const message = activity ? null : pushMessage(body?.message);
       if (!service || !token || (!message && !activity)) return fail(res, 400, "service, token and message are required", "invalid");
+      if (message?.kind === BADGE_KIND && (service !== "apns" || message.badge === undefined)) return fail(res, 400, "a badge push is APNs only and carries its count", "invalid");
       if (!services.includes(service)) return fail(res, 503, `this relay has no ${service === "apns" ? "APNs" : "FCM"} keys`, "not_configured");
       if (!allowed(`ip:${ip}`, PER_IP_PER_MINUTE) || !allowed(`token:${token}`, PER_TOKEN_PER_MINUTE)) return fail(res, 429, "too many pushes", "rate_limited");
       let outcome;
