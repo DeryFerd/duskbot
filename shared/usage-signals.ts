@@ -193,6 +193,7 @@ const RPC_WORDS: ReadonlyArray<[RegExp, string]> = [
   [/(?:thread|conversation|rollout|session)[^.]{0,40}not found|no (?:thread|rollout|conversation)\b/i, "thread_not_found"],
   [/unknown variant|invalid type|invalid value|missing field|unknown field|failed to deserialize|invalid params/i, "invalid_params"],
   [/not loaded|not subscribed/i, "thread_not_loaded"],
+  [/session is busy|\bbusy\b.{0,40}\bidle\b/i, "session_busy"],
 ];
 /** a JSON-RPC error as a driver code with what it was about when the engine's words say ("rpc_32600:writer_held") */
 export function rpcFailureCode(code: unknown, message: unknown): string | undefined {

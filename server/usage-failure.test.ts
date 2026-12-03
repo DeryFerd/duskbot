@@ -164,6 +164,11 @@ describe("a JSON-RPC failure with no words to go on (ACP agents, codex app-serve
     expect(said(`Invalid request ${SECRET}`)).toEqual({ reason: "bad_request", detail: "rpc_32600" });
     expect(rpcFailureCode("x", "already has a writer")).toBeUndefined();
   });
+
+  it("names an ACP agent's internal error from a session still running another turn (Hermes 0.21)", () => {
+    const message = "Hermes rejected model \"openrouter:a/b\" via session/set_model: Session is busy; switch models while the session is idle (session/set_model)";
+    expect(failureOf(message, { code: rpcFailureCode(-32603, message), stopReason: "rpc_error" })).toEqual({ reason: "unknown", detail: "rpc_32603:session_busy" });
+  });
 });
 
 describe("an api-key turn that threw before the provider answered", () => {
