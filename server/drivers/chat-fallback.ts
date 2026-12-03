@@ -38,7 +38,32 @@ export function movesToBackup(error: unknown): boolean {
 
 const REFUSED_CONTENT = /content[_ ]?(?:policy|filter|management)|moderation|flagged|safety|prohibited|violat/i;
 
-export const backupNotice =(from: string, to: string): string => `${from} didn't answer, so ${to} is carrying on with this reply.`;
+export const backupNotice = (from: string, to: string): string => `${from} didn't answer, so ${to} is carrying on with this reply.`;
+
+/** How long a route its provider refused for the AI's region is passed over, so a new turn goes straight to the backup. */
+export const ROUTE_SKIP_MS = 5 * 60_000;
+const MAX_SKIPPED_ROUTES = 200;
+
+/** Routes (one AI's model) a provider refused for the region the AI runs in, each until when it is passed over. Kept in
+ * memory only and never shown: the person's chosen model stays chosen and is tried again once the skip ends. */
+export class RouteSkips {
+  private readonly until = new Map<string, number>();
+  skip(route: string, now = Date.now()): void {
+    this.until.delete(route);
+    this.until.set(route, now + ROUTE_SKIP_MS);
+    if (this.until.size > MAX_SKIPPED_ROUTES) this.until.delete(this.until.keys().next().value!);
+  }
+  skipped(route: string, now = Date.now()): boolean {
+    const until = this.until.get(route);
+    if (until === undefined) return false;
+    if (until > now) return true;
+    this.until.delete(route);
+    return false;
+  }
+}
+
+export const routeSkips = new RouteSkips();
+export const routeKey = (instanceId: string, model: string): string => `${instanceId}\u0000${model}`;
 
 /** The backups still untried for this turn, read once, on the first failure that needs one. */
 export class TurnBackups {
@@ -48,9 +73,18 @@ export class TurnBackups {
 
   /** `error`: the failure that needs a backup; the first one decides which list is read. */
   next(error: Error): ChatBackup | undefined {
+    const reason = classifyError(error).reason;
+    return this.take(reason === "quota" || reason === "rate_limited" ? "limit" : "outage");
+  }
+
+  /** The first backup for a route that is skipped before the turn sends it anything. */
+  forSkippedRoute(): ChatBackup | undefined {
+    return this.take("outage");
+  }
+
+  private take(why: "limit" | "outage"): ChatBackup | undefined {
     if (!this.left) {
-      const reason = classifyError(error).reason;
-      try { this.left = [...(this.read?.(reason === "quota" || reason === "rate_limited" ? "limit" : "outage") ?? [])]; } catch { this.left = []; }
+      try { this.left = [...(this.read?.(why) ?? [])]; } catch { this.left = []; }
     }
     return this.left.shift();
   }

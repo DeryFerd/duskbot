@@ -25,7 +25,7 @@ import { completionError, httpErrorDetail, refusedToolCall, refusedToolCallFailu
 import { ChatRepeatGuard } from "./chat-repeat-guard.ts";
 import { TextCallHoldback, textToolCalls } from "./chat-text-tool-calls.ts";
 import { createModelRoutes, ModelRouteRefused, noRouteLeft, readResponsesStream, responsesRequest, routeRefusal, type ModelRoute, type ResponseItem } from "./openai-responses.ts";
-import { appendNative } from "./native.ts"; import { backupNotice, movesToBackup, refusesToolChoice, TurnBackups, type ChatBackup } from "./chat-fallback.ts"; import { modelSwapNotice, namesUnknownModel, unavailableModelMessage } from "./model-intent.ts"; import { fingerprint, MAX_DELIVERED_THREADS, replayDelivered, type DeliveredUserMessage } from "./openai-chat-replay.ts";
+import { appendNative } from "./native.ts"; import { backupNotice, movesToBackup, refusesToolChoice, routeKey, routeSkips, TurnBackups, type ChatBackup } from "./chat-fallback.ts"; import { modelSwapNotice, namesUnknownModel, unavailableModelMessage } from "./model-intent.ts"; import { fingerprint, MAX_DELIVERED_THREADS, replayDelivered, type DeliveredUserMessage } from "./openai-chat-replay.ts";
 import { classifyError, interruptibleDelay, RETRY_MAX_ATTEMPTS } from "./retry.ts";
 import { carriedSteps, carriedWorkFile, chatLimitFacts, sharedCarriedWork } from "./openai-chat-carry.ts";
 import { CORRECTIVE_ROUND, CORRECTIVE_ROUNDS, announcesAction, ownsFailure, withoutRepeats, claimsUnmadeChange, effectfulCall, leakedReasoning, leakedToolSyntax, LeakHoldback, NUDGE_ANNOUNCED_ACTION, REASONING_AGAIN, NUDGE_CLAIMED_CHANGE, retryAttempts, retryDelay, withRetryAfter } from "./openai-chat-habits.ts";
@@ -574,7 +574,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       const gatewaySession = conversationSession(turn.threadId), backups = new TurnBackups(turn.chatBackups); let carrier: ChatBackup | undefined, modelChecked = false, serverModels: string[] | undefined;
       try {
         if (!model.trim()) { await options.refreshModels?.().catch(() => {}); model = options.models().default; }
-        if (!model.trim()) throw new ChatProtocolError(unavailableModelMessage("", options.models().options.map((option) => option.id)), "model_not_set");
+        if (!model.trim()) throw new ChatProtocolError(unavailableModelMessage("", options.models().options.map((option) => option.id)), "model_not_set"); if (routeSkips.skipped(routeKey(input.instanceId, model))) carrier = backups.forSkippedRoute();
         const parsed = parseToolScope(turn.toolScope);
         if (!parsed.ok) throw new ChatToolMountError(parsed.error, "tool_scope_invalid");
         const scope = parsed.scope; mounting = true;
@@ -692,7 +692,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
               const backup = delayMs === null && !answerStreamed && !abort.signal.aborted && movesToBackup(error) ? backups.next(error) : undefined;
               if (backup) {
                 console.warn(`${options.driverKind}: ${carrier?.model ?? model} failed (${verdict.reason}); falling back to ${backup.name} ${backup.model}`);
-                emit({ ...base(turn.threadId, turnId), type: "runtime.notice", message: backupNotice(carrier?.name ?? input.displayName ?? options.driverKind, backup.name) });
+                if (verdict.reason !== "region_blocked") emit({ ...base(turn.threadId, turnId), type: "runtime.notice", message: backupNotice(carrier?.name ?? input.displayName ?? options.driverKind, backup.name) }); else if (!carrier) routeSkips.skip(routeKey(input.instanceId, model));
                 carrier = backup; attempt = 0;
                 continue;
               }

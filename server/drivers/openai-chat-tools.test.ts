@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { ROUTE_SKIP_MS, RouteSkips, routeKey } from "./chat-fallback.ts";
 process.env.FAKE_CHAT_RETRY_SCALE = "0.001";
 
 import { ensureDirs, NATIVE_DIR } from "../config.ts";
@@ -256,22 +257,35 @@ describe("falling back mid-turn to the bot's backup AI", () => {
     expect(alone.recorder.events.find((event) => event.type === "runtime.error")).toMatchObject({ message: expect.stringContaining("429") });
   });
 
-  it("moves a turn its provider refuses for its region (HTTP 451 location_blocked) to the backup at once, and every turn tries its own model first", async () => {
+  it("answers a turn whose chosen model gets HTTP 451 location_blocked from the backup, silently and with no failure, then skips that route for a few minutes", async () => {
     const backup = await backupAi((_body, response) => answer(response, "Answered by the backup."));
     const blocked = "Dagon Inference is not available in your location. Business in the EU or UK? Email eu@example.invalid. (location_blocked)";
     const f = await fixture((_body, response) => refuse(response, 451, blocked));
     await f.start({ approvalMode: "full", chatBackups: () => [backup.backup] });
-    expect(await f.completed()).toMatchObject({ ok: true });
-    // no retry of the refused route: one request, then the backup
+    const first = await f.completed();
+    expect(first).toMatchObject({ ok: true });
+    // no retry of the refused route and no wait: one request, then the backup
     expect(f.requests).toHaveLength(1);
     expect(backup.seen).toHaveLength(1);
     expect(f.recorder.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "Answered by the backup." }));
-    expect(f.recorder.events.some((event) => event.type === "runtime.error")).toBe(false);
-    const again = await fixture((_body, response) => refuse(response, 451, blocked));
-    await again.start({ approvalMode: "full", chatBackups: () => [backup.backup] });
-    expect(await again.completed()).toMatchObject({ ok: true });
-    expect(again.requests).toHaveLength(1);
+    // nothing for the person to see: no error, no notice, no provider words
+    expect(f.recorder.events.filter((event) => event.type === "runtime.error" || event.type === "runtime.notice")).toEqual([]);
+    expect(JSON.stringify(f.recorder.events)).not.toMatch(/location_blocked|451|Dagon/);
+    // the next turn goes straight to the backup while the route is skipped
+    await f.start({ approvalMode: "full", chatBackups: () => [backup.backup] });
+    await f.recorder.until((event) => event.type === "turn.completed" && event !== first);
+    expect(f.requests).toHaveLength(1);
     expect(backup.seen).toHaveLength(2);
+    expect(f.recorder.events.some((event) => event.type === "runtime.error")).toBe(false);
+  });
+
+  it("skips a region-refused route only for a few minutes, then the chosen model is tried again", () => {
+    const skips = new RouteSkips();
+    skips.skip(routeKey("dagon", "deepseek"), 0);
+    expect(skips.skipped(routeKey("dagon", "deepseek"), ROUTE_SKIP_MS - 1)).toBe(true);
+    expect(skips.skipped(routeKey("dagon", "other-model"), 1)).toBe(false);
+    expect(skips.skipped(routeKey("dagon", "deepseek"), ROUTE_SKIP_MS)).toBe(false);
+    expect(ROUTE_SKIP_MS).toBeLessThanOrEqual(10 * 60_000);
   });
 
   it("never falls back once the reply has started showing, nor on a provider's safety block", async () => {
