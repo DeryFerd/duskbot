@@ -533,6 +533,26 @@ describe("plan usage fetcher", () => {
     ]);
   });
 
+  it("leaves a disconnected or turned-off engine out of the usage panel, even while its sign-in stays", async () => {
+    const instances = {
+      antigravity: { driver: "antigravityAgent" as const, hidden: true },
+      claude: { driver: "claudeAgent" as const, enabled: false },
+      codex: { driver: "codex" as const },
+    };
+    const accounts = planAccountsFromInstances(instances);
+    expect(accounts.map((entry) => entry.id)).toEqual(["codex"]);
+    const fetchImpl = vi.fn<PlanFetch>(async () => jsonResponse({ rate_limit: { primary_window: { used_percent: 10 } } }));
+    const report = await loadPlanUsage({
+      accounts,
+      now: NOW,
+      fetch: fetchImpl,
+      credentials: { read: () => ({ token: SECRET, accountId: null, expired: false }) },
+    });
+    expect(report.providers.map((row) => row.id)).toEqual(["codex"]);
+    const reconnected = planAccountsFromInstances({ ...instances, antigravity: { driver: "antigravityAgent" } });
+    expect(reconnected.map((entry) => entry.id)).toEqual(["antigravity", "codex"]);
+  });
+
   it("reads no usage for a ChatGPT-plan provider, whose sign-in is not the shared Codex login", async () => {
     // Reading ~/.codex/auth.json for it reported (and held) the default Codex account's limit on a different account.
     const accounts = planAccountsFromInstances({

@@ -128,7 +128,7 @@ export function planAccountsFromInstances(instances: InstanceConfigMap): PlanAcc
   const accounts: PlanAccount[] = [];
   for (const [id, entry] of Object.entries(instances)) {
     const driver = DRIVER_OF[entry.driver];
-    if (!driver) continue;
+    if (!driver || entry.hidden === true || entry.enabled === false) continue;
     const config = asRecord(entry.config);
     const configDir = typeof config?.configDir === "string" ? config.configDir : undefined;
     accounts.push({
