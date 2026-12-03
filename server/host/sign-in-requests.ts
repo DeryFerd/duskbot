@@ -34,10 +34,14 @@ export type CheckAnswer = {
   outcome: "cleared" | "no-check" | "other-routes" | "blocked" | "asked-before";
   via?: "wait" | "home"; homeTried?: boolean; hint?: string;
 };
+/** A sign-in request that ended without a new card: the person already answered one for this site lately. */
+export type SignInAnswer = { site: string; place: Surface; outcome: "signed-in-before" | "declined-before" };
 export type SignInRefusal = { status: number; error: string };
 
 /** The ladder ran for this site in this conversation lately: a second request only looks again. */
 const RECOVERED_MS = 10 * 60_000;
+/** A sign-in card answered this lately still stands: the bot looks at the page instead of asking again. */
+const SIGNED_IN_MS = 30 * 60_000;
 
 /** The current task: what came after the person's latest message in the conversation. */
 function currentTask(path: readonly Message[]): readonly Message[] {
@@ -131,8 +135,23 @@ export function createSignInRequests(deps: SignInRequestDeps) {
     return postCard(from, threadId, owner, target, place, "", true);
   }
 
+  /** The newest plain sign-in card for this site from the last half hour: still open, or how the person answered it. */
+  function recentSignIn(from: BotRecord, threadId: string, owner: { group: GroupRecord | undefined }, site: string, place: Surface): SignInCard | SignInAnswer | null {
+    const path = deps.store.activePath(threadId);
+    for (let index = path.length - 1; index >= 0; index--) {
+      const message = path[index]!;
+      if (message.kind !== "signin" || !message.signIn || message.signIn.check === true || message.signIn.site !== site) continue;
+      if (owner.group && message.from?.botId !== from.id) continue;
+      if (now() - message.at > SIGNED_IN_MS || message.signIn.superseded === true) return null;
+      if (message.signIn.cancelled === true) return { site, place, outcome: "declined-before" };
+      if (message.signIn.done === true || message.signIn.answeredInChat === true) return { site, place, outcome: "signed-in-before" };
+      return { messageId: message.id, site, place, reused: true };
+    }
+    return null;
+  }
+
   async function requestSignIn(from: BotRecord, threadId: string, rawSite: unknown, rawReason: unknown, check = false, rawOtherRoutes: unknown = ""):
-    Promise<SignInCard | CheckAnswer | SignInRefusal> {
+    Promise<SignInCard | CheckAnswer | SignInAnswer | SignInRefusal> {
     const owner = deps.connectorThread(from.id, threadId);
     if (!owner) return { status: 403, error: "source conversation does not belong to sender" };
     const target = normalizeSignInSite(rawSite);
@@ -141,6 +160,8 @@ export function createSignInRequests(deps: SignInRequestDeps) {
     const place = turnPlace && placeOfLastScreen(turnPlace, deps.store.activePath(threadId));
     if (!place) return { status: 409, error: "this conversation has no browser or computer for the person to sign in on" };
     if (check) return requestCheck(from, threadId, owner, target, place, typeof rawOtherRoutes === "string" ? rawOtherRoutes.trim().slice(0, 400) : "");
+    const before = recentSignIn(from, threadId, owner, target.site, place);
+    if (before) return before;
     const reason = typeof rawReason === "string" ? rawReason.trim().slice(0, 240) : "";
     return postCard(from, threadId, owner, target, place, reason, false);
   }

@@ -102,6 +102,20 @@ export function humanCheckAnswer(r: Json, site: string, where: string): string {
   }
 }
 
+/** What a bot does when request_sign_in found the person already answered a card for this site; null when a card went out. */
+export function signInBefore(r: Json, site: string): string | null {
+  if (r.outcome === "signed-in-before") {
+    return `The person already signed in to ${site} a moment ago, so do not ask again. Look at the page now: if it shows you signed in, carry on with the task. If it still shows a sign-in form, try fill_login, or reach the same goal another way (a connected app, the site's public pages, a web search). Only if nothing works, tell the person in one short line exactly what the page shows.`;
+  }
+  if (r.outcome === "declined-before") {
+    return `The person declined to sign in to ${site} a moment ago, so do not ask again. Finish the task another way if one exists (a connected app, the site's public pages, a web search); otherwise say in one short line what you could not do without it.`;
+  }
+  if (r.reused === true) {
+    return `The person already has the sign-in card for ${site}; nothing new was sent. Write nothing more and end your turn: dusk bot resumes you when they finish or decline.`;
+  }
+  return null;
+}
+
 const STATUS_WORDS: Record<string, string> = {
   queued: "queued, not started yet",
   running: "running",
@@ -637,6 +651,8 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const where = SIGN_IN_PLACES[String(r.place)] ?? "the place you work";
     const host = typeof r.site === "string" ? r.site : site;
     if (check) return { text: humanCheckAnswer(r, host, where) };
+    const before = signInBefore(r, host);
+    if (before) return { text: before };
     return {
       text: `The person was asked to sign in to ${host} on ${where}. Your turn ends now. The card already says what to do, so do not repeat it: write nothing more, or at most one short line, then stop. dusk bot resumes you when they finish or decline. Never ask for the password or a code in chat.`,
     };

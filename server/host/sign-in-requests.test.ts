@@ -16,7 +16,7 @@ function harness(recover: LadderResult[] = [{ outcome: "check", homeTried: false
   const deps: SignInRequestDeps = {
     store: {
       appendMessage: ((_threadId: string, row: Partial<Message>) => {
-        const message = { id: `m${messages.length + 1}`, at: Date.now(), ...row } as Message;
+        const message = { id: `m${messages.length + 1}`, at: t, ...row } as Message;
         messages.push(message);
         return message;
       }) as SignInRequestDeps["store"]["appendMessage"],
@@ -117,6 +117,39 @@ describe("one ask per site per task", () => {
     run.later(11 * 60_000);
     expect(await run.requestSignIn(bot, "t1", "pastebin.com", "", true, "none fits")).toMatchObject({ site: "pastebin.com", messageId: expect.any(String) });
     expect(cards(run.messages)).toHaveLength(3);
+  });
+});
+
+describe("one sign-in ask per site", () => {
+  it("hands back the open sign-in card instead of posting the same one again", async () => {
+    const run = harness();
+    run.person("check my orders");
+    await run.requestSignIn(bot, "t1", "example.com", "to open your orders");
+    expect(await run.requestSignIn(bot, "t1", "https://example.com/login", "")).toEqual({ messageId: "m2", site: "example.com", place: "browser", reused: true });
+    expect(cards(run.messages)).toHaveLength(1);
+    expect(run.pleas).toHaveLength(1);
+  });
+
+  it("does not ask again once the person signed in, even when they said so in chat, until the sign-in is old", async () => {
+    const run = harness();
+    run.person("check my orders");
+    await run.requestSignIn(bot, "t1", "example.com", "");
+    run.messages.find((message) => message.kind === "signin")!.signIn!.answeredInChat = true;
+    run.person("done, signed in");
+    expect(await run.requestSignIn(bot, "t1", "example.com", "")).toEqual({ site: "example.com", place: "browser", outcome: "signed-in-before" });
+    expect(cards(run.messages)).toHaveLength(1);
+    expect(await run.requestSignIn(bot, "t1", "other.example.org", "")).toMatchObject({ site: "other.example.org", messageId: expect.any(String) });
+    run.later(31 * 60_000);
+    expect(await run.requestSignIn(bot, "t1", "example.com", "")).toMatchObject({ site: "example.com", messageId: expect.any(String) });
+  });
+
+  it("does not ask again right after the person declined", async () => {
+    const run = harness();
+    run.person("check my orders");
+    await run.requestSignIn(bot, "t1", "example.com", "");
+    run.messages.find((message) => message.kind === "signin")!.signIn!.cancelled = true;
+    expect(await run.requestSignIn(bot, "t1", "example.com", "")).toEqual({ site: "example.com", place: "browser", outcome: "declined-before" });
+    expect(cards(run.messages)).toHaveLength(1);
   });
 });
 

@@ -4,7 +4,7 @@ import { botMemoryUpdate } from "../memory-forget.ts";
 import { isForgotten } from "../profile-learned.ts";
 import { MEMORY_MAX_LINES, readMemoryFile, readMemoryTopic, writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
 import { parseThreadRefUrl } from "../../src/lib/thread-refs.ts";
-import { callTool, type ToolCallContext } from "./agents-call.ts";
+import { callTool, signInBefore, type ToolCallContext } from "./agents-call.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 
 function context(overrides: Partial<ToolCallContext> = {}): ToolCallContext {
@@ -435,5 +435,14 @@ describe("select_computer with nothing to select", () => {
   it("adds nothing when a computer is available", async () => {
     const result = await callTool("select_computer", {}, context({ client: { api: async () => ({ current: "off", options: [{ surface: "vm", available: true }] }), apiResponse: async () => ({ ok: true, status: 200, body: {} }) } }));
     expect(result.text).not.toContain("need none");
+  });
+});
+
+describe("request_sign_in after the person already answered", () => {
+  it("tells the bot to look at the page instead of asking again, and nothing when a card went out", () => {
+    expect(signInBefore({ outcome: "signed-in-before" }, "example.com")).toMatch(/already signed in to example\.com.*do not ask again.*fill_login/);
+    expect(signInBefore({ outcome: "declined-before" }, "example.com")).toMatch(/declined.*do not ask again/);
+    expect(signInBefore({ reused: true }, "example.com")).toMatch(/already has the sign-in card/);
+    expect(signInBefore({ messageId: "m1", site: "example.com" }, "example.com")).toBeNull();
   });
 });
