@@ -4,7 +4,8 @@ import { botMemoryUpdate } from "../memory-forget.ts";
 import { isForgotten } from "../profile-learned.ts";
 import { MEMORY_MAX_LINES, readMemoryFile, readMemoryTopic, writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
 import { parseThreadRefUrl } from "../../src/lib/thread-refs.ts";
-import { callTool, signInBefore, type ToolCallContext } from "./agents-call.ts";
+import { callTool, type ToolCallContext } from "./agents-call.ts";
+import { signInBefore } from "./sign-in-answers.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 
 function context(overrides: Partial<ToolCallContext> = {}): ToolCallContext {

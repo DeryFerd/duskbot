@@ -568,8 +568,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       let failedChange = false, okCalls = 0;
       const seenCalls = new Set<string>();
       let nudges = 0, effectful = 0, toolsRan = 0, toolFailedEver = false, claimNudged = false, lastReply = "", cutContinues = 0;
-      const said: string[] = [];
-      let unread: string[] = [];
+      const said: string[] = []; let unread: string[] = [];
       let callsAtNudge = -1; const gates = new TurnGates(priorSteps), repeats = new ChatRepeatGuard({ stops: Boolean(options.localModel) });
       let unreadable: false | "call" | "reasoning" = false, askedAgain = false, nudged = false, forceTool = false, forced: "required" | undefined;
       const gatewaySession = conversationSession(turn.threadId), backups = new TurnBackups(turn.chatBackups); let carrier: ChatBackup | undefined, modelChecked = false, serverModels: string[] | undefined;
@@ -729,11 +728,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             continue;
           }
           if (!completion.toolCalls.length) {
-            if (!completion.images?.length && !turnEntry.ending && continuesCut(completion.text, completion.finishReason, cutContinues)) {
-              cutContinues += 1;
-              messages.push(assistantReply(carrier?.model ?? model, completion, completion.text), { role: "user", content: CUT_OFF_NOTE });
-              continue;
-            }
+            if (!completion.images?.length && !turnEntry.ending && continuesCut(completion.text, completion.finishReason, cutContinues)) { cutContinues += 1; messages.push(assistantReply(carrier?.model ?? model, completion, completion.text), { role: "user", content: CUT_OFF_NOTE }); continue; }
             const unfinished = completion.images?.length ? null : unfinishedReply(reply, completion.finishReason);
             if (unfinished) throw unfinished;
             if (toolFailed) {

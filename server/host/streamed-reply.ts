@@ -18,6 +18,14 @@ const TURN_OUTPUT: ReadonlySet<Message["kind"]> = new Set(["text", "widget", "ap
 
 /** The turn in this thread is a notice another bot sent (coordinate_bots reply "none"): nothing is owed back, so a
  * "(pass)" there may stay silent. */
+/** Starts the one extra turn a "(pass)" to a real ask is owed, once the thread is free. */
+export function answerOwedReply(deps: { busy: () => boolean; start: (note: string) => Promise<unknown> }): void {
+  setTimeout(() => {
+    if (deps.busy()) return;
+    deps.start(OWED_REPLY_NOTE).catch((error) => console.warn(`owed reply turn: ${String(error)}`));
+  }, 400).unref?.();
+}
+
 export function runsNotice(nodes: ReadonlyArray<{ threadId: string; status: string; mode: string }>, threadId: string): boolean {
   return nodes.some((node) => node.threadId === threadId && node.status === "running" && node.mode === "notify");
 }
