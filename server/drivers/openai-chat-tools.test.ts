@@ -510,6 +510,23 @@ describe("bounded action announcement recovery", () => {
     expect(cut.errors[0]).not.toHaveProperty("partial");
   });
 
+  it("carries a reply cut off at the output limit on to its end, at most twice, instead of failing the turn", async () => {
+    const run = async (cuts: number) => {
+      const f = await fixture((_body, response, round) => round <= cuts
+        ? sse(response, [chunk({ content: `| row ${round} |` }, "length")])
+        : answer(response, "| last row |"));
+      await f.start();
+      return { completed: await f.completed(), requests: f.requests };
+    };
+    const twice = await run(2);
+    expect(twice.completed).toMatchObject({ ok: true });
+    expect(twice.requests).toHaveLength(3);
+    expect(twice.requests[1].messages.at(-1)).toMatchObject({ role: "user", content: expect.stringContaining("cut off at the output limit") });
+    const always = await run(9);
+    expect(always.completed).toMatchObject({ ok: false });
+    expect(always.requests).toHaveLength(3);
+  });
+
   // Whether to run an operation again is the model's call under the engine's own permissions: the nudge only asks it not to.
   it("leaves a repeated operation after a nudge to the model and the turn's permissions", async () => {
     const f = await fixture((_body, response, round) => {

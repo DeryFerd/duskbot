@@ -7,7 +7,15 @@ const RETRY_ONCE = new Set(["empty_reply", "stream_cut", "tool_call_malformed", 
 const NUDGE = "Your last reply came back empty. Answer the person's last message now, in plain words.";
 const NUDGE_NO_TOOLS = "No tools are available in this turn. Answer the person's last message now, in plain words, without calling a tool.";
 
-const AGAIN = "Try again, or switch this bot to another model.";
+/** Sent back after a reply the provider cut off at its output limit, so the rest arrives instead of an error. */
+export const CUT_OFF_NOTE = "[dusk bot: your last reply was cut off at the output limit before it finished. Continue exactly where it stopped, without repeating anything already sent; if it stopped inside a table or list, start again from the cut row or item. Keep the rest short enough to finish this time.]";
+export const MAX_CUT_CONTINUES = 2;
+
+/** A reply with words in it that the provider stopped at its output limit, and that may still be carried on. */
+export const continuesCut = (reply: string, finishReason: string | null, continued: number): boolean =>
+  finishReason === "length" && !!reply.trim() && continued < MAX_CUT_CONTINUES;
+
+const AGAIN ="Try again, or switch this bot to another model.";
 const SAID = {
   empty_reply: `The model sent back an empty reply, so it said nothing. ${AGAIN}`,
   stream_cut: `The model's reply stream closed before it finished. ${AGAIN}`,
