@@ -1363,7 +1363,7 @@ describe("Antigravity driver over shared ACP", () => {
     });
   });
 
-  it("never starts a session on a model this account has not offered", async () => {
+  it("never sends Antigravity a model this account has not offered, and runs the account's model with a notice instead", async () => {
     ensureDirs();
     const fake = fakeRuntime();
     const dump = join(fake.directory, "dump.json");
@@ -1393,13 +1393,53 @@ describe("Antigravity driver over shared ACP", () => {
     // a tier-locked model, and dusk bot's static default the account lacks
     for (const [index, model] of ["gemini-3.8-pro-high", STATIC_ANTIGRAVITY_MODELS.default].entries()) {
       const { done, events } = await run(`thread-unavailable-${index}`, model);
-      expect(done).toMatchObject({ ok: false });
+      expect(done).toMatchObject({ ok: true });
       expect(JSON.parse(readFileSync(dump, "utf8")).env.AGY_ACP_DEFAULT_MODEL).toBeUndefined();
-      expect(events.find((event) => event.type === "runtime.error")).toMatchObject({ message: expect.stringContaining(model) });
-      expect(events.some((event) => event.type === "item.completed" && event.itemType === "assistant_text")).toBe(false);
+      expect(events.find((event) => event.type === "runtime.notice")).toMatchObject({ message: expect.stringContaining(model) });
+      expect(events.find((event) => event.type === "session.started")).toMatchObject({ model: "gemini-3.7-flash-high" });
     }
+    const sent = JSON.parse(readFileSync(`${dump}.config.json`, "utf8")).map((call: any) => call.params.value);
+    expect(sent).not.toContain("gemini-3.8-pro-high");
+    expect(sent).not.toContain(STATIC_ANTIGRAVITY_MODELS.default);
     expect((await run("thread-offered", "gemini-3.8-flash-low")).done).toMatchObject({ ok: true });
     expect(JSON.parse(readFileSync(dump, "utf8")).env.AGY_ACP_DEFAULT_MODEL).toBe("gemini-3.8-flash-low");
+  });
+
+  // Google retired Gemini 3.8 Flash from Antigravity on 2026-11-30; set_config_option for it answers -32602.
+  it("runs the account's own model when Google no longer offers the bot's saved one, instead of failing with Invalid params", async () => {
+    ensureDirs();
+    const fake = fakeRuntime();
+    const dump = join(fake.directory, "dump.json");
+    const instanceId = "antigravity-retired-model";
+    const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
+    mkdirSync(tokenDirectory, { recursive: true });
+    writeFileSync(join(tokenDirectory, "antigravity-oauth-token"), JSON.stringify({ token: { access_token: "ok" } }), { mode: 0o600 });
+    instance = await AntigravityDriver.create({
+      instanceId,
+      displayName: "Antigravity",
+      environment: {
+        FAKE_ACP_AUTH_METHOD: "oauth-personal",
+        FAKE_ACP_MODELS: "gemini-4-hydrogen,gemini-3.7-flash",
+        FAKE_ACP_MODES: "default,accept-edits,plan",
+        FAKE_ACP_DUMP: dump,
+      },
+      enabled: true,
+      config: { cli: fake.executable, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    for (const [index, model] of [STATIC_ANTIGRAVITY_MODELS.default, "gemini-3.8-flash-medium"].entries()) {
+      const { turnId } = await instance.adapter.sendTurn({ threadId: `thread-retired-${index}`, text: "hello", approvalMode: "ask", model, cwd: fake.directory });
+      const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      const events = recorder.events.filter((event) => event.turnId === turnId);
+      expect(events.filter((event) => event.type === "runtime.error")).toEqual([]);
+      expect(done).toMatchObject({ ok: true });
+      expect(events.find((event) => event.type === "runtime.notice")).toMatchObject({ message: expect.stringContaining(model) });
+      expect(events.find((event) => event.type === "session.started")).toMatchObject({ model: "gemini-4-hydrogen" });
+    }
+    const configCalls = existsSync(`${dump}.config.json`) ? JSON.parse(readFileSync(`${dump}.config.json`, "utf8")) : [];
+    expect(configCalls.filter((call: any) => call.params.configId === "model")).toEqual([]);
+    const prompts = readFileSync(`${dump}.prompts.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(prompts.map((prompt) => prompt.model)).toEqual(["gemini-4-hydrogen", "gemini-4-hydrogen"]);
   });
 
   it("fails closed when Antigravity does not confirm its permission mode", async () => {
