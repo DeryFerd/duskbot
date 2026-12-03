@@ -1,5 +1,5 @@
 import type { McpServerSpec } from "./contracts.ts";
-import { DRY_RUN_NAME_ENV, DRY_RUN_UPSTREAM_ENV } from "./dry-run-mcp.ts";
+import { DRY_RUN_NAME_ENV, DRY_RUN_UPSTREAM_ENV } from "./dry-run-env.ts";
 import { mcpStdioServer } from "./mcp-gate-config.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 

@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { McpServerSpec } from "./contracts.ts";
-import { DRY_RUN_NAME_ENV, DRY_RUN_UPSTREAM_ENV } from "./dry-run-mcp.ts";
+import { DRY_RUN_NAME_ENV, DRY_RUN_UPSTREAM_ENV } from "./dry-run-env.ts";
 import { toolUiResource, toolVisibility, uiMeta, type AppVisibility } from "./mcp-app-observer.ts";
 
 export const MCP_APP_CATALOG_STALE_MS = 7 * 24 * 60 * 60_000;

@@ -8112,7 +8112,7 @@ describe("harness HTTP API", () => {
   it("validates and persists the global room turn timeout", async () => {
     const before = await api("GET", "/api/config");
     expect(before.status).toBe(200);
-    expect(before.body.rooms).toEqual({ turnTimeoutMinutes: 5 });
+    expect(before.body.rooms).toEqual({ turnTimeoutMinutes: 5, postsPerTurn: 8 });
 
     for (const turnTimeoutMinutes of [0, 1.5, 1441, "20", null]) {
       const invalid = await api("PUT", "/api/config", { rooms: { turnTimeoutMinutes } });
@@ -8122,10 +8122,10 @@ describe("harness HTTP API", () => {
 
     const saved = await api("PUT", "/api/config", { rooms: { turnTimeoutMinutes: 20 } });
     expect(saved.status).toBe(200);
-    expect(saved.body.rooms).toEqual({ turnTimeoutMinutes: 20 });
+    expect(saved.body.rooms).toEqual({ turnTimeoutMinutes: 20, postsPerTurn: 8 });
 
     const after = await api("GET", "/api/config");
-    expect(after.body.rooms).toEqual({ turnTimeoutMinutes: 20 });
+    expect(after.body.rooms).toEqual({ turnTimeoutMinutes: 20, postsPerTurn: 8 });
 
     const disk = JSON.parse(readFileSync(join(home, ".duskbot", "config.json"), "utf8"));
     expect(disk.rooms).toEqual({ turnTimeoutMinutes: 20 });
@@ -9834,7 +9834,10 @@ describe("harness HTTP API", () => {
       const immediate = (await api("GET", "/api/bots?messages=0")).body;
       expect(immediate.groups.find((group: { id: string }) => group.id === room.id)?.working).toBe(true);
       expect((await api("PATCH", `/api/groups/${room.id}/tasks/${room.threadId}`, { title: "Too soon" })).status).toBe(409);
-      expect((await api("PATCH", `/api/groups/${room.id}`, { memberIds: [first.id] })).status).toBe(409);
+      // the roster change waits for the room's turns to end instead of being refused
+      const queuedRoster = await api("PATCH", `/api/groups/${room.id}`, { memberIds: [first.id] });
+      expect(queuedRoster.status).toBe(200);
+      expect(queuedRoster.body.queued).toBe(true);
 
       const interrupted = await api("POST", `/api/groups/${room.id}/interrupt`, {
         threadId: room.threadId,

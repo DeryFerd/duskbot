@@ -6,10 +6,10 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
 import { isReadOnlyTool } from "../shared/outbound.ts";
+import { DRY_RUN_NAME_ENV, DRY_RUN_UPSTREAM_ENV } from "./dry-run-env.ts";
 import { readsByHint, toolHint, type McpToolHint } from "./mcp-tool-hints.ts";
 
-export const DRY_RUN_UPSTREAM_ENV = "DUSK_DRY_RUN_UPSTREAM";
-export const DRY_RUN_NAME_ENV = "DUSK_DRY_RUN_NAME";
+export { DRY_RUN_NAME_ENV, DRY_RUN_UPSTREAM_ENV };
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => Boolean(value) && typeof value === "object" && !Array.isArray(value);
