@@ -137,6 +137,27 @@ function newJob(dataDir: string, id: string = randomUUID()): { id: string; direc
   mkdirSync(directory, { mode: 0o700 });
   return { id, directory };
 }
+// Windows: the native rmSync of Electron 43's Node fails with ENOTEMPTY, EBUSY or EPERM while another process
+// (antivirus, the search indexer) still holds a file it just watched being written, which is right after a staging or restore.
+function removeTree(path: string): void {
+  rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+/** Cleanup after work that already failed or finished: it never replaces that outcome, and what stays is reclaimed with its job. */
+function cleanUp(path: string): void {
+  try { removeTree(path); }
+  catch (error) { console.warn(`[workspace-backup] left ${path} to remove later: ${error instanceof Error ? error.message : String(error)}`); }
+}
+/** A restore's earlier preparation goes, or is moved aside within its job when it cannot be removed yet. */
+function clearPreparation(job: string): void {
+  for (const name of readdirSync(job)) if (name.startsWith("apply-stale-")) cleanUp(join(job, name));
+  const apply = join(job, "apply");
+  if (!entryExists(apply)) return;
+  try { removeTree(apply); }
+  catch (error) {
+    console.warn(`[workspace-backup] moved ${apply} aside: ${error instanceof Error ? error.message : String(error)}`);
+    renameSync(apply, join(job, `apply-stale-${randomUUID()}`));
+  }
+}
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -297,7 +318,10 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
     return result;
   } finally {
     await worker?.terminate();
-    if (!completed && entryExists(join(dataDir, ".backups", jobId))) removeWorkspaceBackupJob(dataDir, jobId);
+    if (!completed && entryExists(join(dataDir, ".backups", jobId))) {
+      try { removeWorkspaceBackupJob(dataDir, jobId); }
+      catch (error) { console.warn(`[workspace-backup] left job ${jobId} to remove later: ${error instanceof Error ? error.message : String(error)}`); }
+    }
   }
 }
 
@@ -443,10 +467,10 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     await pipeline(tar.c({ cwd: snapshot, portable: true, strict: true }, ["manifest.json", "data"]), cipher, createWriteStream(path, { flags: "a", mode: 0o600 }));
     const fd = openSync(path, "a");
     try { writeSync(fd, cipher.getAuthTag()); fsyncSync(fd); } finally { closeSync(fd); }
-    rmSync(snapshot, { recursive: true, force: true });
+    cleanUp(snapshot);
     return { id: job.id, path, summary };
   } catch (error) {
-    rmSync(job.directory, { recursive: true, force: true });
+    cleanUp(job.directory);
     throw error;
   } finally { key.fill(0); }
 }
@@ -629,11 +653,11 @@ export async function stageWorkspaceBackup(dataDir: string, archivePath: string,
         if (versions[0][i] < versions[1][i]) break;
       }
     }
-    rmSync(plaintext);
+    cleanUp(plaintext);
     writeJson(join(job.directory, "ready.json"), { id: job.id, summary: manifest.summary });
     return { id: job.id, summary: manifest.summary };
   } catch (error) {
-    rmSync(job.directory, { recursive: true, force: true });
+    cleanUp(job.directory);
     throw error;
   }
 }
@@ -720,7 +744,7 @@ function prepareRestore(dataDir: string, id: string, manifest: Manifest): string
   assertLocalAuthOutsideSnapshot(dataDir);
   const job = jobPath(dataDir, id);
   const prepared = join(job, "apply", "data");
-  if (existsSync(join(job, "apply"))) rmSync(join(job, "apply"), { recursive: true, force: true });
+  clearPreparation(job);
   folder(prepared);
   const installed = manifest.entries.filter((entry) => !ephemeralWorkspaceTokenPath(entry.path) && !redownloadedModelPath(entry.path));
   for (const entry of installed.filter((entry) => entry.type === "directory")) folder(join(prepared, entry.path));
@@ -987,7 +1011,7 @@ export function removeWorkspaceBackupJob(dataDir: string, id: string): void {
   if (existsSync(join(root, `safety-${id}`))) throw new Error("This backup has a recovery copy and cannot be removed.");
   if (!entryExists(path)) return;
   if (!lstatSync(path).isDirectory() || lstatSync(path).isSymbolicLink()) throw new Error("Unsafe workspace backup cleanup target.");
-  rmSync(path, { recursive: true, force: true });
+  removeTree(path);
 }
 
 export function omittedFromWorkspaceBackup(path: string): boolean {
