@@ -18,6 +18,12 @@ export const LIVE_EVENTS_RESUME_SILENT_MS = 15_000;
 export const LIVE_EVENTS_OPEN_MS = 8_000;
 /** a dial this old that has not heard its hello is dialed again when the place is seen answering other requests */
 export const LIVE_EVENTS_KICK_AFTER_MS = 3_000;
+/** The server pings every 15s, so a stream silent this long has lost a ping. A route that dropped without closing the
+ * stream (a relay or tunnel that lost the computer) leaves it open and silent: the place is asked once whether it
+ * answers, and a place that does gets a new stream at once instead of after the stale limit. */
+export const LIVE_EVENTS_PING_OVERDUE_MS = 18_000;
+/** how long that question waits for its answer, so an unanswered one never holds a connection the stream needs */
+export const LIVE_EVENTS_ANSWER_WAIT_MS = 5_000;
 
 export interface LiveFrame {
   kind: string;
@@ -232,7 +238,7 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
       overrides.isVisible ?? (() => !browserDocument || browserDocument.visibilityState === "visible"),
     isOnline: overrides.isOnline ?? (() => globalThis.navigator?.onLine !== false),
     now: overrides.now ?? Date.now,
-    cloudAnswers: overrides.cloudAnswers ?? (() => fetch("/api/health", { cache: "no-store", headers: BACKGROUND_HEADERS })
+    cloudAnswers: overrides.cloudAnswers ?? (() => fetch("/api/health", { cache: "no-store", headers: BACKGROUND_HEADERS, signal: AbortSignal.timeout(LIVE_EVENTS_ANSWER_WAIT_MS) })
       .then((response) => { void response.body?.cancel().catch(() => {}); return response.ok && !asleepAnswer(response); }, () => false)),
     placeGone: overrides.placeGone ?? (() => fetch("/api/health", { cache: "no-store", headers: BACKGROUND_HEADERS })
       .then((response) => { void response.body?.cancel().catch(() => {}); return goneAnswer(response); }, () => false)),
@@ -286,10 +292,27 @@ export function openLiveEvents(
     helloTimer = null;
   };
 
+  let pingWatch: ReturnType<typeof setTimeout> | null = null;
+  let askingPlace = false;
+  const clearPingWatch = () => {
+    if (pingWatch === null) return;
+    clearTimeout(pingWatch);
+    pingWatch = null;
+  };
+  let pingOverdue: () => void;
+  const watchPing = () => {
+    if (stopped || pingWatch !== null || !source || !heardHello) return;
+    pingWatch = setTimeout(() => {
+      pingWatch = null;
+      pingOverdue();
+    }, Math.max(0, lastHeardAt + LIVE_EVENTS_PING_OVERDUE_MS - platform.now()));
+  };
+
   const closeSource = () => {
     const current = source;
     source = null;
     clearHelloWait();
+    clearPingWatch();
     if (!current) return;
     if (pendingSnapshot?.source === current) {
       snapshotGeneration += 1;
@@ -368,6 +391,7 @@ export function openLiveEvents(
         unansweredDials = 0;
         clearHelloWait();
       }
+      watchPing();
 
       const frame = parseLiveFrame(event.data);
       if (!frame) return;
@@ -437,6 +461,19 @@ export function openLiveEvents(
         handlers.onFrame(frame);
       }
     };
+  };
+
+  pingOverdue = () => {
+    const current = source;
+    if (stopped || !current || !heardHello) return;
+    if (platform.now() - lastHeardAt < LIVE_EVENTS_PING_OVERDUE_MS) { watchPing(); return; }
+    // A Cloud asleep or gone, or a page the OS may have suspended, is left to the stale check and the wake handlers.
+    if (askingPlace || !platform.cloudAnswers || !platform.isOnline() || !platform.isVisible() || cloudAsleep() || cloudGone()) return;
+    askingPlace = true;
+    void platform.cloudAnswers().then((answers) => answers, () => false).then((answers) => {
+      askingPlace = false;
+      if (answers && !stopped && source === current && platform.now() - lastHeardAt >= LIVE_EVENTS_PING_OVERDUE_MS) reconnectNow(true);
+    });
   };
 
   const reconnectNow = (reportDisconnect: boolean) => {
