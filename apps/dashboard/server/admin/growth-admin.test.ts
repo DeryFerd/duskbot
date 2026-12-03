@@ -246,4 +246,10 @@ describe("growth admin role", () => {
       notes: [{ text: "call hidden", by: "acct_1" }], cards: { city: [{ key: "Paris", visitors: 3 }] } });
     expect(forGrowth("/realtime", [{ name: "site_view", email: "a@b.co", city: "Paris" }])).toEqual([{ name: "site_view", email: null, city: null }]);
   });
+
+  it("keeps how many customers need a look and their mrr when it drops who they are, so the page never says everyone is fine", () => {
+    const risk = [{ accountId: "acct_1", email: "a@b.co", plan: "plus", mrr: 2000, reason: "payment_failed" }, { accountId: "acct_2", email: "c@d.co", plan: "pro", mrr: 4000, reason: "cancel_scheduled" }];
+    expect(forGrowth("/revenue", { risk, customers: [], upcoming: [] })).toMatchObject({ risk: [], riskTotal: { count: 2, mrr: 6000 } });
+    expect(forGrowth("/revenue", { risk: [], customers: [], upcoming: [] })).toMatchObject({ risk: [], riskTotal: { count: 0, mrr: 0 } });
+  });
 });

@@ -52,6 +52,8 @@ export interface SubscriptionReport {
     bySource: Array<{ source: string; started: number; paid: number; abandoned: number }> };
   breakdown: Record<"plan" | "interval" | "country" | "channel" | "source" | "cohort", BreakdownRow[]>;
   upcoming: Upcoming[]; risk: RiskRow[]; feed: FeedItem[]; customers: CustomerRow[];
+  /** the growth role's answer: how many need a look and their mrr, in place of the per-person list it does not get */
+  riskTotal?: { count: number; mrr: number };
   funnel: { days: number; steps: RevenueFunnelStep[] };
   sync: { available: boolean; last: { at: number; added: number; scanned: number } | null };
   /** the dashboard's cancel flow over the last 90 days; absent from an older service */
