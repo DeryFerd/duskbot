@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RoutineRequestDefinition } from "../shared/routine-request.ts";
-import { duplicateOf, duplicateRefusal, endsOnReport, guardBotDefinition, jitter, jitterTime, looksOneOff, WATCH_MAX_DAYS, watchExpired } from "./routine-bot-guard.ts";
+import { duplicateOf, duplicateRefusal, endsOnReport, guardBotDefinition, jitter, jitterTime, looksOneOff, onceSiblingOf, onceSiblingRefusal, WATCH_MAX_DAYS, watchExpired } from "./routine-bot-guard.ts";
 
 const NOW = Date.parse("2026-11-20T10:00:00Z");
 const DAY = 24 * 60 * 60_000;
@@ -76,5 +76,29 @@ describe("bot routine defaults", () => {
     expect(duplicateOf(existing, "b1", { probe: { kind: "page", url: "https://shop.example/x" } })).toBeNull();
     expect(duplicateOf(existing, "b1", { probe: { kind: "price", url: "https://shop.example/x" } })?.id).toBe("r2");
     expect(duplicateRefusal(existing[1]!)).toContain("trigger_id r2; it is paused");
+  });
+});
+
+describe("one job is one automation", () => {
+  const once = (at: number) => ({ type: "once" as const, at });
+  const made = (id: string, name: string, prompt: string) =>
+    ({ id, name, prompt, botId: "b1", enabled: true, schedule: once(NOW + DAY), nextRunAt: NOW + DAY as number | null, sourceThreadId: "t1" });
+  const first = made("r1", "Cooked video tweet, trickle run 1", "Like 2 replies on the cooked video tweet. This is run 1 of 4.");
+  const second = def({ name: "Cooked video tweet, trickle run 2", instructions: "Like 2 more replies.", schedule: once(NOW + 2 * DAY) });
+
+  it("finds the pending one-time routine a new run of the same series belongs to, by name or by steps", () => {
+    expect(onceSiblingOf([first], "b1", "t1", second, NOW)?.id).toBe("r1");
+    expect(onceSiblingOf([first], "b1", "t1", def({ name: "Likes, afternoon", instructions: "Like 2 replies on the cooked video tweet. This is run 3 of 4.", schedule: once(NOW + 2 * DAY) }), NOW)?.id).toBe("r1");
+    expect(onceSiblingRefusal(first)).toContain("trigger_id r1");
+  });
+
+  it("leaves two different reminders, other chats, other bots, repeating schedules and runs already done alone", () => {
+    const mom = made("r2", "Call mom", "Remind them to call mom.");
+    expect(onceSiblingOf([mom], "b1", "t1", def({ name: "Call dad", instructions: "Remind them to call dad.", schedule: once(NOW + 2 * DAY) }), NOW)).toBeNull();
+    expect(onceSiblingOf([first], "b1", "t2", second, NOW)).toBeNull();
+    expect(onceSiblingOf([first], "b2", "t1", second, NOW)).toBeNull();
+    expect(onceSiblingOf([first], "b1", "t1", { ...second, schedule: { type: "daily", time: "09:00", weekdays: ALL } }, NOW)).toBeNull();
+    expect(onceSiblingOf([{ ...first, nextRunAt: null }], "b1", "t1", second, NOW)).toBeNull();
+    expect(onceSiblingOf([{ ...first, enabled: false }], "b1", "t1", second, NOW)).toBeNull();
   });
 });

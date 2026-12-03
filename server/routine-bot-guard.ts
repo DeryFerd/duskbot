@@ -150,3 +150,32 @@ export function endsOnReport(routine: WatchFacts): boolean {
 export function watchExpired(routine: WatchFacts, now: number): boolean {
   return endsOnReport(routine) && now - routine.createdAt >= WATCH_MAX_DAYS * DAY_MS;
 }
+
+const SEQUENCE_WORDS = new Set(["run", "runs", "part", "batch", "round", "step", "wave", "pass", "phase", "no", "of", "first", "second", "third", "fourth", "fifth", "next", "last", "final", "one", "two", "three", "four", "five"]);
+const tokens = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word && !/^\d+(?:st|nd|rd|th)?$/.test(word));
+/** A name without its place in a series: "Cooked video tweet, trickle run 2" and "... run 3" share one. */
+const nameStem = (name: string) => tokens(name).filter((word) => !SEQUENCE_WORDS.has(word)).sort().join(" ");
+function sameSteps(a: string, b: string): boolean {
+  const left = new Set(tokens(a)), right = new Set(tokens(b));
+  const shared = [...left].filter((word) => right.has(word)).length;
+  return shared / (left.size + right.size - shared || 1) >= 0.9;
+}
+
+export interface OnceSibling { id: string; name: string; prompt: string; botId: string; enabled: boolean; schedule: { type: string }; nextRunAt: number | null; sourceThreadId?: string }
+
+/** A one-time routine the same chat already set up and has still to run, for the same job: named the same apart from its
+ * place in a series, or with the same steps. A new one-time routine like it is one more run of that job, not a second one. */
+export function onceSiblingOf<T extends OnceSibling>(routines: readonly T[], botId: string, threadId: string, definition: Pick<RoutineRequestDefinition, "name" | "instructions" | "schedule">, now: number): T | null {
+  if (definition.schedule.type !== "once") return null;
+  const stem = nameStem(definition.name);
+  return routines.find((routine) => routine.botId === botId && routine.sourceThreadId === threadId && routine.schedule.type === "once" &&
+    routine.enabled && routine.nextRunAt !== null && routine.nextRunAt > now &&
+    ((stem !== "" && nameStem(routine.name) === stem) || sameSteps(routine.prompt, definition.instructions))) ?? null;
+}
+
+/** What the bot reads when it tried to split one job into several one-time routines. */
+export function onceSiblingRefusal(existing: Pick<OnceSibling, "id" | "name">): string {
+  return `Nothing new was set up: this chat already has "${existing.name}" (trigger_id ${existing.id}) for this job, and one job is one automation. ` +
+    'For more runs, change that one with action=update to schedule {"type":"interval","every_minutes":…,"starts_at":…,"ends_at":…} (window_start and window_end if useful) ' +
+    "and say in its instructions what each run does and how it knows how far the job is; or let its run set itself to run once more with action=again. Tell the person it is one automation.";
+}
