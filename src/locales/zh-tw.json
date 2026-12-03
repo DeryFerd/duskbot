@@ -6192,8 +6192,6 @@
   "settings.advancedTab.context.hint": "工作中的機器人佔用了多少 token。",
   "settings.advancedTab.compactions": "上下文摘要",
   "settings.advancedTab.compactions.hint": "每次為騰出空間而總結聊天時顯示一行。",
-  "settings.advancedTab.sources": "回覆下方顯示來源",
-  "settings.advancedTab.sources.hint": "機器人為回覆而閱讀的頁面。",
   "settings.advancedTab.model": "回覆中顯示模型",
   "settings.advancedTab.model.hint": "撰寫每則回覆的模型。",
   "settings.advancedTab.usage": "token 和費用",

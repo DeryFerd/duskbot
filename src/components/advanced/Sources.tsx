@@ -1,10 +1,8 @@
-import { useId, useState } from "react";
-import { ChevronRight, ExternalLink, Globe } from "../../icons";
-import { t } from "@/lib/i18n";
+import { useState } from "react";
+import { ExternalLink, Globe } from "../../icons";
 import { siteIconUrl } from "@/lib/site-icon";
 import type { WebSource } from "@/lib/tool-call-view";
 import { faviconHost } from "../ChatMarkdown";
-import { Collapse } from "./Collapse";
 import "./advanced.css";
 
 /** A site's own icon (asked of the site by the app's server, never an icon service), a globe when it has none. */
@@ -42,24 +40,5 @@ export function SourceList({ sources }: { sources: readonly WebSource[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** Under a reply: the pages the bot read for it, folded to their icons and a count until opened. */
-export function ReplySources({ sources }: { sources: readonly WebSource[] }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const count = sources.length;
-  return (
-    <div className="adv-reply-sources" data-reply-sources="">
-      <button type="button" className="adv-reply-sources-head" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
-        <SiteStack sources={sources} />
-        <span>{t(count === 1 ? "advanced.sources.one" : "advanced.sources", { count })}</span>
-        <ChevronRight size={13} aria-hidden="true" className="adv-chevron rtl:-scale-x-100" />
-      </button>
-      <Collapse open={open} id={id}>
-        <SourceList sources={sources} />
-      </Collapse>
-    </div>
   );
 }

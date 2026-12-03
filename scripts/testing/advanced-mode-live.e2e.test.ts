@@ -73,7 +73,7 @@ if (!enabled) console.log("skipping the advanced mode live turn: set DUSK_UI_E2E
     await request("Input.insertText", { text: "Now do the same for the docs project." });
     await request("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await request("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    await expect.poll(() => evaluate(`document.querySelectorAll('[data-reply-sources]').length`), { timeout: 90_000 }).toBe(2);
+    await expect.poll(() => evaluate(`document.querySelector('[data-simple-rows]')?.textContent?.split(${JSON.stringify(LIVE_TURN_REPLY.slice(0, 40))}).length ?? 0`), { timeout: 90_000 }).toBe(3);
     await evaluate(`new Promise((done) => setTimeout(done, 2500))`);
     const first = await evaluate(`(() => { const turn = document.querySelector('[data-advanced-turn]'); const top = turn.closest('.glass-scroller').getBoundingClientRect().top; return { out: turn.getBoundingClientRect().bottom < top, open: turn.querySelector('.adv-turn-head').getAttribute('aria-expanded') }; })()`);
     expect(first).toEqual({ out: true, open: "false" });
