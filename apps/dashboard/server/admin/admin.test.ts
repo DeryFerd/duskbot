@@ -114,7 +114,7 @@ describe("admin panel api", () => {
         expect((await refused.json() as { code: string }).code).toBe("not_admin");
         expect((await call(path, { cookie: admin })).status, path).toBe(200);
       }
-      for (const action of ["pause", "resume", "delete", "end-trial", "retry-setup", "reopen"]) {
+      for (const action of ["pause", "resume", "delete", "end-trial", "update-now", "retry-setup", "reopen"]) {
         const path = `/v1/admin/clouds/${cloudId}/${action}`;
         expect((await call(path, { body: { confirm: cloudId } })).status, path).toBe(401);
         expect((await call(path, { body: { confirm: cloudId }, cookie: other })).status, path).toBe(403);
@@ -250,6 +250,45 @@ describe("admin panel api", () => {
     const audit = await (await call("/v1/admin/audit", { cookie: admin })).json() as { entries: Array<{ action: string; target: string; actorEmail: string; detail: { ok: boolean } }> };
     expect(audit.entries.map(entry => entry.action)).toEqual(["cloud.resume", "cloud.pause"]);
     expect(audit.entries.every(entry => entry.target === cloudId && entry.actorEmail === ADMIN && entry.detail.ok)).toBe(true);
+  });
+
+  it("queues update now on a running managed cloud with a newer release, after the typed confirm, and audits it", async () => {
+    const admin = await login(ADMIN);
+    await login(OTHER);
+    const cloudId = await grantCloud(OTHER);
+    const cloud = app.billing.clouds.get(cloudId)!;
+    const asked: string[] = [];
+    let pending: string | null = null;
+    const updateNow = (path = `/v1/admin/clouds/${cloudId}/update-now`, body: Record<string, unknown> = { confirm: cloud.name }) => call(path, { body, cookie: admin });
+    const row = async () => (await (await call("/v1/admin/clouds", { cookie: admin })).json() as { clouds: Array<{ id: string; updateTo: string | null; actions: { updateNow: boolean } }> }).clouds.find(r => r.id === cloudId)!;
+    // the fake pool has no managed backend: never offered
+    expect((await row()).actions.updateNow).toBe(false);
+    expect((await updateNow()).status).toBe(409);
+    Object.assign(app.billing.clouds, { managed: { ...app.billing.clouds.managed, pendingUpdate: () => pending,
+      updateNow: (_c: unknown, reason: string) => { asked.push(reason); return pending ? { queued: pending } : { refused: "no_update" }; } } });
+    cloud.managed = {} as NonNullable<typeof cloud.managed>;
+    expect(await row()).toMatchObject({ updateTo: null, actions: { updateNow: false } });
+    expect((await updateNow()).status).toBe(409);
+    pending = "0.2.40";
+    expect(await row()).toMatchObject({ updateTo: "0.2.40", actions: { updateNow: true } });
+    const missing = await updateNow(undefined, {});
+    expect(missing.status).toBe(400);
+    expect((await missing.json() as { code: string }).code).toBe("confirm_required");
+    expect((await updateNow(undefined, { confirm: "some other cloud" })).status).toBe(400);
+    expect(asked).toEqual([]);
+    const done = await updateNow();
+    expect(done.status).toBe(200);
+    expect(await done.json()).toMatchObject({ version: "0.2.40", cloud: { id: cloudId } });
+    expect(asked).toEqual(["admin_panel"]);
+    const audit = await (await call("/v1/admin/audit", { cookie: admin })).json() as { entries: Array<{ action: string; target: string; actorEmail: string; detail: Record<string, unknown> }> };
+    expect(audit.entries.filter(entry => entry.action === "cloud.update_now")).toEqual([expect.objectContaining({ target: cloudId, actorEmail: ADMIN, detail: expect.objectContaining({ ok: true, version: "0.2.40" }) })]);
+    // a paused cloud is not offered it
+    cloud.managed = undefined;
+    expect((await call(`/v1/admin/clouds/${cloudId}/pause`, { body: { confirm: cloudId }, cookie: admin })).status).toBe(200);
+    for (let n = 0; n < 4; n++) await app.billing.clouds.reconcile();
+    cloud.managed = {} as NonNullable<typeof cloud.managed>;
+    expect((await row()).actions.updateNow).toBe(false);
+    expect(asked).toEqual(["admin_panel"]);
   });
 
   it("reopens an ended cloud for the chosen days at no charge, powers it on, ends it again after them, and never a destroyed one", async () => {

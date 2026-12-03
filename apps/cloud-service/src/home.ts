@@ -380,16 +380,27 @@ case "\${1:-}" in
     [[ "$origin" =~ ^https://[a-z0-9.-]+$ ]] || { echo "bad origin"; exit 2; }
     [[ "$upstream" =~ ^https://[a-z0-9.-]+$ ]] || { echo "bad origin"; exit 2; }
     desktop
-    # a resume that kept memory left the home running with this origin: nothing to restart
-    if systemctl is-active --quiet omb-home.service && grep -qxF "DUSK_PUBLIC_URL=$origin" ${CLOUD_HOME.etc}/home.env && grep -qxF "DUSK_CLOUD_UPSTREAM_HOST=\${upstream#https://}" ${CLOUD_HOME.etc}/home.env \\
-      && curl -fsS -m 2 http://127.0.0.1:8799/api/health >/dev/null 2>&1; then echo started; exit 0; fi
+    # a resume that kept memory left the home running with this origin: nothing to restart. it is given up to
+    # $patience seconds to answer first: its memory comes back from disk as it is touched, so a resumed home can take
+    # seconds to answer, and restarting it then cost a cold start of minutes (seen 2026-12-03: a 180 s wake)
+    patience=30
+    if systemctl is-active --quiet omb-home.service && grep -qxF "DUSK_PUBLIC_URL=$origin" ${CLOUD_HOME.etc}/home.env && grep -qxF "DUSK_CLOUD_UPSTREAM_HOST=\${upstream#https://}" ${CLOUD_HOME.etc}/home.env; then
+      until=$((SECONDS + patience))
+      while :; do
+        curl -fsS -m 5 http://127.0.0.1:8799/api/health >/dev/null 2>&1 && { echo started; exit 0; }
+        [ "$SECONDS" -lt "$until" ] && systemctl is-active --quiet omb-home.service || break
+        sleep 1
+      done
+    fi
     sed -i "/^DUSK_PUBLIC_URL=/d; /^DUSK_CLOUD_UPSTREAM_HOST=/d" ${CLOUD_HOME.etc}/home.env
     echo "DUSK_PUBLIC_URL=$origin" >> ${CLOUD_HOME.etc}/home.env
     echo "DUSK_CLOUD_UPSTREAM_HOST=\${upstream#https://}" >> ${CLOUD_HOME.etc}/home.env
     systemctl enable omb-home.service >/dev/null 2>&1
     if [ -S /var/run/docker.sock ] && [ -f "$app/link/docker-gate.mjs" ]; then systemctl enable --now omb-docker-gate.service >/dev/null 2>&1 || true; fi
     systemctl restart omb-home.service
-    for i in $(seq 1 60); do curl -fsS -m 2 http://127.0.0.1:8799/api/health >/dev/null 2>&1 && { echo started; exit 0; }; sleep 1; done
+    # bounded by the clock, not a count: a probe that hangs its full 2 s must not stretch this past the exec's timeout
+    until=$((SECONDS + 90))
+    while [ "$SECONDS" -lt "$until" ]; do curl -fsS -m 2 http://127.0.0.1:8799/api/health >/dev/null 2>&1 && { echo started; exit 0; }; sleep 1; done
     echo "not answering"; exit 3 ;;
   stop) systemctl stop omb-home.service; echo stopped ;;
   status) systemctl is-active omb-home.service || true; [ -f ${ROOT}/installed ] && cat ${ROOT}/installed || echo none ;;
@@ -455,6 +466,11 @@ export const ROLLBACK_COMMAND = `sudo -n ${HOME_CONTROL} rollback`;
 export const SNAPSHOT_COMMAND = `sudo -n ${HOME_CONTROL} snapshot`;
 export const SNAPSHOT_DONE_COMMAND = `sudo -n ${HOME_CONTROL} snapshot-done`;
 export const DESKTOP_STATUS_COMMAND = `sudo -n ${HOME_CONTROL} desktop-status`;
+/** marks the self-test read in a command line (the fake machine answers it by this) */
+export const SELF_TEST_CHECKS_MARK = "dusk-selftest-checks";
+const SELF_TEST_CHECKS_SCRIPT = `try { const t = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).selfTest; if (t && t.checks) console.log(["version=" + t.version, ...Object.entries(t.checks).map(([k, v]) => k + "=" + v)].join(" ")); else console.log("none"); } catch { console.log("none"); }`;
+/** prints the home's last self-test (server/update-state.ts) as `version=x name=ok|failed|skipped ...`, or `none` */
+export const SELF_TEST_CHECKS_COMMAND = `sudo -n ${HOME_NODE_BIN} -e ${shellQuote(SELF_TEST_CHECKS_SCRIPT)} ${CLOUD_HOME.data}/update-state.json ${SELF_TEST_CHECKS_MARK}`;
 export const PHONE_RELAY_ASIDE_COMMAND = `sudo -n sh -c 'f=${CLOUD_HOME.data}/phone-relay.json; if [ -f "$f" ]; then mv -f "$f" "$f.aside-$(date +%s)" && echo "moved aside"; else echo "none"; fi'`;
 
 /** marks the computer check in a command line (the fake machine answers it by this) */
@@ -544,5 +560,5 @@ export const HOME_IMAGE: MachineImage = {
   homeVolume: INSTABOX_HOME_VOLUME, packagePath: INSTABOX_PACKAGE_FILE, restorePath: INSTABOX_RESTORE_FILE,
   bootFile, claimBootFile, bootContent, setupScript: homeSetupScript,
   installCommand, startCommand, restoreCommand: RESTORE_COMMAND, rollbackCommand: ROLLBACK_COMMAND, desktopStatusCommand: DESKTOP_STATUS_COMMAND, phoneRelayAsideCommand: PHONE_RELAY_ASIDE_COMMAND,
-  computerCheckCommand, clockCheckCommand,
+  selfTestChecksCommand: SELF_TEST_CHECKS_COMMAND, computerCheckCommand, clockCheckCommand,
 };
