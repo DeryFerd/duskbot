@@ -563,7 +563,7 @@ export function createAdmin(options: AdminOptions) {
   }
 
   /** this month's InstaBox cost and gross margin, per customer and in total */
-  async function infraAnswer() {
+  async function infraAnswer(view: View) {
     const time = now(), start = Date.UTC(new Date(time).getUTCFullYear(), new Date(time).getUTCMonth(), 1);
     const rows = options.infra ? await options.infra.store.range(dayKey(start), dayKey(time)) : [];
     const egress = new Map<string, "slowed" | "paused">();
@@ -571,7 +571,7 @@ export function createAdmin(options: AdminOptions) {
       const state = c.managed ? billing.clouds.view(c).egress?.state : undefined;
       if (state === "paused" || state === "slowed" && egress.get(c.accountId) !== "paused") egress.set(c.accountId, state);
     }
-    return { now: time, collected: !!options.infra, ...marginReport({ now: time, customers: deep.customers(), rows, egress }) };
+    return { now: time, collected: !!options.infra, ...marginReport({ now: time, customers: view.deep.customers(), rows, egress }) };
   }
 
   async function health() {
@@ -698,7 +698,7 @@ export function createAdmin(options: AdminOptions) {
         return send(await feedbackAnswer(options.usage.store, { now: now(), kind: FEEDBACK_KINDS.find(one => one === kind) ?? null, before: before ? int(before, now(), 0, Number.MAX_SAFE_INTEGER) : null,
           ...(showTests(req) ? {} : { hidden: (record: { accountId: string; workspaceId: string; test?: true }) => !!record.test || isTestInstall(record.workspaceId) || (!!record.accountId && hidden.has(record.accountId)) }) }));
       }
-      if (route === "/revenue/infra") return send(await infraAnswer());
+      if (route === "/revenue/infra") return send(await infraAnswer(ownViewOf(req)));
       if (route === "/ops") {
         if (!options.ops) throw new AdminError(404, "not_found", "The ops page is not connected.");
         return send(await options.ops.answer());

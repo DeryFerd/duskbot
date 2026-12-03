@@ -367,6 +367,10 @@ describe("admin panel api", () => {
     expect(answer.worst.map(c => c.accountId)).toEqual([accountId]);
     expect(answer.totals).toMatchObject({ mrr, costCents: cost, clouds: 1, unbilledCents: 0 });
     expect(answer.awake.find(bucket => bucket.clouds === 1)!.label).toBe("4-8h");
+    // the fake provider's payments are test money: read as live money, the same cost sets against no mrr
+    const live = await (await call("/v1/admin/revenue/infra", { cookie: admin, headers: { "x-dusk-admin-money": "live" } })).json() as typeof answer;
+    expect(live.customers).toEqual([expect.objectContaining({ accountId, mrr: 0, costCents: cost })]);
+    expect(live.totals).toMatchObject({ mrr: 0, costCents: cost });
   });
 
   it("reports health without failing when backups and probes are not configured", async () => {
