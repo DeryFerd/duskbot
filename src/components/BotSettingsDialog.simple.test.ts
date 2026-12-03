@@ -355,14 +355,12 @@ describe("the bot panel in Simple mode", () => {
     expect(rendered.html).not.toContain(">Advanced features<");
   });
 
-  it("offers where the bot works under Access, on a desktop and on dusk cloud, and the Computer tab has no such row", () => {
+  it("has no Where it works row under Access, on a desktop or on dusk cloud", () => {
     const bot = makeBot();
-    const rendered = settingsPage(bot);
-    expect(rendered.html).toContain('data-panel-page="where"');
-    click(find(rendered, "data-panel-page", "where"));
-    expect(onOpen).toHaveBeenLastCalledWith("where");
+    expect(settingsPage(bot).html).not.toContain('data-panel-page="where"');
+    expect(settingsPage(bot).html).toContain('data-panel-page="tools"');
     fixture.storeState = { ...fixture.storeState, config: { cloudHome: true } };
-    expect(settingsPage(bot).html).toContain('data-panel-page="where"');
+    expect(settingsPage(bot).html).not.toContain('data-panel-page="where"');
   });
 
   it("drills into a page and back, naming where Back goes", () => {
@@ -569,9 +567,9 @@ describe("the avatar editor", () => {
 
 
 describe("the Details tab", () => {
-  it("holds routines when there are some, then the Model card, and no Voice chat", () => {
+  it("holds routines (or what they are), then the Model card, and no Voice chat", () => {
     const rendered = botTab(makeBot());
-    const order = ['data-panel-card="model"', 'data-panel-row="model"'].map((marker) => rendered.html.indexOf(marker));
+    const order = ['data-panel-empty="routines"', 'data-panel-card="model"', 'data-panel-row="model"'].map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(rendered.html).toContain('data-panel-sections=""');
@@ -582,13 +580,14 @@ describe("the Details tab", () => {
     expect(switches(rendered.html)).toBe(0);
   });
 
-  it("shows nothing for routines while the bot has none, and lists them once it has some", () => {
+  it("says what routines are while the bot has none, and lists them once it has some", () => {
     const empty = botTab(makeBot());
-    expect(empty.html).not.toContain("Routines are recurring tasks");
-    expect(empty.html).not.toContain('data-panel-empty="routines');
+    expect(empty.html).toContain(">Routines are recurring tasks this bot runs on a schedule. Ask it in chat to set one up.<");
+    expect(empty.html).not.toContain("data-art-state");
     expect(empty.html).not.toContain('data-panel-action="new-routine"');
     fixture.storeState = { ...fixture.storeState, routines: [routine()] };
     const some = botTab(makeBot());
+    expect(some.html).not.toContain('data-panel-empty="routines"');
     expect(some.html).toContain(">Routines<");
   });
 
@@ -623,7 +622,7 @@ describe("the Bot settings page", () => {
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     const pages = [...rendered.html.matchAll(/data-panel-page="(\w+)"/g)].map((match) => match[1]);
-    expect(pages).toEqual(["identity", "instructions", "memory", "skills", "sessions", "where", "tools", "permissions", "folder", "backups"]);
+    expect(pages).toEqual(["identity", "instructions", "memory", "skills", "sessions", "tools", "permissions", "folder", "backups"]);
     expect(rendered.html).not.toContain('data-panel-advanced="settings"');
     for (const page of pages) {
       click(find(rendered, "data-panel-page", page));

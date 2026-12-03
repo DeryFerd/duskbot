@@ -25,7 +25,7 @@ import { ROUTINE_RUNS_WINDOW_MS } from "@/state/routine-runs";
 import { useAllAutomationActions } from "../automations/app-actions";
 import { AppEventEditor } from "../automations/AppEventEditor";
 import { WebhookEditor } from "../WebhookTrigger";
-import { BotSwitch, buttonCls, Card, rowCls, RowText } from "../bot-panel/rows";
+import { BotSwitch, buttonCls, Card, PanelEmpty, rowCls, RowText } from "../bot-panel/rows";
 import { RoutineForm } from "./RoutineForm";
 import { RunStrip } from "./RunStrip";
 import { SpendCap } from "../usage/SpendCap";
@@ -134,8 +134,11 @@ export function BotRoutines({ bot, defaultRunOn, label = true }: { bot: Bot; def
   if (automations.length === 0 && editing !== "new") {
     return (
       <>
-        {/* no routines: nothing to show; the bot sets them up itself when asked for anything recurring */}
-        {loadFailed && <RoutinesLoadFailed />}
+        {loadFailed
+          ? <RoutinesLoadFailed />
+          : state.routinesLoadState === "ready"
+            ? <PanelEmpty data-panel-empty="routines">{t("botPanel.routines.empty")}</PanelEmpty>
+            : <PanelEmpty data-panel-empty="routines-loading">{t("botPanel.routines.loading")}</PanelEmpty>}
         {phonePush}
       </>
     );
