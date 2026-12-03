@@ -133,3 +133,35 @@ it("lets a bot react via the react tool and end quietly with (pass)", async () =
     await removeTempDir(scratch);
   }
 }, 90_000);
+
+it("gives a bot that passes on a real ask one more turn, so the person still gets an answer", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "dusk-owed-pass-"));
+  const fixture = await launchVerificationServer({
+    FAKE_CLAUDE_REPLIES: JSON.stringify(["(pass)", "Crumb and Co, Rise Bakery, Golden Loaf."]),
+    FAKE_CLAUDE_REPLY_STATE: join(scratch, "reply-state"),
+    FAKE_CLAUDE_TOOL_CALLS: "[]",
+    FAKE_CLAUDE_STREAM_CADENCE: "2:5",
+  });
+  const api = async (method: string, path: string, body?: unknown, expected = 200) => {
+    const response = await fetch(fixture.info.url + path, {
+      method,
+      headers: { "content-type": "application/json", origin: fixture.info.url },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const result = await response.json() as any;
+    expect(response.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(expected);
+    return result;
+  };
+  try {
+    const { bot } = await api("POST", "/api/bots", { name: "Scout" }, 201);
+    const threadId = bot.threadId as string;
+    const transcript = async (): Promise<any[]> => (await api("GET", `/api/threads/${threadId}/messages`)).messages;
+
+    await api("POST", `/api/bots/${bot.id}/messages`, { threadId, text: "thanks! now give me three names for a bakery" }, 202);
+    await expect.poll(async () => (await transcript()).some((m) => m.role === "bot" && m.text === "Crumb and Co, Rise Bakery, Golden Loaf."), { timeout: 30_000 }).toBe(true);
+    expect((await transcript()).filter((m) => m.role === "bot" && /\(pass\)/i.test(m.text ?? ""))).toEqual([]);
+  } finally {
+    await fixture.close();
+    await removeTempDir(scratch);
+  }
+}, 90_000);
