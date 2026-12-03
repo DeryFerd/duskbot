@@ -1,3 +1,4 @@
+import { searchOwnMessages } from "./own-message-search.ts";
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -172,6 +173,14 @@ describe("message-db", () => {
     const counts = breaker.prepare("SELECT thread_id, count(*) AS n FROM messages GROUP BY thread_id ORDER BY thread_id").all();
     breaker.close();
     expect(counts.map((row) => ({ ...row }))).toEqual([{ thread_id: "r1", n: 1 }, { thread_id: "r2", n: 1 }]);
+  });
+
+  it("finds a pasted link when the search words are not all in it", () => {
+    insertMessage("own-a", msg("n1", "https://nitter.example.com/llms.txt?key=abc", { role: "user" }));
+    insertMessage("own-a", msg("n2", "lunch at noon", { role: "user" }));
+    expect(recallMessages("nitter link", ["own-a"])).toEqual([]);
+    expect(searchOwnMessages("nitter link", ["own-a"]).map((hit) => hit.messageId)).toEqual(["n1"]);
+    expect(searchOwnMessages("lunch noon", ["own-a"]).map((hit) => hit.messageId)).toEqual(["n2"]);
   });
 
   it("recall ranks by relevance, scopes to the given threads, and survives updates and deletes", () => {

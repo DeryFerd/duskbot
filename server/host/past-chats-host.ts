@@ -1,7 +1,7 @@
 // session_search's whole-conversation calls: the list of a bot's chats and one chat read a stretch at a time. Security:
 // the threads come only from the caller's recall view (its own chats and rooms, owner-only on a cloud) or a cross-read
 // target the server already allowed; a room reading the bot's private chats is shown that it did.
-import { recallMessages } from "../message-db.ts";
+import { searchOwnMessages } from "../own-message-search.ts";
 import { CHAT_LIST_MAX, chatCursor, chatLines, chatPage, listChats, threadSummaries } from "../past-chats.ts";
 import type { GroupRecord, Store } from "../store.ts";
 
@@ -22,7 +22,7 @@ export function createPastChats(deps: { store: Pick<Store, "taskByThread" | "gro
     const threadIds = other ? other.threads : recall!.ownThreads;
     const limit = Number.isFinite(input.limit) && input.limit > 0 ? Math.min(Math.trunc(input.limit), CHAT_LIST_MAX) : undefined;
     const chats = listChats({ threadIds, summaries: threadSummaries(threadIds), title: (id) => titleOf(other ? other.bot.id : input.botId, recall, id), currentThreadId: fromThreadId, range,
-      ...(q ? { hits: recallMessages(q, threadIds, 200, range) } : {}), ...(limit ? { limit } : {}) })
+      ...(q ? { hits: searchOwnMessages(q, threadIds, 200, range) } : {}), ...(limit ? { limit } : {}) })
       .map((chat) => ({ ...chat, ...(recall?.roomByThread.has(chat.threadId) ? { room: true } : {}) }));
     // titles and openings are words too
     if (recall && store.groupByThread(fromThreadId)) input.disclose(chats.filter((chat) => !chat.current && !recall.roomByThread.has(chat.threadId)).map((chat) => chat.threadId));

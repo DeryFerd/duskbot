@@ -156,24 +156,20 @@ describe("the bot panel's conversations", () => {
 describe("deleting a conversation", () => {
   const rowMenu = () => document.body.querySelector("[data-conversation-row-menu]");
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const hold = (row: Element | null) => flushSync(() => row!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
 
-  it("keeps each row's ⋯ hidden until the row is hovered or focused, and never shows it on a touch screen", () => {
+  it("shows no ⋯ on any row; the row's menu opens on a right click or a hold", () => {
     show(pill(bot("main", two)));
     click(host.querySelector("[data-chathead-crumb]"));
-    const more = [...host.querySelectorAll("[data-conversation-switcher] [data-conversation-more]")];
-    expect(more).toHaveLength(3);
-    for (const button of more) {
-      const classes = button.className.split(/\s+/);
-      expect(classes).toEqual(expect.arrayContaining(["opacity-0", "group-hover/conversation:opacity-100", "focus-visible:opacity-100", "touch:hidden"]));
-      expect(button.getAttribute("aria-label")).toMatch(/^Actions for /);
-    }
+    expect(host.querySelector("[data-conversation-more]")).toBeNull();
+    hold(host.querySelector("[data-conversation-switcher] [data-conversation=older] [data-conversation-open]"));
+    expect(rowMenu()).not.toBeNull();
   });
 
-  it("opens a menu from the ⋯ whose Delete asks first, then deletes and closes the switcher", async () => {
+  it("opens a menu on a right click whose Delete asks first, then deletes and closes the switcher", async () => {
     show(pill(bot("main", two)));
     click(host.querySelector("[data-chathead-crumb]"));
-    click(host.querySelector("[data-conversation=older] [data-conversation-more]"));
-    expect(host.querySelector("[data-conversation=older] [data-conversation-more]")!.getAttribute("aria-expanded")).toBe("true");
+    hold(host.querySelector("[data-conversation=older] [data-conversation-open]"));
     const remove = rowMenu()!.querySelector<HTMLButtonElement>("[data-conversation-delete]")!;
     expect(remove.textContent).toBe("Delete conversation");
     click(remove);
@@ -187,7 +183,7 @@ describe("deleting a conversation", () => {
     fixture.confirm.mockResolvedValue(false);
     show(pill(bot("main", two)));
     click(host.querySelector("[data-chathead-crumb]"));
-    click(host.querySelector("[data-conversation=main] [data-conversation-more]"));
+    hold(host.querySelector("[data-conversation=main] [data-conversation-open]"));
     click(rowMenu()!.querySelector("[data-conversation-delete]"));
     expect(String(fixture.confirm.mock.calls[0]![0].body)).toContain("Main chat");
     await settle();
@@ -201,15 +197,16 @@ describe("deleting a conversation", () => {
     expect(rowMenu()!.querySelector<HTMLButtonElement>("[data-conversation-delete]")!.disabled).toBe(true);
   });
 
-  it("offers no ⋯ to a person who can only read the bot", () => {
+  it("offers no row menu to a person who can only read the bot", () => {
     show(pill(bot("main", two, { yourAccess: "view" })));
     click(host.querySelector("[data-chathead-crumb]"));
-    expect(host.querySelector("[data-conversation-more]")).toBeNull();
+    hold(host.querySelector("[data-conversation=older] [data-conversation-open]"));
+    expect(rowMenu()).toBeNull();
   });
 
   it("deletes from the bot panel's rows the same way", async () => {
     show(createElement(ConversationsCard, { bot: bot("main", two) }));
-    click(host.querySelector("[data-conversation=fresh] [data-conversation-more]"));
+    hold(host.querySelector("[data-conversation=fresh] [data-conversation-open]"));
     click(rowMenu()!.querySelector("[data-conversation-delete]"));
     await settle();
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "deleteTask", botId: "pepper", threadId: "fresh" });
@@ -229,25 +226,25 @@ describe("deleting a conversation", () => {
   it("renames a side conversation from the header switcher too, keeping the switcher open on the new name", () => {
     show(pill(bot("main", two)));
     click(host.querySelector("[data-chathead-crumb]"));
-    click(host.querySelector("[data-conversation-switcher] [data-conversation=older] [data-conversation-more]"));
+    hold(host.querySelector("[data-conversation-switcher] [data-conversation=older] [data-conversation-open]"));
     click([...document.querySelectorAll("[data-conversation-row-menu] [data-conversation-rename-item]")].at(-1)!);
     const field = host.querySelector<HTMLInputElement>("[data-conversation-switcher] [data-conversation=older] [data-conversation-rename]")!;
     type(field, "Q3 numbers");
     flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "renameTask", botId: "pepper", threadId: "older", title: "Q3 numbers" });
     expect(host.querySelector("[data-conversation-switcher]")).not.toBeNull();
-    click(host.querySelector("[data-conversation-switcher] [data-conversation=main] [data-conversation-more]"));
+    hold(host.querySelector("[data-conversation-switcher] [data-conversation=main] [data-conversation-open]"));
     expect([...document.querySelectorAll("[data-conversation-row-menu]")].at(-1)!.querySelector("[data-conversation-rename-item]")).toBeNull();
   });
 
   it("keeps a rename unsent when the person presses Escape or leaves the name as it was", () => {
     show(createElement(ConversationsCard, { bot: bot("main", two) }));
-    click(host.querySelector("[data-conversation=older] [data-conversation-more]"));
+    hold(host.querySelector("[data-conversation=older] [data-conversation-open]"));
     click(rowMenu()!.querySelector("[data-conversation-rename-item]"));
     const field = host.querySelector<HTMLInputElement>("[data-conversation-rename]")!;
     type(field, "Something else");
     flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    click(host.querySelector("[data-conversation=older] [data-conversation-more]"));
+    hold(host.querySelector("[data-conversation=older] [data-conversation-open]"));
     click(rowMenu()!.querySelector("[data-conversation-rename-item]"));
     flushSync(() => host.querySelector<HTMLInputElement>("[data-conversation-rename]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "renameTask" }));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, MoreHorizontal, Pencil, Star, Trash2 } from "../icons";
+import { Archive, Pencil, Star, Trash2 } from "../icons";
 
 import { cn } from "@/lib/cn";
 import { conversationLabel, type BotConversation } from "@/lib/bot-conversations";
@@ -65,7 +65,6 @@ function ConversationRow({ conversation, menu, now, onOpen, onSetMain, onDelete,
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
-  const moreRef = useRef<HTMLButtonElement>(null);
   const rowMenuRef = useRef<HTMLDivElement>(null);
   const [rowMenu, setRowMenu] = useState<{ left: number; top: number } | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -94,7 +93,7 @@ function ConversationRow({ conversation, menu, now, onOpen, onSetMain, onDelete,
     if (!rowMenu) return;
     rowMenuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
     const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rowMenuRef.current?.contains(event.target) && !moreRef.current?.contains(event.target)) setRowMenu(null);
+      if (event.target instanceof Node && !rowMenuRef.current?.contains(event.target)) setRowMenu(null);
     };
     window.addEventListener("pointerdown", outside);
     return () => window.removeEventListener("pointerdown", outside);
@@ -164,23 +163,6 @@ function ConversationRow({ conversation, menu, now, onOpen, onSetMain, onDelete,
           <Star size={13} aria-hidden="true" />
         </button>
       ) : <span className="size-7 shrink-0" aria-hidden="true" />}
-      {hasMenu && (
-        <button
-          ref={moreRef}
-          type="button"
-          data-conversation-more=""
-          aria-label={t("task.actions", { title: label })}
-          aria-haspopup="menu"
-          aria-expanded={Boolean(rowMenu)}
-          onClick={() => (rowMenu ? setRowMenu(null) : openRowMenu())}
-          className={cn( // taste-ok: fades in step with the row's star beside it, which shows on the same hover
-            "mr-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary opacity-0 transition-opacity duration-100 hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus group-hover/conversation:opacity-100 touch:hidden",
-            rowMenu && "opacity-100",
-          )}
-        >
-          <MoreHorizontal size={13} aria-hidden="true" />
-        </button>
-      )}
       {hasMenu && rowMenuMotion.shown && rowMenuMotion.value && createPortal(
         <div
           ref={rowMenuRef}
@@ -195,7 +177,7 @@ function ConversationRow({ conversation, menu, now, onOpen, onSetMain, onDelete,
             if (event.key !== "Escape") return;
             event.preventDefault();
             setRowMenu(null);
-            (moreRef.current ?? openRef.current)?.focus();
+            openRef.current?.focus();
           }}
         >
           {rename && <button
