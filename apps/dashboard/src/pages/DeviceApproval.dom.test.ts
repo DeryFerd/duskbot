@@ -61,3 +61,13 @@ test("a brand new account carries on to its first steps instead", async () => {
   expect(state.moved).toEqual(["/"]);
   state.found = { device: { name: "Siddharth's Mac", platform: "macOS" }, userCode: "ABCD-1234", expiresAt: 0 };
 });
+
+test("never approves a device on its own, even right after signing up through the link, and names the account it signs in as", async () => {
+  state.found = { ...state.found, fresh: true, created: true };
+  const host = await open();
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  expect(state.approve).not.toHaveBeenCalled();
+  expect(press(host, "approve")).toBeTruthy();
+  expect(host.textContent).toContain("person@qa.dusk.test");
+  expect(host.textContent).toContain("Siddharth's Mac");
+});

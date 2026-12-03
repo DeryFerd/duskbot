@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Monitor } from "@/icons";
 import { useCloud } from "../data/cloud";
 import { useSession } from "../data/session";
@@ -14,7 +14,7 @@ import { setFlowNote } from "../lib/flow-note";
 /** the app's sign-in from linking its own server (electron/vps-link-main) */
 export const SERVER_LINK_SOURCE = "server_link";
 
-type Device = { fresh?: boolean; created?: true; device: { name: string; platform: string }; userCode: string; expiresAt: number; intent?: { kind: string; source?: string }; next?: string };
+type Device = { created?: true; device: { name: string; platform: string }; userCode: string; expiresAt: number; intent?: { kind: string; source?: string }; next?: string };
 
 /** the app's own link: it brings dusk bot forward (the app already signed itself in, so coming back is optional) */
 export const APP_LINK = "duskbot://open";
@@ -34,9 +34,6 @@ export function DeviceApprovalPage() {
   const [state, setState] = useState<"loading" | "ask" | "approved" | "denied" | "missing">("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // signed in (or up) after the app asked, through the page it opened (the server says): that was the approval
-  const fresh = found?.fresh === true;
-  const auto = useRef(false);
 
   useEffect(() => {
     if (!code) { setState("missing"); return; }
@@ -50,12 +47,6 @@ export function DeviceApprovalPage() {
     setFlowNote({ title: "linking your server…", sub: "it shows here once it's linked" });
     return () => setFlowNote(null);
   }, [linking]);
-
-  useEffect(() => {
-    if (!fresh || auto.current || state !== "ask" || !found) return;
-    auto.current = true;
-    void answer(true);
-  });
 
   const answer = async (yes: boolean) => {
     if (!found) return;
@@ -87,8 +78,8 @@ export function DeviceApprovalPage() {
     <div className="mx-auto max-w-[460px] pt-10 max-sm:pt-4">
       <div className="flex justify-center"><span className="peek inline-flex"><Mascot color="blue" size={64} state={state === "approved" ? "happy" : "curious"} track /></span></div>
       <Card className="enter relative -mt-4">
-        {state === "loading" || !found || (fresh && state === "ask" && !error) ? (
-          <p className="text-14 text-ink-3" aria-busy="true">{fresh ? "signing in the app" : "looking up the device"}</p>
+        {state === "loading" || !found ? (
+          <p className="text-14 text-ink-3" aria-busy="true">looking up the device</p>
         ) : state === "approved" ? (
           <>
             <h1 className="text-20 font-medium text-ink">you're signed in</h1>
