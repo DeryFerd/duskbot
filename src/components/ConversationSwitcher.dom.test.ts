@@ -215,25 +215,14 @@ describe("deleting a conversation", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "deleteTask", botId: "pepper", threadId: "fresh" });
   });
 
-  it("renames and archives a routine run's open conversation from the bot panel's rows, like any other, never the main chat", () => {
+  it("never lists a routine run's conversation, even while it is open, in the panel or the header switcher", () => {
+    const listed = () => [...host.querySelectorAll("[data-conversation]")].map((row) => row.getAttribute("data-conversation"));
     show(createElement(ConversationsCard, { bot: bot("run", two) }));
-    expect([...host.querySelectorAll("[data-conversation]")].map((row) => row.getAttribute("data-conversation"))).toContain("run");
-    click(host.querySelector("[data-conversation=run] [data-conversation-more]"));
-    expect([...rowMenu()!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Rename conversation", "Archive conversation", "Delete conversation"]);
-    click(rowMenu()!.querySelector("[data-conversation-rename-item]"));
-    const field = host.querySelector<HTMLInputElement>("[data-conversation=run] [data-conversation-rename]")!;
-    expect(field.value).toBe("Morning run");
-    type(field, "  Monday orders  ");
-    flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "renameTask", botId: "pepper", threadId: "run", title: "Monday orders" });
-    expect(host.querySelector("[data-conversation-rename]")).toBeNull();
-
-    click(host.querySelector("[data-conversation=run] [data-conversation-more]"));
-    click(rowMenu()!.querySelector("[data-conversation-archive]"));
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateTask", botId: "pepper", threadId: "run", patch: { archivedAt: expect.any(Number) } });
-
-    click(host.querySelector("[data-conversation=main] [data-conversation-more]"));
-    expect([...document.body.querySelector("[data-conversation-row-menu][aria-label=\"Actions for Main chat\"]")!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Delete conversation"]);
+    expect(listed()).not.toContain("run");
+    show(pill(bot("run", two)));
+    const crumb = host.querySelector("[data-chathead-crumb]");
+    if (crumb) click(crumb);
+    expect(listed()).not.toContain("run");
   });
 
   it("renames a side conversation from the header switcher too, keeping the switcher open on the new name", () => {

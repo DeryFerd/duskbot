@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import type { BotWaitView } from "../../shared/waits";
 import type { RoutineRun } from "./routines";
@@ -10,36 +10,40 @@ export type FollowUp =
   | { kind: "wait"; id: string; name: string; at?: number; until: number }
   | { kind: "again"; id: string; name: string; at: number };
 
-let version = 0;
+let waits: readonly BotWaitView[] = [];
+let loading: Promise<void> | null = null;
+let again = false;
 const listeners = new Set<() => void>();
 
-/** The server said a bot's waits changed. */
+function load(): Promise<void> {
+  if (loading) { again = true; return loading; }
+  loading = api<{ waits?: unknown }>("/api/waits")
+    .then(({ waits: listed }) => { waits = Array.isArray(listed) ? listed as BotWaitView[] : []; })
+    .catch(() => {})
+    .finally(() => {
+      loading = null;
+      for (const listener of listeners) listener();
+      if (again) { again = false; void load(); }
+    });
+  return loading;
+}
+
+/** The server said the open waits changed. */
 export function waitsChanged(): void {
-  version += 1;
-  for (const listener of listeners) listener();
+  if (listeners.size) void load();
 }
 
-const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
-const currentVersion = () => version;
-
-function useWaits(): { waits: BotWaitView[]; reload: () => void } {
-  const changed = useSyncExternalStore(subscribe, currentVersion, currentVersion);
-  const [waits, setWaits] = useState<BotWaitView[]>([]);
-  const [asked, setAsked] = useState(0);
-  useEffect(() => {
-    let live = true;
-    api<{ waits: BotWaitView[] }>("/api/waits")
-      .then(({ waits: listed }) => { if (live && Array.isArray(listed)) setWaits(listed); })
-      .catch(() => {});
-    return () => { live = false; };
-  }, [changed, asked]);
-  return { waits, reload: useCallback(() => setAsked((n) => n + 1), []) };
-}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  if (listeners.size === 1) void load();
+  return () => { listeners.delete(listener); };
+};
+const current = () => waits;
 
 /** A bot's follow-ups still to come, soonest first. */
-export function followUpsFor(botId: string, waits: readonly BotWaitView[], runs: readonly RoutineRun[]): FollowUp[] {
+export function followUpsFor(botId: string, open: readonly BotWaitView[], runs: readonly RoutineRun[]): FollowUp[] {
   const items: FollowUp[] = [
-    ...waits.filter((wait) => wait.botId === botId)
+    ...open.filter((wait) => wait.botId === botId)
       .map((wait): FollowUp => ({ kind: "wait", id: wait.id, name: wait.label, ...(wait.at !== undefined ? { at: wait.at } : {}), until: wait.until })),
     ...runs.filter((run) => run.botId === botId && run.status === "queued" && run.againOf)
       .map((run): FollowUp => ({ kind: "again", id: run.id, name: run.routineName, at: run.scheduledFor })),
@@ -49,10 +53,10 @@ export function followUpsFor(botId: string, waits: readonly BotWaitView[], runs:
 }
 
 export function useBotFollowUps(botId: string, runs: readonly RoutineRun[]): { followUps: FollowUp[]; cancel: (item: FollowUp) => Promise<void> } {
-  const { waits, reload } = useWaits();
+  const open = useSyncExternalStore(subscribe, current, current);
   const cancel = useCallback(async (item: FollowUp) => {
     await api(item.kind === "wait" ? `/api/waits/${item.id}/cancel` : `/api/routine-runs/${item.id}/cancel`, { method: "POST" });
-    if (item.kind === "wait") reload();
-  }, [reload]);
-  return { followUps: followUpsFor(botId, waits, runs), cancel };
+    if (item.kind === "wait") await load();
+  }, []);
+  return { followUps: followUpsFor(botId, open, runs), cancel };
 }

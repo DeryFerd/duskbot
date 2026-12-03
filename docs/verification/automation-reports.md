@@ -1,11 +1,25 @@
-# Automations report into the bot's chat
+# Automations work in the bot's starred chat
 
-A run of a schedule, a Run now, a startup run, a webhook or an app event still
-works in its own hidden conversation with a fresh session. What it leaves in
-the chat it reports to (the bot's main chat unless the routine chose another):
+A bot has one starred chat, always at least one. /new and the panel's **New
+conversation** make the new chat the starred one; starring another chat moves
+it. A run of a schedule, a Run now, a startup run, a wait's follow-up or a
+trigger's "again" run works in that chat as an ordinary turn: its reply
+appears there like any other, with nothing naming the routine (no caption,
+badge, run bar or **See run**), and no conversation of its own is made. While
+a turn runs in that chat the run waits ("Waiting to start") and starts when
+it ends; a person writing while the run's turn works is queued behind it, as
+behind any turn. A run told it works in the chat answers `NOTHING NEW` to
+leave nothing, and ends on `NEEDS INPUT: …` to ask there.
 
-- **A result**: its last reply, once, as a normal bot message with a small
-  caption naming the automation and its time, and **See run** for the full run.
+These still work apart, in a hidden conversation no list shows, and report
+into the starred chat as described below: a webhook's or app event's run
+(words from outside stay in the conversation they came into), a read-and-draft
+run, one that delivers to the brief, and wherever the chat is not provably the
+owner's alone: a shared workspace or a device paired with less than admin, a
+routine someone other than the owner wrote on a Cloud, a Team Cloud. What an
+apart run leaves in the chat it reports to:
+
+- **A result**: its last reply, once, as a normal bot message.
 - **Nothing**, when its last line is `NOTHING NEW`: no message, no unread dot,
   no notification. The trigger card, Automations and Today say "Nothing new"
   or leave it out.
@@ -19,7 +33,7 @@ the chat it reports to (the bot's main chat unless the routine chose another):
   conversation; both cards then show the same answer.
 - **One line naming a sign-in, connection or credential** the run waits on
   ("I need you to sign in to example.com."), marked "needs you" until that card
-  is settled; **See run** opens it. A sign-in can also be finished from the
+  is settled. A sign-in can also be finished from the
   bot's Computer panel, which shows the same request.
 - **One line when a run fails**, once per run of failures, with what to fix.
 
@@ -27,9 +41,10 @@ A file the run linked in its reply opens from the chat it reported to, as it
 would in the run's own conversation; other messages there still open only
 that chat's own files.
 
-Only a run working in a conversation of its own is told that only its last
-reply leaves it (`NOTHING NEW`, `NEEDS INPUT:`). A "when my limit resets"
-continuation works in the person's own chat and is not.
+A run working apart is told that only its last reply leaves it; a run working
+in the starred chat is told the same tokens (`NOTHING NEW`, `NEEDS INPUT:`)
+for that chat. A "when my limit resets" continuation works in the person's own
+chat and is told neither.
 
 On a Cloud home, every run of a webhook or app-event automation reports into
 one "<name> · Results" chat of its own, and a routine someone other than the
@@ -38,7 +53,9 @@ other chats.
 
 ## The concurrency rule
 
-A run never shares an engine session or a thread with the person. Nothing is
+A run in the starred chat never starts inside a turn there: the start is
+refused as busy, and the run waits ("Waiting to start") until that turn ends,
+then starts on the next pass. For a run working apart, nothing is
 written into a chat while a turn runs or settles there: the line is held, and
 written when the server next releases what was queued behind that turn, ahead
 of that queue. Held lines go out in the order their runs finished, and survive
@@ -81,16 +98,14 @@ that runs every minute, and the launcher follows five runs:
 
 1. Run 1 finds nothing: the chat gets nothing, the trigger card says
    "Nothing new".
-2. Run 2 reports: one Pepper message captioned **Inbox watch**.
+2. Run 2 reports: one Pepper message, with nothing naming the automation.
 3. Run 3 finds nothing.
 4. Run 4 asks "Which Acme account should I check?". The question card appears
-   in Pepper's chat with the caption and "needs you". Answer it there: the
+   in Pepper's chat. Answer it there: the
    launcher waits for that answer, then the run reports what it found.
 5. Run 5 finds nothing; the launcher pauses the automation.
 
-Write in the chat between runs: a report never lands inside your turn. Use
-**See run** on a report for the run's full conversation and **Back to
-results** to return. On Ctrl-C the launcher writes
+Write in the chat between runs: a run never starts inside your turn. On Ctrl-C the launcher writes
 `<logPath>.automation-reports.json` (the chat, the runs with their report
 states, the bots) and removes only its temporary data.
 

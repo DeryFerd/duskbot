@@ -62,17 +62,21 @@ The final startup JSON includes the server `url`, `previewUrl`, `pepperId`,
 1. In Pepper's source chat, inspect the pending routine card. Confirm it once;
    the card must become settled and exactly one matching routine must appear.
    Reloading must preserve both the routine and the card's settled state.
-   Open that routine and run it. Its report lands in Pepper's main thread (the
-   open conversation the person last wrote in, here the source chat), not a new
-   "· Results" thread, as one Pepper message captioned with the routine's name,
-   and the caption's **See run** leads to the isolated execution thread. See
-   [automation reports](automation-reports.md) for quiet runs, questions and
-   the concurrency rule.
+   Open that routine and run it. It works in Pepper's starred chat as an
+   ordinary turn: the reply appears there like any other, with nothing naming
+   the routine, and no new conversation, "· Results" thread, run bar or
+   sidebar row appears. See [automation reports](automation-reports.md) for
+   quiet runs, questions and the concurrency rule.
 2. Open Pepper's panel (its name pill) on **Details**. **Routines** lists each
    of Pepper's routines, webhooks and app events by name with when it runs (or
-   Paused) and its switch; Miso's never show under Pepper. Clicking a row opens
+   Paused) and its switch, then what Pepper set to happen later on its own (a
+   wait, or one more run of a routine) by name with when it fires and
+   **Cancel**; Miso's never show under Pepper. With none of either it says
+   "Routines are recurring tasks this bot runs on a schedule. Ask it in chat to
+   set one up." Clicking a routine row opens
    it in place: when (and the next run), what to do, where it works, where
-   results go, what it uses, its last three runs (each opens its run) and
+   results go, what it uses, its last three runs (each opens the chat it worked
+   or reported in) and
    **Run now**, **Edit**, **Delete**. Nothing slides or fades in.
 3. **Add a routine** opens the same small form at the end of the card: Name
    (optional, filled from what to do), When (Every day, Every weekday, Every
@@ -84,35 +88,30 @@ The final startup JSON includes the server `url`, `previewUrl`, `pepperId`,
    picker cannot say stays exactly as it was.
 4. **Delete** asks once more in place (**Delete “name”** or Cancel) before the
    routine goes.
-5. A chat's routine card and an execution chat's **Open routine** open that
-   routine in its bot's panel; the card's **Edit** opens it in its form.
+5. A chat's routine card opens that routine in its bot's panel; the card's
+   **Edit** opens it in its form.
 6. The Computer panel's **Routines** tab (Advanced mode) shows the same list.
 7. A new bot's draft (New bot → Routines) uses the same form.
 8. Expand Pepper's threads. **dusk bot management** contains one **Fleet health
    reports** thread, not separate sidebar entries for the two executions.
    Right-click the folder (or use its actions menu) → **Mark folder as read**.
    Its unread dots clear without selecting a conversation or resolving any
-   pending approvals. Open the results thread: both captioned reports remain.
-9. Use a report's **See run** to inspect its fresh execution transcript, then
-   **Back to results**. The routine's Recent runs keep the latest three.
-   A user follow-up sent in a completed execution makes it an ordinary visible
-   thread; marking the older run seen must not hide that conversation again.
-   While a run's conversation is open, the bot panel's **Conversations** lists
-   it; its ⋯ offers **Rename conversation**, **Archive conversation** and
-   **Delete conversation**, as every row but the main chat does (the main chat
-   keeps Delete only). An archived run leaves the list once another is open. Delete the routine
-   with a run open: the run stays readable with **Back to results**, and its
-   banner drops **Open routine** instead of opening a routine that is gone.
-10. An opened routine names where its results go: **The bot's main thread**
-    (the default) or the thread a bot chose for it. Editing it in place keeps
-    that destination. Run a new routine twice: both reports land there as two
-    different executions, and none creates a "· Results" thread.
+   pending approvals. Open the results thread: both reports remain.
+9. The bot panel's **Conversations** and the header's conversation switcher
+   never list a run's conversation, open, current or archived, including runs
+   from before this change; nothing is deleted. The routine's Recent runs keep
+   the latest three.
+10. /new (or **New conversation**) makes the new chat Pepper's starred chat.
+    Run a routine twice: both runs work there. Star another chat: the next run
+    works in that one.
 
-Every routine reports into its bot's main thread unless the user chooses another
-destination, whether it was made in a chat, the editor or the API, and whether a
-teammate (such as a Chief) asked for it. The main thread is the open
-conversation a person last wrote in (until anyone has, the selected one, then
-the oldest); a bot with hidden threads opens there too. Conversations from
+Every routine of a bot works in its starred chat, whether it was made in a
+chat, the editor or the API, and whether a teammate (such as a Chief) asked
+for it. A routine made in a room reports to that room while it is open. On a
+workspace several people use, a routine keeps the chat it was given. The
+starred chat is the one the person last starred or started with /new; with
+none starred, the open conversation a person last wrote in (until anyone has,
+the selected one, then the oldest); a bot with hidden threads opens there too. Conversations from
 before the server kept that take it, once on upgrade, from the newest line a
 person sent there from the app. Each run looks it up
 again, so the routine saves nothing and its results follow the person. A routine
@@ -252,7 +251,7 @@ that same isolated server and checks that redelivery returns the original run ID
 with one execution. Its retained JSON evidence includes the receipt and transcript.
 
 The results integration fixture additionally proves fresh provider contexts,
-saved destination snapshots, captioned report lines, copied approval cards,
+saved destination snapshots, report lines, copied approval cards,
 deleted-thread fallback, and continued user conversations staying visible. Native decoding and
 thread-list tests retain hidden execution records for direct navigation and
 approvals while omitting them from ordinary iOS/Android thread pickers.
