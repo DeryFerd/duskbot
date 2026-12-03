@@ -99,6 +99,8 @@ function Counts({ title, rows, empty }: { title: string; rows: Count[]; empty: s
   );
 }
 
+const count = (value: number, noun: string) => `${n(value)} ${noun}${value === 1 ? "" : "s"}`;
+
 function SubscriberSheet({ id, onClose }: { id: string; onClose(): void }) {
   const { data, error, reload } = useAdmin<Detail>(`/subscribers/${encodeURIComponent(id)}`);
   const titleId = useId();
@@ -116,13 +118,13 @@ function SubscriberSheet({ id, onClose }: { id: string; onClose(): void }) {
               {atRisk(row)}
               <span>{row.plan} · {usd(row.monthlyCents)}/mo</span>
               {row.country && <span>· {row.country}</span>}
-              <span>· {row.platforms.join(", ") || "no app yet"} · {row.places.join(", ") || "no bots yet"}{row.cloud ? ` (cloud ${row.cloud})` : ""}</span>
+              <span>· {[row.platforms.join(", ") || "no app yet", row.places.join(", ") || (row.bots ? null : "no bots yet")].filter(Boolean).join(" · ")}{row.cloud ? ` (cloud ${row.cloud})` : ""}</span>
             </p>
             {row.reason && <p className="mt-2 rounded-[14px] bg-wash-pink px-3 py-2 text-13 text-ink">why they left: {row.reason}</p>}
           </div>
           <div className="rounded-[18px] bg-card p-4">
             <DayBars title="messages sent a day, last 30 days" days={data.daily.map((d) => d.day)} values={data.daily.map((d) => d.sent)} height={80} />
-            <p className="mt-2 text-12 text-ink-3">{n(row.messages7d)} this week · {n(row.messages)} in all · {n(row.turns)} bot turns, {n(row.failed)} failed · {row.bots} bots, {row.routines} routines, {row.apps} apps</p>
+            <p className="mt-2 text-12 text-ink-3">{n(row.messages7d)} this week · {n(row.messages)} in all · {n(row.turns)} bot turns, {n(row.failed)} failed · {count(row.bots, "bot")}, {count(row.routines, "routine")}, {count(row.apps, "app")}</p>
           </div>
           <Section title="what happened">
             <ol className="flex flex-col gap-1.5">
