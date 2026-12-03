@@ -345,6 +345,7 @@ export class AntigravityAuthController {
       await Promise.race([flow.completed.catch(async () => {
         // Antigravity CLI can exit non-zero after it already stored the sign-in; that is still a sign-in.
         if (await antigravityProfileAuthenticated(flow.profile)) return;
+        console.warn(`antigravity: Google sign-in did not finish after the code was sent${exitDetail(flow.child.exitCode, flow.child.signalCode, flow.stderr.text)}`);
         throw new Error(NETWORK_FAILURE.test(flow.stderr.text) ? ANTIGRAVITY_GOOGLE_UNREACHABLE : ANTIGRAVITY_CODE_REFUSED);
       }), completeTimeout]);
       if (!(await antigravityProfileAuthenticated(flow.profile))) {
