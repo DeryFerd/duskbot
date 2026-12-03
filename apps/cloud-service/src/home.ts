@@ -455,6 +455,11 @@ export const ROLLBACK_COMMAND = `sudo -n ${HOME_CONTROL} rollback`;
 export const SNAPSHOT_COMMAND = `sudo -n ${HOME_CONTROL} snapshot`;
 export const SNAPSHOT_DONE_COMMAND = `sudo -n ${HOME_CONTROL} snapshot-done`;
 export const DESKTOP_STATUS_COMMAND = `sudo -n ${HOME_CONTROL} desktop-status`;
+/** marks the self-test read in a command line (the fake machine answers it by this) */
+export const SELF_TEST_CHECKS_MARK = "dusk-selftest-checks";
+const SELF_TEST_CHECKS_SCRIPT = `try { const t = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).selfTest; if (t && t.checks) console.log(["version=" + t.version, ...Object.entries(t.checks).map(([k, v]) => k + "=" + v)].join(" ")); else console.log("none"); } catch { console.log("none"); }`;
+/** prints the home's last self-test (server/update-state.ts) as `version=x name=ok|failed|skipped ...`, or `none` */
+export const SELF_TEST_CHECKS_COMMAND = `sudo -n ${HOME_NODE_BIN} -e ${shellQuote(SELF_TEST_CHECKS_SCRIPT)} ${CLOUD_HOME.data}/update-state.json ${SELF_TEST_CHECKS_MARK}`;
 export const PHONE_RELAY_ASIDE_COMMAND = `sudo -n sh -c 'f=${CLOUD_HOME.data}/phone-relay.json; if [ -f "$f" ]; then mv -f "$f" "$f.aside-$(date +%s)" && echo "moved aside"; else echo "none"; fi'`;
 
 /** marks the computer check in a command line (the fake machine answers it by this) */
@@ -544,5 +549,5 @@ export const HOME_IMAGE: MachineImage = {
   homeVolume: INSTABOX_HOME_VOLUME, packagePath: INSTABOX_PACKAGE_FILE, restorePath: INSTABOX_RESTORE_FILE,
   bootFile, claimBootFile, bootContent, setupScript: homeSetupScript,
   installCommand, startCommand, restoreCommand: RESTORE_COMMAND, rollbackCommand: ROLLBACK_COMMAND, desktopStatusCommand: DESKTOP_STATUS_COMMAND, phoneRelayAsideCommand: PHONE_RELAY_ASIDE_COMMAND,
-  computerCheckCommand, clockCheckCommand,
+  selfTestChecksCommand: SELF_TEST_CHECKS_COMMAND, computerCheckCommand, clockCheckCommand,
 };

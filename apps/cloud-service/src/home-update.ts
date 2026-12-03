@@ -21,8 +21,8 @@ export interface HomeRelease { sha256: string; url?: string; file?: string; sign
 /** `personHeld`: since when the person on the home has held this install or rollback (`key`), for PERSON_HOLD_MAX_MS */
 /** `workHeld`: since when work the home reports as running (a turn, a run) has held this install, for WORK_HOLD_MAX_MS */
 /** `forceAt`: when the operator asked to update now: the next install skips the person and work holds, until it is tried
- *  or FORCE_UPDATE_MAX_MS goes by */
-export interface HomeUpdateState { guard: UpdateRecord; refused: string | null; stuck: boolean; retryAt: number | null; forgiven?: string[]; personHeld?: { key: string; since: number } | null; workHeld?: { key: string; since: number } | null; forceAt?: number | null }
+ *  or FORCE_UPDATE_MAX_MS goes by. `forceRetry`: a version failed here that this forced install may try once more */
+export interface HomeUpdateState { guard: UpdateRecord; refused: string | null; stuck: boolean; retryAt: number | null; forgiven?: string[]; personHeld?: { key: string; since: number } | null; workHeld?: { key: string; since: number } | null; forceAt?: number | null; forceRetry?: string | null }
 
 /** known open risk: a home on these versions exits at every start once phone-relay.json holds a tunnel (its bundled link
  *  agent runs as a command), so it gets no link grant and its saved tunnel is moved aside before it starts */
@@ -57,6 +57,11 @@ export const FORCE_UPDATE_MAX_MS = 6 * 3_600_000;
 export const MISBLAMED = { from: Date.UTC(2026, 10, 21), to: Date.UTC(2026, 11, 15), versions: ["0.2.26", "0.2.27"] } as const;
 const MISBLAMED_KEY = "misblamed-2026-11";
 const SHA256 = /^[a-f0-9]{64}$/;
+const CHECK = /^[a-z0-9:_-]{1,40}=(ok|failed|skipped)$/;
+
+type Detail = Record<string, string | number | boolean | null>;
+/** which part of the trial's judgement failed it, for the rollback's audit */
+type TrialFailure = "self_test_failed" | "version_elsewhere" | "timeout" | "report_null" | "old_version" | "start_failed";
 
 /** DUSK_MANAGED_HOME_RELEASE_FILE: `{ sha256, signature, url | file, clouds? }`, read again whenever it changes; `clouds`
  * (cloud ids) limits the offer to those clouds, for a canary, and an empty or missing list offers it to every cloud */
@@ -154,7 +159,7 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
 
   /** `computerDownAt`: the rollback is for a computer found down right after the install; when the version before does
    *  not bring it back either, the release did not cause it and is offered again once the computer answers */
-  async function rollback(c: StoredCloud, x: HomeUpdateContext, u: HomeUpdateState, verdict: Extract<Verdict, { action: "rollback" }>, computerDownAt?: number) {
+  async function rollback(c: StoredCloud, x: HomeUpdateContext, u: HomeUpdateState, verdict: Extract<Verdict, { action: "rollback" }>, computerDownAt?: number, why: Detail = {}) {
     const from = u.guard.current?.version ?? null;
     const done = await deps.provider.run(c.serverId!, deps.image.rollbackCommand, 300);
     if (!done.ok || !done.stdout.includes("rolled back")) {
@@ -164,7 +169,7 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     }
     const { failedRuns } = rolledBack(u.guard, verdict.to, verdict.reason, deps.now());
     c.managed!.installed = verdict.to.sha256; u.stuck = false;
-    log(c, "update_rolled_back", verdict.reason, { from, to: verdict.to.version, rerunFree: failedRuns.length });
+    log(c, "update_rolled_back", verdict.reason, { from, to: verdict.to.version, rerunFree: failedRuns.length, ...why });
     console.log(`managed: cloud ${c.id}: the update to ${from} was rolled back to ${verdict.to.version} (${verdict.reason})`);
     deps.save(c);
     if (relayExits(verdict.to.version)) await asideRelay(c);
@@ -203,14 +208,21 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
   }
 
   /** the trial's verdict this pass: the home's own report of its self-test and runs; null while its self-test runs */
-  async function judge(c: StoredCloud, x: HomeUpdateContext, u: HomeUpdateState): Promise<Verdict | null> {
+  async function judge(c: StoredCloud, x: HomeUpdateContext, u: HomeUpdateState): Promise<{ verdict: Verdict; why: Detail } | null> {
     const trial = u.guard.trial!, now = deps.now();
     const report = await deps.home.update?.(x.upstream, x.secret).catch(() => null) ?? null;
-    let verdict: Verdict = { action: "wait" };
+    let verdict: Verdict = { action: "wait" }, why: Detail = {};
     if (trial.selfTest === "pending") {
-      const elsewhere = report !== null && report.version !== null && report.version !== trial.to.version;
-      if (report?.selfTest === "failed" || elsewhere || (report?.selfTest !== "passed" && now - trial.at > SELF_TEST_WAIT_MS)) verdict = selfTested(u.guard, false, now);
-      else if (report?.selfTest === "passed") verdict = selfTested(u.guard, true, now);
+      const reported = report?.version ?? null, timedOut = now - trial.at > SELF_TEST_WAIT_MS;
+      // the version before still answering is a start not yet through, not a failed one: the self-test window decides
+      const old = reported !== null && reported !== trial.to.version && reported === trial.from?.version;
+      const failure: TrialFailure | null = report?.selfTest === "failed" && !old ? "self_test_failed"
+        : reported !== null && reported !== trial.to.version && !old ? "version_elsewhere"
+        : (old || report?.selfTest !== "passed") && timedOut ? report === null ? "report_null" : old ? "old_version" : "timeout" : null;
+      if (failure) {
+        why = { why: failure, ...(reported !== null && reported !== trial.to.version ? { reported } : {}), ...(failure === "self_test_failed" ? await checksOf(c) : {}) };
+        verdict = selfTested(u.guard, false, now);
+      } else if (report?.selfTest === "passed" && !old) verdict = selfTested(u.guard, true, now);
       else return null;
     }
     const fresh = (report?.runs ?? []).filter(run => run.at >= trial.at && !trial.runs.some(r => r.id === run.id) && !trial.excused?.includes(run.id));
@@ -225,7 +237,19 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
       verdict = sawRun(u.guard, { id: run.id, ok: run.ok, infra }, now);
     }
     if (excused) log(c, "update_runs_excused", "computer_unreachable", { version: trial.to.version, runs: excused });
-    return verdict.action === "wait" ? review(u.guard, now) : verdict;
+    return { verdict: verdict.action === "wait" ? review(u.guard, now) : verdict, why };
+  }
+
+  /** the failed self-test's checks as the home saved them, read before a rollback starts the version before (which
+   *  self-tests again over them); the home's update report does not carry them */
+  async function checksOf(c: StoredCloud): Promise<Detail> {
+    if (!deps.image.selfTestChecksCommand) return {};
+    const done = await deps.provider.run(c.serverId!, deps.image.selfTestChecksCommand, 30).catch(() => null);
+    const words = done?.ok ? done.stdout.trim().split(/\s+/) : [];
+    const tested = words.find(w => /^version=\d+\.\d+\.\d+$/.test(w))?.slice(8) ?? null;
+    const checks = words.filter(w => CHECK.test(w));
+    // the audit keeps only [A-Za-z0-9_.:-]: name:result pairs, joined by "."
+    return checks.length ? { tested, checks: checks.slice(0, 12).map(w => w.replace("=", ":")).join("."), failedChecks: checks.filter(w => w.endsWith("=failed")).map(w => w.slice(0, -7)).join(".") } : {};
   }
 
   /**
@@ -238,8 +262,9 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     const policy = deps.policy();
     if (policy && acceptPolicy(u.guard, policy)) { log(c, "update_policy", "signed", { serial: policy.serial, floor: policy.floor, blocked: policy.blocked.length }); deps.save(c); }
     forgiveMisblamed(c, u);
-    const verdict = u.guard.trial ? await judge(c, x, u) : review(u.guard, now);
-    if (verdict === null) { deps.save(c); return true; }
+    const judged = u.guard.trial ? await judge(c, x, u) : { verdict: review(u.guard, now), why: {} };
+    if (judged === null) { deps.save(c); return true; }
+    const { verdict, why: failure } = judged;
     if (verdict.action === "settle") { const to = u.guard.trial!.to.version; settle(u.guard, now); log(c, "update_settled", "trial_passed", { version: to }); deps.save(c); return false; }
     if (verdict.action === "stuck") {
       if (!u.stuck) { u.stuck = true; log(c, "update_stuck", verdict.reason, { version: u.guard.current?.version ?? null }); console.warn(`managed: ALERT cloud ${c.id}: ${u.guard.current?.version} should be rolled back (${verdict.reason}) but nothing allowed is left to go back to`); deps.save(c); }
@@ -250,20 +275,27 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
       if (verdict.reason !== "self_test" && !(x.busy && idleForUpdate(x.busy))) return false;
       if (verdict.reason !== "self_test" && personWaits(c, u, x.busy!, `rollback:${verdict.to.sha256}`, verdict.to.version)) return false;
       u.personHeld = null;
-      await rollback(c, x, u, verdict);
+      await rollback(c, x, u, verdict, undefined, failure);
       return true;
     }
-    if (u.forceAt != null && now - u.forceAt >= FORCE_UPDATE_MAX_MS) { u.forceAt = null; log(c, "update_now_lapsed", "operator", { version: u.guard.current?.version ?? null }, "operator"); deps.save(c); }
+    if (u.forceAt != null && now - u.forceAt >= FORCE_UPDATE_MAX_MS) { u.forceAt = null; u.forceRetry = null; log(c, "update_now_lapsed", "operator", { version: u.guard.current?.version ?? null }, "operator"); deps.save(c); }
     if (u.guard.trial || !x.busy) return false;
     const found = offerFor(c, u.guard);
     if (!found) return false;
-    const { pkg, version, offer, why } = found;
+    const { pkg, version, offer } = found;
+    let { why } = found;
+    const forced = u.forceAt != null;
+    if (why === "failed_here" && forced && offer && u.forceRetry === offer.version) {
+      forgive(u.guard, offer.version); u.refused = null;
+      log(c, "update_forgiven", "operator", { versions: offer.version }, "operator");
+      why = refusal(u.guard, offer);
+    }
     if (why) {
       if (u.refused !== `${pkg.sha256}:${why}`) { u.refused = `${pkg.sha256}:${why}`; log(c, "update_refused", why, { version }); deps.save(c); }
       return false;
     }
     // staged: it waits for an idle moment
-    const working = !idleForUpdate(x.busy), forced = u.forceAt != null;
+    const working = !idleForUpdate(x.busy);
     if (!working && u.workHeld) u.workHeld = null;
     if ((working && !forced && workWaits(c, u, `install:${pkg.sha256}`)) || (u.retryAt !== null && u.retryAt > now)) return false;
     if (x.nextDueAt != null && Math.abs(x.nextDueAt - now) < DUE_RUN_GUARD_MS) return false;
@@ -276,19 +308,22 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     const floor = pkg.signature ? u.guard.policy.floor : null;
     const done = await deps.provider.run(c.serverId, deps.image.installCommand(pkg.sha256, pkg.url, pkg.signature, floor), 600);
     if (!done.ok || !done.stdout.includes("installed")) {
-      u.retryAt = now + INSTALL_RETRY_MS; u.forceAt = null;
+      u.retryAt = now + INSTALL_RETRY_MS; u.forceAt = null; u.forceRetry = null;
       log(c, "update_install_failed", done.stdout.includes("older package") ? "older" : done.stdout.includes("below floor") ? "below_floor" : "install", { version: offer!.version });
       deps.save(c);
       return true;
     }
     const from = u.guard.current?.version ?? null;
-    startTrial(u.guard, offer!, now); u.retryAt = null; u.refused = null; u.personHeld = null; u.workHeld = null; u.forceAt = null; c.managed.installed = pkg.sha256;
+    startTrial(u.guard, offer!, now); u.retryAt = null; u.refused = null; u.personHeld = null; u.workHeld = null; u.forceAt = null; u.forceRetry = null; c.managed.installed = pkg.sha256;
     log(c, "update_applied", forced ? "operator" : working ? "work_overdue" : "idle", { from, to: offer!.version });
     deps.save(c);
     const started = await deps.provider.run(c.serverId, deps.image.startCommand(x.origin, x.upstream), 120);
     if (!started.ok) {
+      // a first boot slower than the start's minute of health polls (a big home) gets the self-test window like any
+      // other: judge() rolls it back if it has not passed by then
+      if (started.stdout.includes("not answering")) { log(c, "update_start_slow", "not_answering", { version: offer!.version }); deps.save(c); return true; }
       const failed = selfTested(u.guard, false, deps.now());
-      if (failed.action === "rollback") await rollback(c, x, u, failed);
+      if (failed.action === "rollback") await rollback(c, x, u, failed, undefined, { why: "start_failed" });
       return true;
     }
     // an omb-home from before 2026-11-19 leaves the gate on the older package's code
@@ -298,7 +333,7 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     if (after?.health === "down" && (before?.health === "ok" || before?.health === "healed")) {
       log(c, "update_computer_down", "after_update", { version: offer!.version, what: after.down });
       const failed = selfTested(u.guard, false, deps.now());
-      if (failed.action === "rollback") await rollback(c, x, u, failed, after.at);
+      if (failed.action === "rollback") await rollback(c, x, u, failed, after.at, { why: "computer_down" });
     }
     return true;
   }
@@ -316,7 +351,8 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     return { ended: version };
   }
   /** the version "update now" would install on this cloud: the newest offered to it that verifies, is newer than what it
-   *  runs and the signed policy allows; null with none, or while a version is on trial. reads only, changes nothing */
+   *  runs and the signed policy allows, including one that failed here (the operator's retry); null with none, or while a
+   *  version is on trial. reads only, changes nothing */
   function pendingUpdate(c: StoredCloud): string | null {
     if (!c.managed || !c.serverId) return null;
     const guard = structuredClone(c.managed.update?.guard ?? freshUpdateRecord(known(c.managed.installed)));
@@ -325,16 +361,18 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     const policy = deps.policy();
     if (policy) acceptPolicy(guard, policy);
     const found = offerFor(c, guard);
+    if (found?.why === "failed_here" && found.offer && forgive(guard, found.offer.version)) return refusal(guard, found.offer) ? null : found.version;
     return found && !found.why ? found.version : null;
   }
   /** the operator's "update now" for a home whose person or stuck work holds its install: the next pass installs the
-   *  pending release through the same checks, trial and rollback, skipping only those two holds; audited */
+   *  pending release through the same checks, trial and rollback, skipping only those two holds; a version failed here is
+   *  forgiven for that one forced install, so another rollback refuses it again. audited */
   function updateNow(c: StoredCloud, reason: string): { queued: string } | { refused: "no_update" } {
     const version = pendingUpdate(c);
     if (!version) return { refused: "no_update" };
-    const u = stateOf(c);
-    u.forceAt = deps.now(); u.retryAt = null;
-    log(c, "update_now", "operator", { version, why: reason }, "operator");
+    const u = stateOf(c), retry = u.guard.failed.includes(version);
+    u.forceAt = deps.now(); u.retryAt = null; u.forceRetry = retry ? version : null;
+    log(c, "update_now", "operator", { version, why: reason, ...(retry ? { retry: "failed_here" } : {}) }, "operator");
     deps.save(c);
     return { queued: version };
   }
