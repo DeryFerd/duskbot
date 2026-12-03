@@ -50,6 +50,7 @@ import { pageBefore, tailPage, type ThreadPage } from "./thread-pages.ts";
 import { threadPreviewPages } from "./thread-previews.ts";
 import { parseMemberRun } from "./room-member-runs.ts";
 import { isProjectEmoji } from "./project-emoji.ts";
+import type { QueuedRoomChange } from "./room-change-queue.ts";
 export { isProjectEmoji };
 export type {
   BotActivity, GroupDefaultResponder, OptionCardData,
@@ -67,8 +68,8 @@ export interface GroupPackageStamp {
   parts: Record<RoomPart, PartPair>;
 }
 
-export type GroupRecord = Omit<WireGroup, "working" | "usage"> & { installedPackage?: GroupPackageStamp; respondersAtOnce?: true };
-export type GroupWirePrivateKeys = "installedPackage" | "respondersAtOnce";
+export type GroupRecord = Omit<WireGroup, "working" | "usage"> & { installedPackage?: GroupPackageStamp; respondersAtOnce?: true; queuedChange?: QueuedRoomChange };
+export type GroupWirePrivateKeys = "installedPackage" | "respondersAtOnce" | "queuedChange";
 export type GroupWireProjection = Omit<GroupRecord, GroupWirePrivateKeys> & Pick<WireGroup, "usage"> & { working: boolean };
 export type GroupWireProjectionIsExact = AssertExact<WireGroup, GroupWireProjection> & AssertSameKeys<WireGroup, GroupWireProjection>;
 export const groupWireProjectionIsExact: GroupWireProjectionIsExact = true;
@@ -841,7 +842,7 @@ export class Store {
     );
   }
 
-  patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "defaultResponder" | "bulletin" | "description" | "unread" | "lastReadMessageId" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "turnTimeoutMinutes" | "holds" | "heldMessages">>): GroupRecord | null {
+  patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "defaultResponder" | "bulletin" | "description" | "unread" | "lastReadMessageId" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "turnTimeoutMinutes" | "holds" | "heldMessages" | "queuedChange">>): GroupRecord | null {
     const group = this.group(id);
     if (!group) return null;
     if (Object.prototype.hasOwnProperty.call(patch, "section")) {
@@ -858,6 +859,7 @@ export class Store {
       if (Object.prototype.hasOwnProperty.call(stored, "turnTimeoutMinutes") && stored.turnTimeoutMinutes == null) {
         delete group.turnTimeoutMinutes;
       }
+      if (Object.prototype.hasOwnProperty.call(stored, "queuedChange") && stored.queuedChange === undefined) delete group.queuedChange;
       if (!group.dm && Object.prototype.hasOwnProperty.call(stored, "pinnedMessageId")) {
         const active = this.activeGroupTask(group.id);
         if (active) active.pinnedMessageId = stored.pinnedMessageId;

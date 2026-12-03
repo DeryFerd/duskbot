@@ -269,7 +269,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         return json(res, 200, { group: deps.personMarkRoom(auth, group, unread) ?? own(publicGroupState(group)) });
       }
       const group = updateChannel(m[1], body);
-      return json(res, 200, { group: own(publicGroupState(group)) });
+      // queued: a member, responder or bulletin change waits for the room's turns to end and is made then.
+      return json(res, 200, { group: own(publicGroupState(group)), ...(group.queuedChange ? { queued: true } : {}) });
     }
     m = path.match(/^\/api\/groups\/([\w-]+)\/read$/);
     if (m && method === "POST") {

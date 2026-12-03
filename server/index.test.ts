@@ -2423,8 +2423,18 @@ describe("harness HTTP API", () => {
         expect((await manage({ action: "add_members", memberIds: [memberId] })).status).toBe(403);
       }
       expect((await create({ name: "Foreign section", memberIds: [peer.id], section: `${section} foreign` })).status).toBe(403);
-      expect((await manage({ action: "set_section", section: `${section} foreign` })).status).toBe(403);
-      expect((await manage({ action: "set_section" })).status).toBe(400);
+      expect((await manage({ action: "set_section", section: `${section} foreign` })).status).toBe(400);
+      expect((await manage({ action: "move_section" })).status).toBe(400);
+      expect((await manage({ action: "rename", name: "Renamed room", section: `${section} foreign` })).status).toBe(400);
+      expect((await manage({ action: "move_section", section: `${section} nowhere` })).body.error).toMatch(/no sidebar section named/);
+      const moved = await manage({ action: "move_section", section: `${section} FOREIGN` });
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      expect(moved.body.message).toContain(`under ${section} foreign in the sidebar`);
+      expect((await readRoom()).section).toBe(`${section} foreign`);
+      expect((await manage({ action: "move_section", section: "General" })).status).toBe(200);
+      expect((await readRoom()).section).toBeUndefined();
+      expect((await manage({ action: "move_section", section })).status).toBe(200);
+      expect((await readRoom()).section).toBe(section);
       expect((await manage({ action: "remove_members", memberIds: [chief.id] })).status).toBe(403);
       for (const body of [null, [], { name: "Bad roster", memberIds: [] }, { name: "Bad roster", memberIds: [42] }, { name: "Wide brief", memberIds: [peer.id], bulletin: "x".repeat(12_001) }]) {
         expect((await create(body)).status).toBe(400);
@@ -2460,12 +2470,22 @@ describe("harness HTTP API", () => {
       const busyToken = await mintTestCapability(BASE, chief.id, chief.threadId);
       expect((await api("POST", `/api/groups/${roomId}/messages`, { text: "Hold this room turn" })).status).toBe(202);
       await expect.poll(async () => (await readRoom()).working).toBe(true);
-      for (const mutation of [{ action: "set_members", memberIds: [chief.id] }, { action: "set_bulletin", bulletin: "Changed mid-turn" }]) {
-        const blocked = await chiefRoomRequest(BASE, busyToken, "manage-room", { roomId, ...mutation });
-        expect(blocked.status).toBe(409);
-        expect(blocked.body.error).toMatch(/^this room is busy: .+ (is answering|lined up)/);
+      for (const mutation of [{ action: "set_members", memberIds: [chief.id] }, { action: "add_members", memberIds: [peer.id] }, { action: "remove_members", memberIds: [peer.id] }, { action: "set_bulletin", bulletin: "Changed mid-turn" }]) {
+        const queued = await chiefRoomRequest(BASE, busyToken, "manage-room", { roomId, ...mutation });
+        expect(queued.status, JSON.stringify(queued.body)).toBe(202);
+        expect(queued.body).toMatchObject({ ok: true, queued: true });
+        expect(queued.body.message).toMatch(/^the room is busy \(.+ (is answering|lined up|turn is starting).*\), so this change is queued/);
       }
       expect(await readRoom()).toMatchObject({ bulletin: "Updated brief ✓", memberIds: [chief.id, peer.id] });
+      expect(await readRoom()).not.toHaveProperty("queuedChange");
+      const personQueued = await api("PATCH", `/api/groups/${roomId}`, { bulletin: "The person's mid-turn brief", name: "Renamed mid-turn" });
+      expect(personQueued.status).toBe(200);
+      expect(personQueued.body).toMatchObject({ queued: true, group: { name: "Renamed mid-turn", bulletin: "Updated brief ✓" } });
+      expect((await api("POST", `/api/groups/${roomId}/interrupt`, {})).status).toBe(200);
+      await expect.poll(async () => {
+        const room = await readRoom();
+        return { bulletin: room.bulletin, memberIds: room.memberIds };
+      }, { timeout: 15_000 }).toEqual({ bulletin: "The person's mid-turn brief", memberIds: [chief.id] });
     } finally {
       for (const id of roomIds) {
         expect((await api("POST", `/api/groups/${id}/interrupt`, {})).status).toBe(200);
@@ -2760,8 +2780,10 @@ describe("harness HTTP API", () => {
       const changed = await chiefRoomRequest(BASE, token, "manage-room", {
         roomId: room.id, action: "set_bulletin", bulletin: "Changed during approval",
       });
-      expect(changed.status).toBe(409);
-      expect(changed.body.error).toMatch(/^this room is busy: a question card .* is waiting for the person.s answer/);
+      expect(changed.status).toBe(202);
+      expect(changed.body.message).toMatch(/^the room is busy \(a question card .* is waiting for the person.s answer\), so this change is queued/);
+      const waiting = (await api("GET", "/api/bots?messages=0")).body.groups.find((group: { id: string }) => group.id === room.id);
+      expect(waiting.bulletin).not.toBe("Changed during approval");
       expect((await chiefRoomRequest(BASE, token, "manage-room", { roomId: "test-dm", action: "rename", name: "A room" })).status).toBe(403);
     } finally {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false })).status).toBe(200);
@@ -7244,6 +7266,10 @@ describe("harness HTTP API", () => {
     const card = room.messages.find((message: { id: string }) => message.id === "stranded-card").card;
     expect(card.dismissed).toBe(true);
     expect(card.answered).toBe("unavailable");
+    // The Chief that queued a bulletin change behind this card was demoted since: its change is dropped, and the room says so.
+    await expect.poll(async () => (await api("GET", "/api/bots")).body.groups.find((group: { id: string }) => group.id === "test-stranded-room")
+      .messages.some((message: { tool?: { name?: string } }) => message.tool?.name?.startsWith("A room change asked while the room was busy was not made")), { timeout: 10_000 }).toBe(true);
+    expect((await api("GET", "/api/bots")).body.groups.find((group: { id: string }) => group.id === "test-stranded-room").bulletin).not.toBe("Changed during approval");
 
     const nothing = await api("POST", "/api/threads/test-pinned-room-thread/respond", {
       requestId: "never-existed",

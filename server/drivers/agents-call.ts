@@ -563,7 +563,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     };
   }
   if (member === "manage_room") {
-    if (args.section !== undefined || args.action === "set_section") return { text: "Moving rooms between sections is user-only.", isError: true };
+    if (args.section !== undefined && args.action !== "move_section") return { text: "section goes with action move_section only.", isError: true };
     const roomId = String(args.room_id ?? "").trim();
     const action = String(args.action ?? "").trim();
     if (!roomId || !action) {
@@ -576,6 +576,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const bulletin = typeof args.bulletin === "string" ? args.bulletin.trim() : undefined;
     const responder = typeof args.responder === "string" ? args.responder.trim() : undefined;
     const description = typeof args.description === "string" ? args.description.trim() : undefined;
+    const section = typeof args.section === "string" ? args.section.trim() : undefined;
     const r = await api(`/api/internal/manage-room`, {
       method: "POST",
       body: JSON.stringify({
@@ -588,6 +589,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
         bulletin,
         responder,
         description,
+        section,
       }),
     });
     if (r.error) return { text: `Couldn't manage room: ${r.error}`, isError: true };

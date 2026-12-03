@@ -49,6 +49,8 @@ export type FishTtsModel = (typeof FISH_TTS_MODELS)[number];
 
 export const DEFAULT_ROOM_TURN_TIMEOUT_MINUTES = 5;
 export const MIN_ROOM_TURN_TIMEOUT_MINUTES = 1;
+export const DEFAULT_ROOM_POSTS_PER_TURN = 8;
+export const MAX_ROOM_POSTS_PER_TURN = 30;
 export const MAX_ROOM_TURN_TIMEOUT_MINUTES = 1_440;
 export const DEFAULT_MCP_CALL_TIMEOUT_MINUTES = 10;
 export const MIN_MCP_CALL_TIMEOUT_MINUTES = 1;
@@ -62,7 +64,10 @@ const roomConfigSchema = z.object({
     .number()
     .int()
     .min(MIN_ROOM_TURN_TIMEOUT_MINUTES)
-    .max(MAX_ROOM_TURN_TIMEOUT_MINUTES),
+    .max(MAX_ROOM_TURN_TIMEOUT_MINUTES)
+    .optional(),
+  /** Times one bot turn may call post_to_room; default 8. */
+  postsPerTurn: z.number().int().min(1).max(MAX_ROOM_POSTS_PER_TURN).optional(),
 });
 const mcpConfigSchema = z.object({
   /** Minutes one bot MCP tool call may run; default 10. */
@@ -489,7 +494,7 @@ export interface AppConfig extends HelperConfig {
   imageGen?: ImageGenerationConfig;
   live?: LiveConfig;
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string; accountName?: string; accountFace?: SyncedAccountFace | null };
-  rooms?: { turnTimeoutMinutes: number };
+  rooms?: { turnTimeoutMinutes?: number; postsPerTurn?: number };
   mcp?: { callTimeoutMinutes?: number };
   threads?: { maxConcurrentPerBot: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
   context?: { rebuildBytes?: number; compactAt?: number; autoCompact?: boolean; idleCompactHours?: number; roomCompactAt?: number; roomSessions?: boolean; replayToolHistory?: boolean };
@@ -610,6 +615,10 @@ export function browserEngineAttachCdpUrl(cfg: AppConfig): string | null {
 
 export function roomTurnTimeoutMinutes(cfg: AppConfig): number {
   return cfg.rooms?.turnTimeoutMinutes ?? DEFAULT_ROOM_TURN_TIMEOUT_MINUTES;
+}
+
+export function roomPostsPerTurn(cfg: AppConfig): number {
+  return cfg.rooms?.postsPerTurn ?? DEFAULT_ROOM_POSTS_PER_TURN;
 }
 
 export function mcpCallTimeoutMinutes(cfg: AppConfig): number {
