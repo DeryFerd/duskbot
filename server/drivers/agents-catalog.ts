@@ -322,7 +322,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "start_thread",
     description:
-      "Open a separate job on yourself: one conversation with its own history and its own run, shown to the person as a row under you, without switching the person's selected conversation. Use it only when the user requests independent jobs (for example one review per pull request, \"review each pull request\", one thread per pull request) instead of doing them inside this conversation. The title becomes the row's name, so make it short and specific, and write it as #Title when you mention it to the person; give complete instructions, since the run will not see this conversation. You can open at most five per turn; a self-opened job cannot open more jobs. This is not a teammate handoff: use coordinate_bots for teammates (thread \"new\" opens a fresh thread on them) and their automatic replies. If a call is refused, do not retry it: say what you still wanted opened.",
+      "Open a separate job on yourself: one conversation with its own history and its own run, working apart from this room; its result posts back here. Use it only when the user requests independent jobs (for example one review per pull request, \"review each pull request\", one thread per pull request) instead of doing them inside this conversation. The title names the thread, so make it short and specific, and write it as #Title when you mention it to the person; give complete instructions, since the run will not see this conversation. You can open at most five per turn; a self-opened job cannot open more jobs. This is not a teammate handoff: use coordinate_bots for teammates (thread \"new\" opens a fresh thread on them) and their automatic replies. If a call is refused, do not retry it: say what you still wanted opened.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -947,6 +947,8 @@ const WATCHER_TOOL_NAMES = new Set(["create_options_card"]);
 const LOCAL_VM_TOOL_NAMES = new Set(["vm_exec"]);
 /** Refused in a room's thread (chat-widgets.ts, chat-apps.ts, routes/waits.ts), and list_waits, since a room holds no wait. */
 const ROOM_REFUSED_TOOL_NAMES = new Set(["connect_ai_key", "show_widget", "show_html", "show_products", REACT_TOOL, ...WAIT_TOOL_NAMES, JOB_TOOL]);
+/** Only a room's thread may open a thread: a one-on-one chat never gets a new visible chat from its bot. */
+const ROOM_ONLY_TOOL_NAMES = new Set(["start_thread"]);
 const CLOUD_HOME_SURFACE = {
   type: "string", enum: ["auto", "cloud", "browser"],
   description: "auto = suitable configured computer, cloud = the bot's sandboxed computer on your own VPS, browser = built-in browser. Omit to list. This server runs in the cloud: the user's own computer and a Local VM are not places here.",
@@ -977,6 +979,7 @@ function catalogTools(profile: CatalogProfile) {
     (profile.screenAccess === true || tool.name !== "request_screen_access") &&
     (profile.slack === true || !SLACK_TOOL_NAMES.has(tool.name)) &&
     (profile.room !== true || !ROOM_REFUSED_TOOL_NAMES.has(tool.name)) &&
+    (profile.room === true || !ROOM_ONLY_TOOL_NAMES.has(tool.name)) &&
     (profile.pageReader === true || tool.name !== READ_PAGES_TOOL) &&
     (profile.skillReader === true || tool.name !== "read_skill") && (profile.artifacts === true || !ARTIFACT_TOOL_NAMES.has(tool.name)) &&
     (profile.nativeWeb !== true || tool.name !== "web_search_many"));

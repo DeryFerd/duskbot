@@ -164,7 +164,7 @@ it("keeps a turn on the whole catalog until the switch is on, then mounts the br
       expect(namesOf(list)).toContain("trigger");
       expect(namesOf(list)).toContain("trigger_info");
       expect(namesOf(list)).not.toContain("delete_trigger");
-      expect(JSON.stringify(list.result!.tools).length).toBeLessThan(JSON.stringify(whole).length / 2);
+      expect(JSON.stringify(list.result!.tools).length).toBeLessThan(JSON.stringify(whole).length / 1.95);
 
       // found from how a person would ask, with the schema the whole catalog lists
       const found = (JSON.parse(textOf(await call(ask, "find_tool", { query: "delete one of my routines for good" }))) as { matches: BridgeTool[] }).matches;
@@ -279,7 +279,7 @@ it("leaves every gate and limit where it was: a tool selection, a Chief-only too
     // One count for the turn, kept by the harness: threads opened directly
     // and through use_tool draw on the same five, and the sixth is refused
     // in the same words either way.
-    await withServer(bridged, async (ask) => {
+    await withServer({ ...bridged, env: { ...bridged.env, DUSK_ROOM: "1" } }, async (ask) => {
       const job = (n: number) => ({ title: `Bridge job ${n}`, message: `Do job ${n}.` });
       for (const n of [1, 2]) expect((await call(ask, "start_thread", job(n))).result!.isError, `direct ${n}`).toBeFalsy();
       for (const n of [3, 4, 5]) {

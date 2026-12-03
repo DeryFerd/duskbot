@@ -281,7 +281,6 @@ describe("find_tool", () => {
     ["save this procedure as a reusable skill", "skill_manage"],
     ["create a new specialist bot", "create_bot"],
     ["rename a room or change its members", "manage_room"],
-    ["open a separate job for each pull request", "start_thread"],
     ["retry the failed thread", "retry_thread"],
   ])("ranks the hidden tool first from how a person would ask: %s", async (query, expected) => {
     const matches = (await found(bridgeFor(FULL_CHIEF), query)).matches;

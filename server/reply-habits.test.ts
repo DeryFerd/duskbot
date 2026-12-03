@@ -130,7 +130,8 @@ it("runs independent parts at once and keeps a first ask going when a second one
   for (const quick of [false, true]) {
     const prompt = replyHabitsPrompt(quick);
     expect(prompt).toContain("runs them at once, each in its own subagent where you can, then merges;");
-    expect(prompt).toContain("separate jobs they want to read on their own go in start_thread, each named in your reply; clicks and typing in a browser go one at a time.");
+    expect(prompt).toContain("then merges; clicks and typing in a browser go one at a time.");
+    expect(prompt).not.toContain("start_thread");
     expect(prompt).toContain("Stop researching once what you read supports the answer.");
     expect(prompt).toContain("A separate new ask does not replace the first: do both, and send each result when it is ready, opening with which ask it finishes.");
   }

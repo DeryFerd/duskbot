@@ -176,6 +176,18 @@ function rpc(method: string, params?: unknown): Promise<any> {
 }
 const callTool = (name: string, args: unknown) => rpc("tools/call", { name, arguments: args });
 
+// a room's thread: the only chat whose bot is offered start_thread
+let roomChild: ChildProcess;
+const roomPending = new Map<number, (msg: any) => void>();
+let nextRoomId = 1;
+const roomRpc = (method: string, params?: unknown): Promise<any> => new Promise((resolve, reject) => {
+  const id = nextRoomId++;
+  roomPending.set(id, resolve);
+  roomChild.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+  setTimeout(() => { if (roomPending.delete(id)) reject(new Error(`${method} timed out`)); }, 10_000).unref?.();
+});
+const roomCall = (name: string, args: unknown) => roomRpc("tools/call", { name, arguments: args });
+
 beforeAll(async () => {
   stub = createServer((req, res) => {
     lastAuth = req.headers.authorization;
@@ -473,6 +485,27 @@ beforeAll(async () => {
     },
     stdio: ["pipe", "pipe", "inherit"],
   });
+  roomChild = spawn(process.execPath, [PROXY], {
+    env: {
+      ...childEnv(), TZ: "Asia/Kolkata", DUSK_HARNESS_URL: `http://127.0.0.1:${stubPort}`, DUSK_BOT_ID: "bot-asker",
+      DUSK_THREAD_ID: "thread-asker-routine", DUSK_COMMS_TOKEN: TOKEN, DUSK_TURN_DEPTH: "0",
+      DUSK_CHIEF_OF_STAFF: "1", DUSK_ROOM: "1",
+    },
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  let roomBuf = "";
+  roomChild.stdout!.on("data", (c) => {
+    roomBuf += c;
+    let nl;
+    while ((nl = roomBuf.indexOf("\n")) !== -1) {
+      const line = roomBuf.slice(0, nl);
+      roomBuf = roomBuf.slice(nl + 1);
+      if (!line.trim()) continue;
+      const msg = JSON.parse(line);
+      roomPending.get(msg.id)?.(msg);
+      roomPending.delete(msg.id);
+    }
+  });
   let buf = "";
   child.stdout!.on("data", (c) => {
     buf += c;
@@ -490,6 +523,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   child?.kill();
+  roomChild?.kill();
   await new Promise<void>((r) => stub.close(() => r()));
 });
 
@@ -645,7 +679,6 @@ describe("agents-proxy MCP surface", () => {
       "select_computer",
       "list_threads",
       "close_thread",
-      "start_thread",
       "vm_exec",
       "attach_file",
       "show_widget",
@@ -977,7 +1010,8 @@ describe("agents-proxy MCP surface", () => {
   });
 
   it("start_thread: a job on yourself, naming no bot, and the teammate case pointed at coordinate_bots", async () => {
-    const list = await rpc("tools/list");
+    expect((await rpc("tools/list")).result.tools.map((tool: { name: string }) => tool.name)).not.toContain("start_thread");
+    const list = await roomRpc("tools/list");
     const start = list.result.tools.find((tool: { name: string }) => tool.name === "start_thread");
     expect(start.inputSchema.required).toEqual(["title", "message"]);
     expect(Object.keys(start.inputSchema.properties)).toEqual(["title", "message", "folder", "model_selection"]);
@@ -992,7 +1026,7 @@ describe("agents-proxy MCP surface", () => {
     threadResponse = { receipts: [{ botId: "bot-helper", botName: "Helper", outcome: "queued", detail: "handed to the coordinator; the teammate's turn has not started yet", requestId: "asg-peer-9", threadId: "thread-peer" }],
       message: "End your turn after sending all work." };
     try {
-      const res = await callTool("start_thread", { title: "QA: PR #9", message: "Review the login fix.", bot_id: "bot-helper" });
+      const res = await roomCall("start_thread", { title: "QA: PR #9", message: "Review the login fix.", bot_id: "bot-helper" });
       const text = res.result.content[0].text;
       expect(res.result.isError).toBeFalsy();
       expect(text).toContain("Opened thread #QA: PR #9 on @Helper [thread id: thread-peer]. It starts when this turn ends, like any handoff.");
@@ -1009,7 +1043,7 @@ describe("agents-proxy MCP surface", () => {
 
   it("start_thread on yourself forwards the sender and says whether it runs or waits in line", async () => {
     threadResponse = { threadId: "thread-new", title: "QA: PR #1", botId: "bot-asker", botName: "Asker", self: true, state: "running", limit: 3 };
-    const running = await callTool("start_thread", { title: "QA: PR #1", message: "Review the login fix." });
+    const running = await roomCall("start_thread", { title: "QA: PR #1", message: "Review the login fix." });
     expect(running.result.isError).toBeFalsy();
     expect(running.result.content[0].text).toContain("Opened thread #QA: PR #1 on yourself [thread id: thread-new]");
     expect(running.result.content[0].text).toContain("running now");
@@ -1021,24 +1055,24 @@ describe("agents-proxy MCP surface", () => {
       depth: 0,
     });
     threadResponse = { threadId: "thread-two", title: "QA: PR #2", botId: "bot-asker", botName: "Asker", self: true, state: "queued", position: 2, limit: 3 };
-    const queued = await callTool("start_thread", { title: "QA: PR #2", message: "Review the signup fix.", folder: "QA" });
+    const queued = await roomCall("start_thread", { title: "QA: PR #2", message: "Review the signup fix.", folder: "QA" });
     expect(queued.result.content[0].text).toContain("2nd in line");
     expect(queued.result.content[0].text).toContain("limit of 3 threads");
     expect(lastThreadBody.folder).toBe("QA");
     expect(lastThreadBody.toBotId).toBeUndefined();
     threadResponse = { threadId: "thread-three", title: "QA: PR #3", botId: "bot-asker", botName: "Asker", self: true, state: "failed", error: "provider unavailable" };
-    const failed = await callTool("start_thread", { title: "QA: PR #3", message: "Review the reset fix." });
+    const failed = await roomCall("start_thread", { title: "QA: PR #3", message: "Review the reset fix." });
     expect(failed.result.isError).toBe(true);
     expect(failed.result.content[0].text).toContain("could not start: provider unavailable");
   });
 
   it("start_thread refuses a missing title or message locally, and hands a harness refusal to the model", async () => {
     const before = threadCalls;
-    const missing = await callTool("start_thread", { title: "", message: "x" });
+    const missing = await roomCall("start_thread", { title: "", message: "x" });
     expect(missing.result.isError).toBe(true);
     expect(threadCalls).toBe(before);
     threadResponse = { error: "title must fit on one line" };
-    const refused = await callTool("start_thread", { title: "two\nlines", message: "x" });
+    const refused = await roomCall("start_thread", { title: "two\nlines", message: "x" });
     expect(refused.result.isError).toBe(true);
     expect(refused.result.content[0].text).toContain("title must fit on one line");
   });
@@ -1048,7 +1082,7 @@ describe("agents-proxy MCP surface", () => {
     threadResponse = { threadId: "thread-n", title: "More", botId: "bot-asker", botName: "Asker", self: true, state: "running", limit: 3 };
     const before = threadCalls;
     for (let i = 0; i < 3; i++) {
-      const ok = await callTool("start_thread", { title: `More ${i}`, message: "go" });
+      const ok = await roomCall("start_thread", { title: `More ${i}`, message: "go" });
       expect(ok.result.isError).toBeFalsy();
     }
     expect(threadCalls).toBe(before + 3);
@@ -2174,7 +2208,7 @@ describe("standing external runtime", () => {
     const everyTurn = (await rpc("tools/list")).result.tools.filter((tool: any) => !chiefOnly.includes(tool.name) && tool.name !== "select_computer");
     const names = list.result.tools.map((tool: any) => tool.name);
     expect(names).toEqual(everyTurn.map((tool: any) => tool.name));
-    const teamwork = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
+    const teamwork = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "post_to_room"];
     for (const name of teamwork) {
       expect(list.result.tools.find((tool: any) => tool.name === name), name).toEqual(everyTurn.find((tool: any) => tool.name === name));
     }
@@ -2439,6 +2473,7 @@ describe("tool bridge", () => {
   let chief: Rpc;
   let plain: Rpc;
   let off: Rpc;
+  let roomChief: Rpc;
   const find = (proxy: Rpc, query: unknown) => proxy("tools/call", { name: "find_tool", arguments: { query } });
   const use = (proxy: Rpc, name: string, args?: unknown) =>
     proxy("tools/call", { name: "use_tool", arguments: { name, ...(args === undefined ? {} : { arguments: args }) } });
@@ -2457,7 +2492,8 @@ describe("tool bridge", () => {
     // not a Chief, nothing optional, a person's own request: bridged
     plain = startProxy({ DUSK_COMPUTER_SELECTION: "1", DUSK_AGENTS_TOOL_BRIDGE: "1" });
     off = startProxy({ ...CHIEF, DUSK_AGENTS_TOOL_BRIDGE: "0" });
-    for (const proxy of [chief, plain, off]) {
+    roomChief = startProxy({ DUSK_CHIEF_OF_STAFF: "1", DUSK_ROOM: "1", DUSK_AGENTS_TOOL_BRIDGE: "1" });
+    for (const proxy of [chief, plain, off, roomChief]) {
       expect((await proxy("initialize", { protocolVersion: "2024-11-05" })).result.serverInfo.name).toBe("duskbot-agents");
     }
   });
@@ -2610,7 +2646,6 @@ describe("tool bridge", () => {
     // And what the tool itself refuses, it refuses in its own words either way.
     for (const [name, args] of [
       ["create_trigger", { when: "schedule", name: "Brief", instructions: "Summarize.", schedule: { type: "hourly" } }],
-      ["start_thread", { title: "", message: "x" }],
       ["post_to_room", {}],
     ] as const) {
       const refused = await callTool(name, args);
@@ -2655,9 +2690,9 @@ describe("tool bridge", () => {
     try {
       const calls = threadCalls;
       const job = { title: "QA: PR #9", message: "Review pull request 9." };
-      const direct = await callTool("start_thread", job);
+      const direct = await roomCall("start_thread", job);
       const directBody = lastThreadBody;
-      const bridged = await use(chief, "start_thread", job);
+      const bridged = await use(roomChief, "start_thread", job);
       expect(threadCalls).toBe(calls + 2);
       expect(lastThreadBody).toEqual(directBody);
       expect(refusalOf(bridged)).toContain("You have already opened 5 threads this turn");
