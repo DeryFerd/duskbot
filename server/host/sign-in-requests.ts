@@ -2,6 +2,7 @@
 // A human check or bot block goes through dusk bot's own recovery first (site-block-ladder.ts): wait, reload, the
 // person's own connection, another route; the card is the last step, and a task asks for a site at most once.
 import type { Surface } from "../../shared/wire.ts";
+import { toolSurfaceKind } from "../../shared/tool-surface.ts";
 import { isPendingSignInRequest, normalizeSignInSite } from "../../shared/sign-in-request.ts";
 import type { ComputerControl } from "../computer-control.ts";
 import { humanCheckCardText, signInCardText } from "../connector-card-text.ts";
@@ -45,6 +46,17 @@ function currentTask(path: readonly Message[]): readonly Message[] {
     if (path[index]!.role === "user") { from = index + 1; break; }
   }
   return path.slice(from);
+}
+
+/** A bot with both a computer and the built-in browser asks on the page it last acted on in this task. */
+function placeOfLastScreen(place: Surface, path: readonly Message[]): Surface {
+  const task = currentTask(path);
+  for (let index = task.length - 1; index >= 0; index--) {
+    const tool = task[index]!.tool;
+    const kind = tool ? toolSurfaceKind(tool.name) : null;
+    if (kind) return kind === "browser" ? "browser" : place;
+  }
+  return place;
 }
 
 export function createSignInRequests(deps: SignInRequestDeps) {
@@ -125,7 +137,8 @@ export function createSignInRequests(deps: SignInRequestDeps) {
     if (!owner) return { status: 403, error: "source conversation does not belong to sender" };
     const target = normalizeSignInSite(rawSite);
     if (!target) return { status: 400, error: "site must be a web address or a domain, such as example.com" };
-    const place = deps.signInPlace(from, threadId);
+    const turnPlace = deps.signInPlace(from, threadId);
+    const place = turnPlace && placeOfLastScreen(turnPlace, deps.store.activePath(threadId));
     if (!place) return { status: 409, error: "this conversation has no browser or computer for the person to sign in on" };
     if (check) return requestCheck(from, threadId, owner, target, place, typeof rawOtherRoutes === "string" ? rawOtherRoutes.trim().slice(0, 400) : "");
     const reason = typeof rawReason === "string" ? rawReason.trim().slice(0, 240) : "";

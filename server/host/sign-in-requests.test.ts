@@ -3,10 +3,11 @@ import { signInResumePrompt } from "../../shared/sign-in-request.ts";
 import { createSignInRequests, type SignInRequestDeps } from "./sign-in-requests.ts";
 import type { LadderResult } from "./site-block-ladder.ts";
 import type { BotRecord, Message } from "../store.ts";
+import type { Surface } from "../../shared/wire.ts";
 
 const bot = { id: "b1", name: "Pepper", color: "green" } as BotRecord;
 
-function harness(recover: LadderResult[] = [{ outcome: "check", homeTried: false, waitedMs: 45_000 }]) {
+function harness(recover: LadderResult[] = [{ outcome: "check", homeTried: false, waitedMs: 45_000 }], place: Surface = "browser") {
   const messages: Message[] = [];
   const pleas: Array<{ key: string; reason: unknown; ref: Record<string, unknown> }> = [];
   const watched: unknown[] = [];
@@ -27,7 +28,7 @@ function harness(recover: LadderResult[] = [{ outcome: "check", homeTried: false
       }) as SignInRequestDeps["store"]["patchMessage"],
     },
     connectorThread: () => ({ bot, group: undefined }),
-    signInPlace: () => "browser",
+    signInPlace: () => place,
     threadLanguage: () => undefined,
     followCard: () => undefined,
     computerControl: {
@@ -157,6 +158,34 @@ describe("a human check card", () => {
     expect(card.text).not.toMatch(/please|complete this check/i);
     expect(run.pleas).toEqual([{ key: "b1", reason: "human check on pastebin.com", ref: { botId: "b1", threadId: "t1", messageId: "m1", site: "pastebin.com", place: "browser", check: true } }]);
     expect(run.watched).toEqual([{ botId: "b1", threadId: "t1", messageId: "m1", site: "pastebin.com", place: "browser" }]);
+  });
+
+  it("puts the check of a bot set to use this Mac in its built-in browser when that is where it last worked, so Take over opens it", async () => {
+    const run = harness(undefined, "local");
+    const tool = (name: string) => run.messages.push({ id: `a${run.messages.length + 1}`, at: 0, role: "bot", kind: "activity", tool: { name } } as Message);
+    run.person("apply to the Lever job");
+    tool("mcp__computer__screenshot");
+    tool("mcp__browser__agent_browser_click");
+    tool("mcp__agents__memory_search");
+    const made = await run.requestSignIn(bot, "t1", "jobs.lever.co", "", true, "no other route applies");
+    expect(made).toMatchObject({ site: "jobs.lever.co", place: "browser" });
+    expect(cards(run.messages)[0]!.signIn).toMatchObject({ place: "browser", check: true });
+    expect(run.watched).toEqual([expect.objectContaining({ place: "browser" })]);
+  });
+
+  it("keeps this Mac as the place when the bot last worked on this Mac's screen, or not on a screen at all this task", async () => {
+    const onScreen = harness(undefined, "local");
+    onScreen.person("old task");
+    onScreen.messages.push({ id: "a0", at: 0, role: "bot", kind: "activity", tool: { name: "mcp__browser__agent_browser_open" } } as Message);
+    onScreen.person("sign in to example.com on this Mac");
+    onScreen.messages.push({ id: "a1", at: 0, role: "bot", kind: "activity", tool: { name: "mcp__browser__agent_browser_open" } } as Message);
+    onScreen.messages.push({ id: "a2", at: 0, role: "bot", kind: "activity", tool: { name: "mcp__computer__click" } } as Message);
+    expect(await onScreen.requestSignIn(bot, "t1", "example.com", "")).toMatchObject({ place: "local" });
+    const fresh = harness(undefined, "local");
+    fresh.person("old task");
+    fresh.messages.push({ id: "a0", at: 0, role: "bot", kind: "activity", tool: { name: "mcp__browser__agent_browser_open" } } as Message);
+    fresh.person("sign in to example.com");
+    expect(await fresh.requestSignIn(bot, "t1", "example.com", "")).toMatchObject({ place: "local" });
   });
 
   it("leaves an ordinary sign-in card as it was, unwatched and with no recovery", async () => {
