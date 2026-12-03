@@ -141,6 +141,7 @@ import { tailWindowStart } from "@/lib/transcript-window";
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { NewMessagesDivider } from "./NewMessagesDivider";
 import { PeerExchangeLine } from "./PeerExchangeLine";
+import { exchangeDrawsNothing } from "@/lib/peer-exchange";
 import { useExchangeRows } from "@/hooks/use-exchange-runs";
 import { unreadMessageIds } from "@/lib/unread-divider";
 import { useReplyDraft } from "@/lib/drafts";
@@ -875,6 +876,7 @@ const MessagesList = memo(function MessagesList({
         const run = exchanges.runAt.get(i);
         const collapsed = run !== undefined && !exchanges.isOpen(run);
         if (run && i !== run.start && collapsed) return null;
+        if (run && exchangeDrawsNothing(run.summary, !collapsed)) return null;
         const leads = run !== undefined && i === run.start;
         const newDay = needsStamp(prev, first);
         const divider = dividerAbove(leads ? run.items.flatMap(transcriptRows) : transcriptRows(item));

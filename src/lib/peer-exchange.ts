@@ -127,6 +127,8 @@ export function exchangeSummary(all: readonly PeerEntry[]): ExchangeSummary | nu
  * of its own ask shows inline under its line. */
 export const exchangeHidden = (summary: ExchangeSummary): boolean =>
   summary.kind === "single" && ((summary.direction === "inbound" && summary.as !== "answer") || summary.as === "ask");
+/** A folded run with no line draws nothing, so it must not leave a day stamp or unread divider over blank space. */
+export const exchangeDrawsNothing = (summary: ExchangeSummary, open: boolean): boolean => !open && exchangeHidden(summary);
 /** A peer's answer starts open; with bot-to-bot replies switched off every run starts folded under its line. */
 export const exchangeOpenByDefault = (summary: ExchangeSummary, showPeerReplies = true): boolean =>
   showPeerReplies && summary.kind === "single" && summary.as === "answer";
