@@ -135,9 +135,9 @@ describe("classifyRoutineFailure", () => {
   });
 
   it("reads a refusal to start, and leaves an engine that would not spawn a plain failure", () => {
-    expect(dispatchRefusal(Object.assign(new Error("fixture dispatch refused"), { status: 409, code: "fixture_refusal" }))).toEqual({ cause: "dispatch" });
-    expect(dispatchRefusal(Object.assign(new Error(BUSY), { status: 409 }))).toEqual({ cause: "dispatch" });
-    expect(dispatchRefusal(Object.assign(new Error("no such bot"), { status: 404 }))).toEqual({ cause: "dispatch" });
+    expect(dispatchRefusal(Object.assign(new Error("fixture dispatch refused"), { status: 409, code: "fixture_refusal" }))).toEqual({ cause: "dispatch", code: "fixture_refusal:http_409" });
+    expect(dispatchRefusal(Object.assign(new Error(BUSY), { status: 409 }))).toEqual({ cause: "dispatch", code: "start_refused:http_409" });
+    expect(dispatchRefusal(Object.assign(new Error("no such bot"), { status: 404 }))).toEqual({ cause: "dispatch", code: "start_refused:http_404" });
     expect(dispatchRefusal(new Error("spawn claude ENOENT"))).toEqual({});
   });
 });

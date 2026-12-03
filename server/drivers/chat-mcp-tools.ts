@@ -27,6 +27,7 @@ import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { HOST_SHELL_SERVER } from "../host-shell-mcp.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { agentsMcp } from "./agents-mcp.ts";
+import { TEAM_TOOLS_FAILED } from "./team-tools.ts";
 import type { Json } from "./agents-client.ts";
 import type { ToolSchemaProfile } from "../tool-schema-profile.ts";
 import { allowsTool, canUseMcpServer, parseToolScope, type ToolScope } from "../../shared/tool-scope.ts";
@@ -43,7 +44,14 @@ export interface ChatToolResult { text: string; ok: boolean; images?: ChatImageP
 export interface ChatToolCallView { title: string; input: Record<string, unknown>; ask: boolean; grant?: string }
 /** A dispatched operation may already have taken effect: never retry it through a new round. */
 export class ChatToolSessionError extends Error { override name = "ChatToolSessionError"; }
-export interface SkippedChatMcpServer { server: string; reason: string }
+/** A turn's tools could not be set up; `code` is the usage-signal detail ("computer_mount", "tool_scope_invalid"). */
+export class ChatToolMountError extends Error {
+  override name = "ChatToolMountError";
+  readonly code: string;
+  constructor(message: string, code: string) { super(message); this.code = code; }
+}
+/** `builtIn`: one of dusk bot's own servers, which the person did not configure by name. */
+export interface SkippedChatMcpServer { server: string; reason: string; builtIn?: true }
 /** A built-in server that listed only its first `listed` of `of` tools, so the turn fits the model's tool limit. */
 export interface TrimmedChatMcpServer { server: string; listed: number; of: number }
 export interface ChatToolSession {
@@ -387,11 +395,17 @@ export function trimmedToolsNotice(trimmed: readonly TrimmedChatMcpServer[]): st
   return `Left out some of ${listed} this time to fit the model's limit.`;
 }
 
+const BUILT_IN_NAMES: Readonly<Record<string, string>> = {
+  browser: "its browser", composio: "your connected apps", [OWN_APPS_SERVER]: "your own apps", [HOST_SHELL_SERVER]: "this computer's command line",
+  data: "Data", email: "Email", device: "your phone's apps",
+};
+
 /** What the person hears about a turn's MCP servers before the model runs, one line each. */
 export function chatToolNotices(session: Pick<ChatToolSession, "skipped" | "trimmed">): string[] {
   return [
     // the reason stays in the log; searched servers still work, so they say nothing
-    ...session.skipped.map(({ server }) => `Couldn't connect ${server} this time, so the bot went on without it.`),
+    ...session.skipped.map(({ server, builtIn }) => !builtIn ? `Couldn't connect ${server} this time, so the bot went on without it.`
+      : server === "agents" ? TEAM_TOOLS_FAILED : `Couldn't start ${BUILT_IN_NAMES[server] ?? "some of its tools"} this time, so the bot went on without it.`),
     trimmedToolsNotice(session.trimmed),
   ].filter((line): line is string => line !== undefined);
 }
@@ -528,7 +542,7 @@ export function builtInShareRank(origin: { server: string; agents?: boolean }): 
 export async function mountChatTools(integrations: SendTurnInput["integrations"], signal: AbortSignal, computerUse = false, toolScope?: ToolScope, callTimeoutMs: number = DEFAULT_CALL_MS,
   schemaProfile?: ToolSchemaProfile, resultFolder?: string, scrub: (text: string) => string = redactSecretsInText): Promise<ChatToolSession> {
   const parsed = parseToolScope(toolScope);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new ChatToolMountError(parsed.error, "tool_scope_invalid");
   const scope = parsed.scope;
   const servers: Array<[string, Server]> = [];
   const observers = new Map<string, AppObserver>();
@@ -547,20 +561,24 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
   if (integrations?.device && eligible("device")) servers.push(["device", integrations.device]);
   const builtIns = servers.length;
   const besideBrowser = servers.some(([, descriptor]) => descriptor === integrations?.browser);
+  const skipped: SkippedChatMcpServer[] = [];
   for (const [name, server] of Object.entries(integrations?.custom ?? {})) {
     if (!eligible(name)) continue;
     const remote = remoteMcpSpec(server) !== undefined;
     const apps = appMountFor(name, { integrations });
     if (apps && !remote) observers.set(name, new AppObserver(apps));
     const stdio = mcpStdioServer(server, { nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, ...(remote ? { directory: { name, ...(scope ? { toolScope: scope } : {}) } } : {}), ...(apps && remote ? { apps } : {}) });
-    if (!stdio) throw new Error("MCP server configuration is invalid");
+    if (!stdio) {
+      skipped.push({ server: name, reason: "MCP server configuration is invalid" });
+      console.warn(`chat-mcp: skipping MCP server "${name}" for this turn: MCP server configuration is invalid`);
+      continue;
+    }
     if (remote) searchable.add(name);
     servers.push([name, { command: stdio.command, args: stdio.args ?? [], env: stdio.env ?? {} }]);
   }
   if (servers.length > 32) throw new Error("MCP server count exceeds the 32-server limit");
   const clients: McpPeer[] = [];
   const retired = new Set<McpPeer>();
-  const skipped: SkippedChatMcpServer[] = [];
   const trimmed: TrimmedChatMcpServer[] = [];
   const started = new Map<string, McpPeer>();
   let closed = false;
@@ -637,19 +655,23 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
         hostComputer: descriptor === integrations?.localComputer && integrations?.localComputer?.scope === "local-computer", searched: searchable.has(name) };
       return { origin, tools };
     }));
-    const skip = async (server: string, error: unknown) => {
+    const skip = async (server: string, error: unknown, builtIn = false) => {
       const reason = error instanceof Error ? error.message : "MCP server failed to start";
-      skipped.push({ server, reason });
+      skipped.push({ server, reason, ...(builtIn ? { builtIn: true as const } : {}) });
       console.warn(`chat-mcp: skipping MCP server "${server}" for this turn: ${reason}`);
       await started.get(server)?.close();
     };
+    // a turn on a computer never runs without its computer's tools; any other built-in that fails is left out, as a
+    // configured server is, so one broken server never fails the whole turn
+    const computerFailed = (error: unknown) => new ChatToolMountError(error instanceof Error ? error.message : "The computer's tools could not start", "computer_mount");
     const offered: Array<{ origin: ToolOrigin; tools: unknown[] }> = [];
     const configured: Array<{ origin: ToolOrigin; tools: CheckedTool[] }> = [];
     for (const [index, mount] of mounts.entries()) {
       if (signal.aborted || closed) throw aborted();
       if (index < builtIns) {
-        if (mount.status === "rejected") throw mount.reason;
-        offered.push(mount.value);
+        if (mount.status === "fulfilled") offered.push(mount.value);
+        else if (servers[index]![1] === integrations?.localComputer) throw computerFailed(mount.reason);
+        else await skip(servers[index]![0], mount.reason, true);
         continue;
       }
       if (mount.status === "rejected") { await skip(servers[index]![0], mount.reason); continue; }
@@ -665,11 +687,16 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       .sort((a, b) => a.rank - b.rank), MCP_TOOL_COUNT - searchRoom);
     for (const [index, { origin, tools: listed }] of offered.entries()) {
       const tools = capToolList(listed, shares.get(String(index)));
+      try { register(origin, checkedTools(tools)); }
+      catch (error) {
+        if (origin.computer) throw computerFailed(error);
+        await skip(origin.server, error, true);
+        continue;
+      }
       if (tools.length < listed.length) {
         trimmed.push({ server: origin.server, listed: tools.length, of: listed.length });
         console.warn(`chat-mcp: "${origin.server}" listed ${tools.length} of ${listed.length} tools to fit the model's ${TOOL_COUNT}-tool limit`);
       }
-      register(origin, checkedTools(tools));
     }
     const direct = directServers(configuredCatalogs, Math.min(MCP_TOOL_COUNT - definitions.length, APP_TOOLS_LISTED_MAX));
     const searched: typeof configured = [];

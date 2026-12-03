@@ -101,6 +101,16 @@ describe("what leaves the workspace", () => {
     expect(outbox.take()).toMatchObject({ turns: [], runs: [] });
   });
 
+  it("sends one record per run across restarts, so a finished run seen again after one is stored once", () => {
+    const failed = { id: "run_1", status: "failed", triggerSource: "schedule", startedAt: NOW - 50_000, finishedAt: NOW, error: "Nova lives in another team now.", failedFor: "not_ready" as const, errorCode: "moved:http_409" };
+    const before = createUsageOutbox({ now: () => NOW, salt: () => "salt" }), after = createUsageOutbox({ now: () => NOW, salt: () => "salt" });
+    before.run(failed);
+    after.run(failed);
+    const [first, second] = [before.take()!.runs[0]!, after.take()!.runs[0]!];
+    expect(second.id).toBe(first.id);
+    expect(first).toMatchObject({ outcome: "failed", reason: "not_ready", detail: "moved:http_409" });
+  });
+
   it("puts a failed report back and sends nothing while switched off", () => {
     let on = true;
     const outbox = createUsageOutbox({ now: () => NOW, enabled: () => on });

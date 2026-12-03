@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GroupGoalRunStatus } from "../shared/group-goal-run.ts";
+import { runOutcome } from "../shared/usage-signals.ts";
 import { isRoutineProblemRun } from "../shared/routines.ts";
 import { ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED } from "./routine-execution.ts";
 import { ranApart, runAnswersInItsChat } from "./routine-run-definition.ts";
@@ -283,6 +284,33 @@ describe("bounded scheduled overlap and run health", () => {
     expect(h.failed).toHaveLength(1);
     expect(h.manager.listRoutines()[0].failureStreak).toBe(1);
     expect(h.manager.failOnTurnEnd(marked.id, "again")).toBe(false);
+  });
+
+  it("books a run its bot marked failed as the bot's call, never by the words of its reason", async () => {
+    const h = harness(start);
+    const routine = h.manager.create({ ...input(), enabled: false });
+    h.manager.runNow(routine.id); await h.manager.tick();
+    h.manager.failOnTurnEnd(h.manager.listRuns()[0].id, "The status page could not be reached: network error, token expired");
+    finish(h, "thread-1", true);
+    expect(runOutcome(h.manager.listRuns()[0])).toEqual({ outcome: "failed", reason: "bot_failed" });
+  });
+
+  it("books a failed turn's run by the engine's own error code, as its turn is booked", async () => {
+    const h = harness(start);
+    const routine = h.manager.create({ ...input(), enabled: false });
+    h.manager.runNow(routine.id); await h.manager.tick();
+    h.manager.handleRuntimeEvent({ eventId: "error", provider: "fake", threadId: "thread-1", createdAt: new Date().toISOString(), type: "runtime.error",
+      message: "The model request did not go through", errorCode: "tools_mount" });
+    finish(h, "thread-1", false);
+    expect(runOutcome(h.manager.listRuns()[0])).toEqual({ outcome: "failed", reason: "tool", detail: "tools_mount" });
+  });
+
+  it("keeps the code of a start its server refused, so a not-ready run says which refusal it was", async () => {
+    const h = harness(start);
+    h.options.startTurn = async () => { throw Object.assign(new Error("Nova lives in another team now."), { status: 409, code: "moved" }); };
+    const routine = h.manager.create({ ...input(), enabled: false });
+    h.manager.runNow(routine.id); await h.manager.tick();
+    expect(runOutcome(h.manager.listRuns()[0])).toEqual({ outcome: "failed", reason: "not_ready", detail: "moved:http_409" });
   });
 
   it("lets an engine error win over a failure reason the bot set", async () => {
