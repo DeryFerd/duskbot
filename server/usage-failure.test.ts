@@ -1,4 +1,5 @@
 // real-shaped failures per engine, as each driver emits them in runtime.error, read into a usage reason and a detail
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { FAILURE_DETAIL, cleanUsageTurn, cliExitCode, failureOf, modelFamily, opencodeProvider, rpcCode, rpcFailureCode, thrownCode } from "../shared/usage-signals.ts";
 import { codexErrorCode } from "./drivers/codex-errors.ts";
@@ -300,5 +301,26 @@ describe("causes the unknown bucket held (prod 11-21: these details came back as
 
   it.each([["empty_turn", "no_reply"], ["incomplete_action", "no_reply"], ["api_error", "provider_down"]])("reads the bare stop reason %s", (stopReason, reason) => {
     expect(failureOf(stopReason, { stopReason }).reason).toBe(reason);
+  });
+});
+
+describe("a Windows exception's exit code, for any code", () => {
+  const exception = fc.integer({ min: 0xC0000000, max: 0xC0FFFFFF }).filter((code) => code !== 0xC000013A);
+  const asNodeGivesIt = (code: number, signed: boolean) => (signed ? code | 0 : code);
+
+  it("is booked as crashed, whether Node gives it signed or unsigned, and Ctrl+C never is", () => {
+    fc.assert(fc.property(exception, fc.boolean(), fc.boolean(), (code, signed, output) => {
+      expect(cliExitCode({ code: asNodeGivesIt(code, signed), output }).split(":")[0]).toBe("crashed");
+      expect(failureOf(`engine exited with code ${asNodeGivesIt(code, signed)}`).reason).toBe("crashed");
+    }));
+    fc.assert(fc.property(fc.boolean(), (signed) => {
+      expect(cliExitCode({ code: asNodeGivesIt(0xC000013A, signed), output: false }).split(":")[0]).toBe("cli_exit_early");
+    }));
+  });
+
+  it("reads the same in words signed or unsigned", () => {
+    fc.assert(fc.property(exception, (code) => {
+      expect(exitDetail(code | 0, null, "")).toBe(exitDetail(code, null, ""));
+    }));
   });
 });
