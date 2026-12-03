@@ -4,7 +4,9 @@
 // home's upload in the calendar month (UTC) is read from the provider's own meter (usage().egressBytes) every
 // EGRESS_READ_MS while it runs. Past `alert` GB the operator hears once; from the first of the plan's `steps` its upload
 // is limited inside the machine (InstaBox has no network limit in its API) and the owner sees why, and each later step
-// limits it a little more; past `pause` the machine is paused, and stays asleep, until the 1st. Everything lifts on the
+// limits it more, down to kilobits; a burst (`burst` GB within its hours) puts the first step on at any total. Past
+// `pause` the machine is paused, and stays asleep, until the 1st, but for an operator's allowance (the pause later) and
+// its owner's export (one wake at full speed, bounded by size and time, then paused again). Everything lifts on the
 // 1st. The limit runs inside a VM whose owner has root, so it is put back at every read and after every wake, and a
 // limited machine whose meter shows more than its step lets through is paused at once; the pause is the bound it cannot
 // undo.
@@ -208,7 +210,7 @@ export function createEgressGuard(deps: EgressGuardDeps) {
       if (usage) { e.bytes = Math.max(e.bytes, usage.egressBytes); burst(c, e, t); }
       // the limit runs where the owner has root: upload faster than it allows means it was taken off, and that pauses
       const on = e.limited?.serverId === serverId ? e.limited : null;
-      if (usage && on && e.pausedAt === null && !pass && Number.isFinite(on.mbit)) {
+      if (usage && on && e.pausedAt === null && Number.isFinite(on.mbit)) {
         if (e.watch?.serverId !== serverId) { if (t - on.since >= HOUR) e.watch = { serverId, bytes: e.bytes, at: t }; }
         else if (t - e.watch.at >= 30 * 60_000 && egressTampered(e.bytes - e.watch.bytes, t - e.watch.at, on.mbit)) {
           e.pausedAt = t; e.pauseReason = "limit_removed";
@@ -233,7 +235,7 @@ export function createEgressGuard(deps: EgressGuardDeps) {
     // the step for this month's total so far; a slowed machine keeps at least the first step's limit
     const limits = limitsOf(c), mbit = egressMbit(egressTotal(e), limits) ?? limits.steps[0]?.mbit ?? null;
     const stale = !e.limited || e.limited.serverId !== serverId || e.limited.at < c.powerSince || e.limited.mbit !== mbit;
-    if (e.slowAt !== null && e.pausedAt === null && !pass && mbit !== null && (due || stale && (e.limited !== null || e.limitTryAt === null || t - e.limitTryAt >= RETRY_MS))) {
+    if (e.slowAt !== null && e.pausedAt === null && mbit !== null && (due || stale && (e.limited !== null || e.limitTryAt === null || t - e.limitTryAt >= RETRY_MS))) {
       e.limitTryAt = t; dirty = true;
       const done = await deps.provider.run(serverId, egressLimitCommand(mbit), 30).catch(() => null);
       if (done?.ok && done.stdout.includes("limited")) {
