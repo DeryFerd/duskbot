@@ -1,11 +1,11 @@
 // Which OpenCode program a turn runs: the person's own copy on PATH, unless it is older than the build this app pins, in
 // which case the pinned build runs, installed first when it is not here yet. OpenCode Go refuses requests without an
 // x-opencode-session header ("MissingSessionID"), which older OpenCode builds never send.
-import { execFile } from "node:child_process";
 import { statSync } from "node:fs";
 
 import { appStandaloneProgram, installStandaloneEngine, isAppStandaloneCopy, standaloneAssetFor } from "../../engine-standalone.ts";
 import { findCliCandidates } from "../../env-path.ts";
+import { execCli } from "../../procs.ts";
 import { OPENCODE_STANDALONE } from "./opencode-release.ts";
 import { parseVersionTriple, versionAtLeast, versionFromProbe } from "./version-probe.ts";
 
@@ -22,13 +22,15 @@ export const OPENCODE_AUTO_INSTALL_ENV = "DUSK_OPENCODE_AUTO_INSTALL";
 
 const versions = new Map<string, Promise<string | null>>();
 
-function probeVersion(program: string): Promise<string | null> {
+/** The `--version` a program answers, or null. An npm `opencode.cmd` shim runs what it wraps: Windows Node refuses to
+ * spawn a .cmd without a shell (EINVAL, CVE-2024-27980). */
+export function probeOpenCodeVersion(program: string): Promise<string | null> {
   let stamp = "-";
   try { const stat = statSync(program); stamp = `${stat.size}:${stat.mtimeMs}`; } catch {}
   const key = `${program}\u0000${stamp}`;
   let read = versions.get(key);
   if (!read) {
-    read = new Promise((resolve) => execFile(program, ["--version"], { timeout: 8_000 }, (error, stdout, stderr) => resolve(error ? null : versionFromProbe(stdout, stderr))));
+    read = new Promise((resolve) => execCli(program, ["--version"], { timeout: 8_000 }, (error, stdout, stderr) => resolve(error ? null : versionFromProbe(stdout, stderr))));
     versions.set(key, read);
   }
   return read;
@@ -37,7 +39,7 @@ function probeVersion(program: string): Promise<string | null> {
 const DEFAULT_DEPS: OpenCodePickDeps = {
   own: () => appStandaloneProgram(OPENCODE_STANDALONE),
   found: (cli, path) => (isAppStandaloneCopy(cli, undefined, path) ? undefined : findCliCandidates(cli, path)[0]),
-  version: probeVersion,
+  version: probeOpenCodeVersion,
   install: async () => {
     if (process.env[OPENCODE_AUTO_INSTALL_ENV] === "0" || !standaloneAssetFor(OPENCODE_STANDALONE)) return null;
     try {
