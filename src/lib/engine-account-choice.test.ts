@@ -25,6 +25,18 @@ describe("the bot's Account row", () => {
     });
   });
 
+  it("lists a provider's saved API keys by name, in the order they were added, and switches a bot between them", () => {
+    const key = (instanceId: string, displayName: string, providerId: string) => engine(instanceId, "openai-compat", displayName,
+      { access: "api", providerId, models: { default: "MiniMax-M3.1-Flash", options: [{ id: "MiniMax-M3.1-Flash", label: "MiniMax-M3.1-Flash" }, { id: "MiniMax-M4", label: "MiniMax-M4" }] } });
+    const keys = [...instances, key("openai-compat-a", "MiniMax", "minimax"), key("openai-compat-g", "Groq", "groq"), key("openai-compat-b", "MiniMax key 2", "minimax")];
+    expect(accountChoice(keys, "openai-compat-b")).toEqual({
+      value: "openai-compat-b", removed: false, keys: true,
+      options: [{ value: "openai-compat-a", label: "MiniMax" }, { value: "openai-compat-b", label: "MiniMax key 2" }],
+    });
+    expect(accountChoice(keys, "openai-compat-g")).toBeNull();
+    expect(onAccount({ instanceId: "openai-compat-a", model: "MiniMax-M4" }, keys.at(-1)!)).toEqual({ instanceId: "openai-compat-b", model: "MiniMax-M4" });
+  });
+
   it("shows nothing for one account or an AI without accounts", () => {
     expect(accountChoice(instances, "codex")).toBeNull();
     expect(accountChoice(instances, "opencode")).toBeNull();

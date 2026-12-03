@@ -695,7 +695,7 @@ describe("the model picker in Simple mode", () => {
     },
   );
 
-  it("on All bots, puts the pick on every bot, own models included, and on new bots, then says how many", async () => {
+  it("on All bots, puts the pick on every bot, own models included, and on new bots, then names them", async () => {
     const pepper: Bot = { ...bot(undefined, "claude", "claude-haiku-4-5-20251001"), id: "pepper", threadId: "thread-pepper", name: "Pepper" };
     const scoutBot = bot();
     fixture.bots = [scoutBot, pepper];
@@ -716,7 +716,7 @@ describe("the model picker in Simple mode", () => {
     await Promise.resolve();
     const after = render(scoutBot);
     expect(after.html).not.toContain("data-model-picker-content");
-    expect(after.html).toContain(">All 2 bots now use Sonnet 5.5</div>");
+    expect(after.html).toContain(">All 2 bots now use Sonnet 5.5: Scout, Pepper.</div>");
   });
 
   it("starts over, with the scope back on This bot, the next time it opens", () => {

@@ -2853,7 +2853,6 @@
   "model.picker.thisBotHint": "Solo este bot usa el modelo que elijas.",
   "model.picker.allBotsHint": "Todos los bots usan el modelo que elijas, y los bots nuevos empiezan con él.",
   "model.picker.nowUses": "{name} ahora usa {model}",
-  "model.picker.allNowUse": "Los {count} bots ahora usan {model}",
   "model.picker.allNowUseOne": "Tu bot ahora usa {model}",
   "model.picker.connectedName": "{name} está conectado",
   "model.picker.allFailed": "Todos los bots lo usan ya, pero no se pudo asignar a los bots nuevos. Inténtalo de nuevo.",

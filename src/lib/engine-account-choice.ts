@@ -1,5 +1,5 @@
 import type { ModelSelection } from "../../shared/wire";
-import { accountsLike, addedAccount } from "../../shared/engine-accounts";
+import { accountsLike, addedAccount, keysLike } from "../../shared/engine-accounts";
 import type { InstanceInfo } from "@/state/instance-info";
 
 export const REMOVED_ACCOUNT = "removed";
@@ -8,13 +8,16 @@ export interface AccountChoice {
   value: string;
   options: Array<{ value: string; label: string }>;
   removed: boolean;
+  /** The choice is between saved API keys, not signed-in accounts. */
+  keys?: true;
 }
 
-/** The signed-in accounts of the provider a bot runs on, for the bot's Account row; null when there is nothing to
- * choose: one account, or an AI that has no accounts. */
+/** The signed-in accounts, or the saved API keys, of the provider a bot runs on, for the bot's Account row; null when
+ * there is nothing to choose: one account or key, or an AI that has neither. */
 export function accountChoice(instances: readonly InstanceInfo[], instanceId: string): AccountChoice | null {
   const removed = !instances.some((instance) => instance.instanceId === instanceId) && Boolean(addedAccount(instanceId));
-  const accounts = accountsLike(instances, instanceId)
+  const signedIn = accountsLike(instances, instanceId);
+  const accounts = (signedIn.length ? signedIn : keysLike(instances, instanceId))
     .filter((instance) => instance.instanceId === instanceId || instance.snapshot.state === "available");
   if (accounts.length < (removed ? 1 : 2)) return null;
   const named = (instance: InstanceInfo) => {
@@ -24,7 +27,7 @@ export function accountChoice(instances: readonly InstanceInfo[], instanceId: st
   };
   return {
     value: removed ? REMOVED_ACCOUNT : instanceId,
-    removed,
+    removed, ...(signedIn.length || removed ? {} : { keys: true as const }),
     options: accounts.map((instance) => ({ value: instance.instanceId, label: named(instance) })),
   };
 }

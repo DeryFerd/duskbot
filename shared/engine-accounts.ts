@@ -30,3 +30,13 @@ export function accountsLike<T extends AccountEngine>(engines: readonly T[], ins
   const added = (engine: T) => (addedAccount(engine.instanceId) ? 1 : 0);
   return engines.filter((engine) => engine.driverKind === driverKind && isAccountEngine(engine)).sort((a, b) => added(a) - added(b));
 }
+
+type KeyEngine = { instanceId: string; access?: string; providerId?: string; readOnly?: boolean };
+
+/** The saved API keys of the provider a bot on `instanceId` runs on (two MiniMax keys, say), in the order they were
+ * added; empty when that engine is not a saved key. */
+export function keysLike<T extends KeyEngine>(engines: readonly T[], instanceId: string): T[] {
+  const providerId = engines.find((engine) => engine.instanceId === instanceId && engine.access === "api")?.providerId;
+  if (!providerId) return [];
+  return engines.filter((engine) => !engine.readOnly && engine.access === "api" && engine.providerId === providerId);
+}

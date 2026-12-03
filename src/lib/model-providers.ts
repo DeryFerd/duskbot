@@ -58,8 +58,8 @@ export function listModels(provider: string, fields: ProviderFields, key: string
   return sealedPost<ListAnswer>("/api/model-providers/models", provider, key, { fields: cleanFields(fields) });
 }
 
-export function connectProvider(provider: string, fields: ProviderFields, key: string, models: string[]): Promise<{ instanceId: string; instances: unknown }> {
-  return sealedPost("/api/model-providers/connect", provider, key, { fields: cleanFields(fields), ...(models.length ? { models } : {}) });
+export function connectProvider(provider: string, fields: ProviderFields, key: string, models: string[], displayName?: string): Promise<{ instanceId: string; displayName?: string; instances: unknown }> {
+  return sealedPost("/api/model-providers/connect", provider, key, { fields: cleanFields(fields), ...(models.length ? { models } : {}), ...(displayName ? { displayName } : {}) });
 }
 
 function cleanFields(fields: ProviderFields): ProviderFields {

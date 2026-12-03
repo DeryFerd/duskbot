@@ -79,7 +79,7 @@ export function ModelCard({ bot }: { bot: Bot }) {
   );
 }
 
-/** Which signed-in account of its AI the bot runs on, shown once the person has more than one. */
+/** Which signed-in account, or saved API key, of its AI the bot runs on, shown once the person has more than one. */
 function AccountRow({ bot }: { bot: Bot }) {
   const { state, dispatch } = useStore();
   const choice = accountChoice(state.instances, bot.modelSelection.instanceId);
@@ -91,8 +91,8 @@ function AccountRow({ bot }: { bot: Bot }) {
     dispatch({ type: "setModel", botId: bot.id, threadId: bot.threadId, updateBotDefault: true, selection: onAccount(bot.modelSelection, account), ...(bot.busy ? { nextTurn: true } : {}) });
   };
   return (
-    <VoiceChatRow row="account" label={t("botPanel.account.title")}>
-      <SelectPill data-panel-select="account" aria-label={t("botPanel.account.title")} value={choice.value} options={options} disabled={bot.yourAccess === "view"} onChange={pick} />
+    <VoiceChatRow row="account" label={t(choice.keys ? "botPanel.account.key" : "botPanel.account.title")}>
+      <SelectPill data-panel-select="account" aria-label={t(choice.keys ? "botPanel.account.key" : "botPanel.account.title")} value={choice.value} options={options} disabled={bot.yourAccess === "view"} onChange={pick} />
     </VoiceChatRow>
   );
 }

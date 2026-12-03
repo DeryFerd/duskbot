@@ -442,12 +442,9 @@ export function ModelPicker({
       return { one, thread, next, ask: asksFor(currentTaskBot(one, thread), instance) || asksFor(one, instance) };
     });
     const name = modelName(instance, model, variant);
-    const text = bots.length === 1 ? t("model.picker.allNowUseOne", { model: name }) : t("model.picker.allNowUse", { count: bots.length, model: name });
+    const text = switchedText(plan.map((step) => step.one), name);
+    // a bot in the middle of a reply switches when that reply ends; it never holds the others back
     if (!confirmed && plan.some((step) => step.ask)) {
-      if (plan.some((step) => step.ask && step.one.busy)) {
-        setToast({ text: t("model.picker.stopFirst", { model: name }), tone: "error" });
-        return "asked";
-      }
       setPendingSwitch({ botId: bot.id, threadId: threadId ?? bot.threadId, selection: plan[0]!.next, updateBotDefault: true, name, toast: text,
         all: { instance, model, ...(variant !== undefined ? { variant } : {}) } });
       return "asked";
@@ -792,13 +789,13 @@ export function ModelPicker({
         confirmLabel={t("model.providerSwitch.confirm")}
         onCancel={() => setPendingSwitch(null)}
         onConfirm={() => {
-          if (!pendingSwitch || bot.busy || pendingSwitch.botId !== bot.id || pendingSwitch.threadId !== (threadId ?? bot.threadId)) {
-            setPendingSwitch(null); return;
-          }
-          if (pendingSwitch.all) {
+          if (pendingSwitch?.all && pendingSwitch.botId === bot.id) {
             applyAll(pendingSwitch.all.instance, pendingSwitch.all.model, pendingSwitch.all.variant, true);
             setPendingSwitch(null);
             return;
+          }
+          if (!pendingSwitch || bot.busy || pendingSwitch.botId !== bot.id || pendingSwitch.threadId !== (threadId ?? bot.threadId)) {
+            setPendingSwitch(null); return;
           }
           if (pendingSwitch.toast) setToast({ text: pendingSwitch.toast, tone: "done" });
           dispatch({ type: "setModel", botId: pendingSwitch.botId, threadId: pendingSwitch.threadId,
@@ -810,4 +807,15 @@ export function ModelPicker({
       />
     </div>
   );
+}
+
+const NAMED = 4;
+
+/** Which bots a pick for every bot switched, by name, and which of them switch once their current reply ends. */
+export function switchedText(bots: ReadonlyArray<Pick<Bot, "name" | "busy">>, model: string): string {
+  if (bots.length === 1) return t("model.picker.allNowUseOne", { model });
+  const names = bots.slice(0, NAMED).map((one) => one.name).join(", ");
+  const shown = bots.length > NAMED ? t("model.picker.namesMore", { names, count: bots.length - NAMED }) : names;
+  const busy = bots.filter((one) => one.busy).length;
+  return [t("model.picker.allNowUseNamed", { count: bots.length, model, names: shown }), ...(busy === 1 ? [t("model.picker.afterReply.one")] : busy ? [t("model.picker.afterReply", { count: busy })] : [])].join(" ");
 }

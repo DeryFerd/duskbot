@@ -6,6 +6,8 @@ export interface InstanceInfo {
   instanceId: string;
   driverKind: string;
   displayName: string;
+  /** The provider a saved API key connection belongs to (minimax, groq...), named by the server. */
+  providerId?: string;
   icon?: import("../../shared/provider-icon").ProviderIcon;
   readOnly?: boolean;
   managed?: { organizationId: string; organizationName: string };
