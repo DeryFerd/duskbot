@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksAboutChat, chatMessageCount, HABIT_REMINDER, HABIT_REMINDER_AFTER, habitReminder, QUICK_QUESTION_HINT, VENT_HINT, venting } from "./habit-reminder.ts";
+import { asksAboutChat, withoutTurnHints, chatMessageCount, HABIT_REMINDER, HABIT_REMINDER_AFTER, habitReminder, QUICK_QUESTION_HINT, VENT_HINT, venting } from "./habit-reminder.ts";
 import { turnClockLine, withTurnClock } from "./turn-clock.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
 
@@ -51,5 +51,12 @@ describe("habit reminder", () => {
     expect(habitReminder(3, "did you post it?")).toBe(` ${QUICK_QUESTION_HINT}`);
     expect(habitReminder(25, "post it")).toBe(` ${HABIT_REMINDER}`);
     expect(QUICK_QUESTION_HINT).not.toMatch(/\n|\u2014/);
+  });
+
+  it("drops the hints from a turn's text when it replays later, keeping the clock line and the person's words", () => {
+    const clock = turnClockLine(Date.UTC(2026, 10, 11, 16, 0), "Asia/Kolkata") + habitReminder(25, "did you post it?");
+    const replayed = withoutTurnHints(withTurnClock(clock, "did you post it?"));
+    expect(replayed).toBe(withTurnClock(turnClockLine(Date.UTC(2026, 10, 11, 16, 0), "Asia/Kolkata"), "did you post it?"));
+    expect(withoutTurnHints("plain words")).toBe("plain words");
   });
 });

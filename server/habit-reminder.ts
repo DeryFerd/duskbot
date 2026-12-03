@@ -40,3 +40,10 @@ export function habitReminder(chatMessages: number, text = ""): string {
   return (chatMessages >= HABIT_REMINDER_AFTER ? ` ${HABIT_REMINDER}` : "") + (venting(text) ? ` ${VENT_HINT}` : "")
     + (asksAboutChat(text) ? ` ${QUICK_QUESTION_HINT}` : "");
 }
+
+/** A turn's text as it replays in later turns: the hints were for that turn only, so they stop riding every replay. */
+export function withoutTurnHints(text: string): string {
+  let out = text;
+  for (const hint of [HABIT_REMINDER, VENT_HINT, QUICK_QUESTION_HINT]) out = out.split(` ${hint}`).join("");
+  return out;
+}
