@@ -2554,7 +2554,7 @@
             "properties": {
               "instanceId": {
                 "type": "string",
-                "description": "Engine instance id, for example codex or claude."
+                "description": "Engine instance id, for example codex or claude; or a saved API key by the name the person used (\"key 2\", \"MiniMax key 2\") with the current model, to move onto that key."
               },
               "model": {
                 "type": "string",

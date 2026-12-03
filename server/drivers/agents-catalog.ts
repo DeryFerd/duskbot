@@ -772,7 +772,7 @@ const TOOL_DEFINITIONS = [
           type: "object",
           additionalProperties: false,
           properties: {
-            instanceId: { type: "string", minLength: 1, description: "Engine instance id, for example codex or claude." },
+            instanceId: { type: "string", minLength: 1, description: "Engine instance id, for example codex or claude; or a saved API key by the name the person used (\"key 2\", \"MiniMax key 2\") with the current model, to move onto that key." },
             model: { type: "string", minLength: 1, description: "Exact model id on that instance." },
             effort: { type: "string", description: "Optional effort level the instance offers; omit for the engine default." },
             variant: { type: "string", description: "Optional explicit model variant; choose this or effort, not both." },

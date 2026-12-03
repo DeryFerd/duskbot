@@ -643,7 +643,7 @@ import { createAntigravityLeftoverRoutes } from "./routes/antigravity-leftovers.
 import { createAntigravityAccountRoutes } from "./routes/antigravity-accounts.ts";
 import { createConfigRoutes } from "./routes/config.ts"; import { createBootRoutes } from "./routes/boot.ts";
 import { createInstanceRoutes } from "./routes/instances.ts";
-import { createModelProviderRoutes } from "./routes/model-providers.ts";
+import { createModelProviderRoutes, savedKeyNamed } from "./routes/model-providers.ts";
 import { ModelCatalogStore } from "./model-catalog/catalog.ts";
 import { placeFromEnv } from "../shared/model-providers.ts";
 import { createMcpConfig } from "./host/mcp-config.ts";
@@ -10333,7 +10333,7 @@ const modelRequests = new ModelRequestService({
   autoApply: appliesDirectly,
   canPersist: proposalPersistence,
   validateTarget: chiefPeerTargetRule("default model"),
-  validateModel: validateModelProposal,
+  validateModel: validateModelProposal, resolveInstance: (named, bot) => savedKeyNamed(instanceConfigs(cfg), named, bot.modelSelection.instanceId),
   driverCapabilities: driverCapabilitiesFor,
 });
 const teamSetupTeams = () => [...new Set(["", ...readSections(), ...store.bots.map((bot) => sectionKey(bot.section)), ...store.groups.map((group) => sectionKey(group.section))])];

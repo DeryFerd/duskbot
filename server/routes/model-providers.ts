@@ -80,6 +80,27 @@ export function keyName(def: ModelProviderDef, given: string | undefined, instan
   }
 }
 
+const KEY_NUMBER = /\bkey\s*#?\s*(\d{1,2})\b/i;
+
+function providerOf(entry: InstanceConfigMap[string] | undefined): string | undefined {
+  const url = entry?.driver === "openai-compat" ? (entry.config as { url?: unknown } | undefined)?.url : undefined;
+  return typeof url === "string" ? providerOfUrl(url)?.id : undefined;
+}
+
+/** The engine a bot's model request names: its exact id, else a saved key by its name ("MiniMax key 2", "Work"), else
+ * "key 2" as the second saved key of the provider the bot runs on now. Undefined when nothing matches. */
+export function savedKeyNamed(configs: InstanceConfigMap, named: string, currentInstanceId: string): string | undefined {
+  if (Object.hasOwn(configs, named)) return named;
+  const wanted = named.trim().toLowerCase();
+  const byName = Object.entries(configs).find(([, entry]) => entry.displayName?.trim().toLowerCase() === wanted);
+  if (byName) return byName[0];
+  const number = KEY_NUMBER.exec(named)?.[1];
+  const provider = providerOf(configs[currentInstanceId]);
+  if (!number || !provider) return undefined;
+  const keys = Object.entries(configs).filter(([, entry]) => entry.access === "api" && providerOf(entry) === provider);
+  return keys[Number(number) - 1]?.[0];
+}
+
 export function createModelProviderRoutes(deps: ModelProviderRouteDeps): RouteHandler {
   /** One key against the provider: its model list, then a 1-token reply. A provider whose key works only in its own
    *  region (MiniMax global and China) is tried at each of its addresses until one takes the key; `baseUrl` is that one. */
