@@ -137,6 +137,10 @@ and can fail any request main sends My Cloud (`fx.intercept`). The e2e checks:
   occurrence runs on both sides;
 - a check that can't pass lifts the freeze, switches nothing on, and tries again
   in an hour; after a day the line offers Try again, which finishes the move;
+- at the switch, an automation My Cloud refuses for good (any 4xx but 401, 403,
+  408, 425 and 429) stays off there and is named on the done line, so one
+  automation never holds the move; a switch that keeps failing otherwise shows
+  Try again after a day, which goes at once (`electron/one-home.node-test.mjs`);
 - when My Cloud ends, this computer is home again at once, then restores the
   held Cloud's backup (started export-only), its later chats included, and
   switches on what was on there.
