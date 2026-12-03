@@ -6089,5 +6089,8 @@
   "server.hermes.modelGoneDefault": "Hermes non può più usare {model}, quindi questa chat usa il modello predefinito di Hermes. Scegli un altro modello per non vedere più questo avviso.",
   "settings.simple.language.partial": "Per ora solo una parte dell'app è tradotta.",
   "botPanel.closePanel": "Chiudi pannello",
-  "chat.setupCard.close": "Chiudi domanda"
+  "chat.setupCard.close": "Chiudi domanda",
+  "giveFeedback.history": "Feedback inviati",
+  "giveFeedback.historyOneImage": "1 immagine",
+  "giveFeedback.historyImages": "{n} immagini"
 }

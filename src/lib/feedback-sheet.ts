@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { api, ApiError } from "@/state/api";
 import { redactSecretsInText } from "../../shared/redact";
 import { appVersion } from "./app-links";
+import { rememberSentFeedback } from "./feedback-history";
 import { prepareBanner, type BannerProblem } from "./place-banner";
 import { randomUuid } from "./random-uuid";
 
@@ -97,6 +98,12 @@ const refusedByServer = (error: unknown) => error instanceof ApiError && [400, 4
 /** The connected server's route, else straight to the team; the server's error when both fail. */
 export async function sendFeedback(text: string, images: readonly FeedbackImage[], from: FeedbackFrom = {}): Promise<{ id: string }> {
   const [email, data] = await Promise.all([from.email ? Promise.resolve(from.email) : signedInEmail(), Promise.all(images.map((image) => base64(image.blob)))]);
+  const sent = await sendTo(text, data, email, from);
+  rememberSentFeedback({ id: sent.id, text: redactSecretsInText(text), at: Date.now(), images: data.length });
+  return sent;
+}
+
+async function sendTo(text: string, data: string[], email: string | undefined, from: FeedbackFrom): Promise<{ id: string }> {
   try {
     return await api<{ id: string }>(FEEDBACK_PATH, { method: "POST", timeoutMs: 30_000, body: JSON.stringify({ text, ...(data.length ? { images: data } : {}), ...(email ? { email } : {}) }) });
   } catch (failed) {

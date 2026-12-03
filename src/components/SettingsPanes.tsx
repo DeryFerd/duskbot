@@ -11,6 +11,8 @@ import { t, tPreferred, tOptional } from "@/lib/i18n";
 import { HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLink } from "@/lib/app-links";
 import { DESKTOP_AREAS, useReleases } from "@/lib/release-notes";
 import { openFeedback } from "@/lib/feedback-sheet";
+import { useFeedbackHistory } from "@/lib/feedback-history";
+import { FeedbackHistoryRows } from "./FeedbackHistory";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { setColorUserBubbles, useColorUserBubbles } from "@/lib/user-bubble-preference";
 import { resolveSkin } from "@/lib/skins";
@@ -391,6 +393,7 @@ export function WhatsNewRow() {
 export function UpdatesPane() {
   const { at } = useSubPage();
   if (at === "diagnostics") return <SettingsRows><DiagnosticsRow simple /><UsageLogRow /></SettingsRows>;
+  if (at === "feedbackHistory") return <SentFeedbackPage />;
   return (
     <>
       <SettingsGroup label={t("settings.grok.group.version")} block="updates">
@@ -404,7 +407,12 @@ export function UpdatesPane() {
   );
 }
 
+function SentFeedbackPage() {
+  return <SettingsRows><FeedbackHistoryRows entries={useFeedbackHistory()} /></SettingsRows>;
+}
+
 function HelpGroup() {
+  const sentFeedback = useFeedbackHistory().length > 0;
   const [about, setAbout] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   return (
@@ -413,6 +421,7 @@ function HelpGroup() {
       <NavRow data-settings-open="shortcuts" title={t("settings.advanced.about.shortcuts")} onClick={() => setShortcuts(true)} />
       <NavRow data-settings-open="help" title={t("settings.advanced.about.help")} external onClick={() => void openExternalLink(HELP_CENTER_URL)} />
       <NavRow data-settings-open="feedback" title={t("settings.advanced.about.feedback")} onClick={openFeedback} />
+      {sentFeedback && <PageRow data-settings-open="feedback-history" page="feedbackHistory" title={t("giveFeedback.history")} />}
       <PageRow data-settings-open="diagnostics" page="diagnostics" title={t("settings.diagnostics.title")} hint={t("settings.hint.diagnostics")} />
       <AboutDialog open={about} onClose={() => setAbout(false)} />
       <KeyboardShortcutsModal open={shortcuts} onClose={() => setShortcuts(false)} />

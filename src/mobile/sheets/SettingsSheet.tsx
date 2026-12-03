@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
-import { Bell, CalendarClock, MessageSquareText, Check, FileText, Globe, KeyRound, LayoutDashboard, LifeBuoy, Lock, LogOut, Mail, Mic, MonitorX, MoreHorizontal, Palette, Pencil, Plug, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Hand, Server, SlidersHorizontal, Sparkles, X, ZoomIn } from "../../icons";
+import { Bell, CalendarClock, History, MessageSquareText, Check, FileText, Globe, KeyRound, LayoutDashboard, LifeBuoy, Lock, LogOut, Mail, Mic, MonitorX, MoreHorizontal, Palette, Pencil, Plug, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Hand, Server, SlidersHorizontal, Sparkles, X, ZoomIn } from "../../icons";
 import { accountDashboardUrl } from "@/lib/account-dashboard";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "@/components/MenuMotion";
@@ -42,6 +42,8 @@ import { ConnectorsSheet } from "./ConnectorsSheet";
 import { VaultSheet } from "./VaultSheet";
 import { DeleteAccountPage } from "./DeleteAccountPage";
 import { FeedbackPage, feedbackPlatform } from "./FeedbackPage";
+import { SentFeedbackPage } from "./SentFeedbackPage";
+import { useFeedbackHistory } from "@/lib/feedback-history";
 import { ConfirmPage } from "./ConfirmPage";
 import { placeKind } from "../connection/connection-notice";
 import { removePlace } from "../account/sign-out";
@@ -120,7 +122,7 @@ export function PaymentLine({ payment, onUpdate }: { payment: { name: string; fi
 }
 
 type SettingsPage =
-  | "avatar" | "language" | "textSize" | "voice" | "notifications" | "routines" | "connectors" | "vault" | "delete" | "signOut" | "removeComputer" | "updates" | "whatsNew" | "feedback" | "advanced"
+  | "avatar" | "language" | "textSize" | "voice" | "notifications" | "routines" | "connectors" | "vault" | "delete" | "signOut" | "removeComputer" | "updates" | "whatsNew" | "feedback" | "feedbackHistory" | "advanced"
   | { kind: "renamePlace"; place: Place }
   | { kind: "removePlace"; place: Place };
 
@@ -143,7 +145,7 @@ export function shownComputer(connections: readonly MobileConnectionRecord[], ac
   const shown = connections.find((connection) => connection.id === activeId);
   return shown && placeKind(shown) === "computer" ? shown : null;
 }
-const SETTINGS_PAGES: readonly string[] = ["avatar", "language", "textSize", "voice", "notifications", "routines", "connectors", "vault", "updates", "whatsNew", "feedback", "advanced"];
+const SETTINGS_PAGES: readonly string[] = ["avatar", "language", "textSize", "voice", "notifications", "routines", "connectors", "vault", "updates", "whatsNew", "feedback", "feedbackHistory", "advanced"];
 
 /** Settings is a stack inside one sheet, as iOS Settings: the grouped list, and each page pushed over it with the
  * system's slide and edge swipe back. Notifications, routines, apps and the vault are the same pages the rest of the
@@ -208,6 +210,7 @@ export const SettingsSheet: ComponentType<SheetPageProps<"settings">> = ({ sheet
     : shownPage === "advanced" ? <AdvancedPage onClose={pop} />
     : shownPage === "whatsNew" ? <WhatsNewPage onClose={pop} />
     : shownPage === "feedback" ? <FeedbackPage from={{ origin: account?.origin, email: account?.account?.email, platform: feedbackPlatform(platform.kind) }} onDone={pop} />
+    : shownPage === "feedbackHistory" ? <SentFeedbackPage onClose={pop} />
     : shownPage === "voice" ? <Sheet open onClose={pop} title={t("settings.voice.title")}><div data-settings-look="simple" className={`flex flex-col gap-6 px-4 pt-2 ${SIMPLE_BUTTONS}`}><VoiceInputSettings /></div></Sheet>
     : null;
   const pageKey = typeof page === "string" ? page : page ? `${page.kind}:${page.place.key}` : null;
@@ -242,6 +245,7 @@ function SettingsList({ onClose, push, placesState }: { onClose: () => void; pus
   const platform = usePlatform();
   const account = useMobileAccount();
   const hapticsEnabled = useHapticsEnabled();
+  const sentFeedback = useFeedbackHistory().length > 0;
   const textSize = useSyncExternalStore(subscribeTextSize, readTextSize, () => "system" as const);
   const skin = useSyncExternalStore(subscribeSkin, readSkinChoice, () => "system");
   const language = effectiveLanguage(useLanguageChoice(), state.config?.language);
@@ -489,6 +493,7 @@ function SettingsList({ onClose, push, placesState }: { onClose: () => void; pus
         <SettingsRow icon={<Sparkles />} label={t("whatsNew.title")} onClick={() => push("whatsNew")} />
         <SettingsRow icon={<LifeBuoy />} label={t("mobile.settings.help")} onClick={() => void platform.openExternal(LEGAL_LINKS.help)} />
         <SettingsRow icon={<MessageSquareText />} label={t("giveFeedback.card")} onClick={() => push("feedback")} />
+        {sentFeedback && <SettingsRow icon={<History />} label={t("giveFeedback.history")} onClick={() => push("feedbackHistory")} />}
         <SettingsRow icon={<Mail />} label={t("mobile.settings.contact")} onClick={() => void platform.openExternal(supportMail(t("mobile.settings.contactSubject")))} />
         <SettingsRow icon={<Lock />} label={t("mobile.settings.privacy")} onClick={() => void platform.openExternal(LEGAL_LINKS.privacy)} />
         <SettingsRow icon={<FileText />} label={t("mobile.settings.terms")} onClick={() => void platform.openExternal(LEGAL_LINKS.terms)} />

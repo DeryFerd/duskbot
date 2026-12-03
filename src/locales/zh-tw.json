@@ -6218,5 +6218,8 @@
   "settings.vault.copyPartial": "已將 {kept} 複製到 {place}。{failed} 無法複製。",
   "settings.vault.copyNone": "未複製任何內容。",
   "settings.vault.copyOnePassword": "1Password 連線",
-  "settings.pane.artifacts": "產出物"
+  "settings.pane.artifacts": "產出物",
+  "giveFeedback.history": "已傳送的意見回饋",
+  "giveFeedback.historyOneImage": "1 張圖片",
+  "giveFeedback.historyImages": "{n} 張圖片"
 }

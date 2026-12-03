@@ -9893,7 +9893,10 @@
       "cloudAsleep.wakingSlow": "4a3ea30a5b8b48ff840b9a3dc815587746bed542226bd8849a9394abb50319ac",
       "keys.purpose.openaiNoLive": "1de6f8eeb4e3eb7cea5d59e842a1327a736a187213a0f0e31fb6a0f35837fba1",
       "server.newChat.fallback": "8e48a3125d7d5d8e4ce34b9c39ed308e677fc75544046274c9cff5461c5736ff",
-      "server.newChat.fallbackTopic": "278a5d1a52b9d7f77e8ec39dec4da43cee80623d11a3ccd6a1a1760721367388"
+      "server.newChat.fallbackTopic": "278a5d1a52b9d7f77e8ec39dec4da43cee80623d11a3ccd6a1a1760721367388",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "es": {
       "updates.updated": "da0fcccdc519425a9c333fda0838bbdd50d67fb0266194753bd1044abd0ecbb4",
@@ -19756,7 +19759,10 @@
       "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
       "cloudAsleep.wakingUp": "4dda7c0026bdaf5a38e7f0ce1798da32d30f9193797ab704e0cdc0f5cc04f0aa",
       "cloudAsleep.wakingSlow": "4a3ea30a5b8b48ff840b9a3dc815587746bed542226bd8849a9394abb50319ac",
-      "keys.purpose.openaiNoLive": "1de6f8eeb4e3eb7cea5d59e842a1327a736a187213a0f0e31fb6a0f35837fba1"
+      "keys.purpose.openaiNoLive": "1de6f8eeb4e3eb7cea5d59e842a1327a736a187213a0f0e31fb6a0f35837fba1",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "fr": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -23179,7 +23185,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "hi": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -26600,7 +26609,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "it": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -32701,7 +32713,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "ja": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -38988,7 +39003,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "ko": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -45660,7 +45678,10 @@
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
       "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
-      "keys.purpose.openaiNoLive": "1de6f8eeb4e3eb7cea5d59e842a1327a736a187213a0f0e31fb6a0f35837fba1"
+      "keys.purpose.openaiNoLive": "1de6f8eeb4e3eb7cea5d59e842a1327a736a187213a0f0e31fb6a0f35837fba1",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "pl": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -51921,7 +51942,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "pt-br": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -58059,7 +58083,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "ru": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -64327,7 +64354,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "tr": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -69575,7 +69605,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "uk": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -73299,7 +73332,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "vi": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -78547,7 +78583,10 @@
       "keys.row.removeBody": "0adcd185fcce42bda8c21cc209717debcefb113ef60dd0f2cea06bed63990500",
       "server.hermes.modelGone": "d25f10272bce1450e326a8ebd282c4537da2be40c191f427cee464d14f7db37e",
       "server.hermes.modelGoneStays": "e6e3d2e0027ed651d2637721233961cc1b7aef409bbdd4de975a3723ae913c65",
-      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9"
+      "server.hermes.modelGoneDefault": "a32ce069a203206491fb6d6b5415bbb19c908434295af7ac65c4c9c8c799cad9",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "zh": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -86327,7 +86366,10 @@
       "vpsLink.transfer.toCloudHint": "d9263902766b64ee3c12264d3ddc155dd13d5b0a4d25a3540a3e19bbc8825b40",
       "vpsMove.perk.server": "31bf8071d29a01ef66f512626bea29605009cb72e9beeb18bbe981206f5ae829",
       "vpsMove.title": "d855a5e1d03e9363f5b12c43fa0964324807f9e3e2f60fd5443418507647f65a",
-      "whatsNew.title": "135e912e89054ffa2a947e71055bf91c65634dca0a4bd2ad6444781b820c4568"
+      "whatsNew.title": "135e912e89054ffa2a947e71055bf91c65634dca0a4bd2ad6444781b820c4568",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     },
     "zh-tw": {
       "settings.talkingStyle.title": "b1f52e3d447b7f2c73e754991ee9eeb710a8a24af163d861ebdf33e22b87fe50",
@@ -92551,7 +92593,10 @@
       "vpsLink.transfer.toCloudHint": "d9263902766b64ee3c12264d3ddc155dd13d5b0a4d25a3540a3e19bbc8825b40",
       "vpsMove.perk.server": "31bf8071d29a01ef66f512626bea29605009cb72e9beeb18bbe981206f5ae829",
       "vpsMove.title": "d855a5e1d03e9363f5b12c43fa0964324807f9e3e2f60fd5443418507647f65a",
-      "whatsNew.title": "135e912e89054ffa2a947e71055bf91c65634dca0a4bd2ad6444781b820c4568"
+      "whatsNew.title": "135e912e89054ffa2a947e71055bf91c65634dca0a4bd2ad6444781b820c4568",
+      "giveFeedback.history": "08bad757e8d4603334586641fc6e5748a605dde13b0fd5f6ab72a02d0514d69d",
+      "giveFeedback.historyOneImage": "9ee7a5815f0d143edb57cf90ff0ca573604460241f5a36383ecf84858520175a",
+      "giveFeedback.historyImages": "644997c376dd84279c5f9d7d2065fc2e6b7fdba0713a36c9cf69c31aa481c0a8"
     }
   }
 }

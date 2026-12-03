@@ -6660,5 +6660,8 @@
   "server.hermes.modelGone": "Hermes에서 더 이상 {model}을(를) 실행할 수 없어서 이 채팅은 {running}을(를) 사용합니다. 이 메시지가 보이지 않게 하려면 다른 모델을 선택하세요.",
   "server.hermes.modelGoneStays": "Hermes에서 더 이상 {model}을(를) 실행할 수 없어서 이 채팅은 {running}에 그대로 있습니다. 이 메시지가 보이지 않게 하려면 다른 모델을 선택하세요.",
   "server.hermes.modelGoneDefault": "Hermes에서 더 이상 {model}을(를) 실행할 수 없어서 이 채팅은 Hermes 기본 모델을 사용합니다. 이 메시지가 보이지 않게 하려면 다른 모델을 선택하세요.",
-  "botPanel.closePanel": "패널 닫기"
+  "botPanel.closePanel": "패널 닫기",
+  "giveFeedback.history": "보낸 피드백",
+  "giveFeedback.historyOneImage": "이미지 1개",
+  "giveFeedback.historyImages": "이미지 {n}개"
 }

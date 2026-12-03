@@ -7769,5 +7769,8 @@
   "settings.vault.copyPartial": "已将 {kept} 复制到 {place}。{failed} 无法复制。",
   "settings.vault.copyNone": "未复制任何内容。",
   "settings.vault.copyOnePassword": "1Password 连接",
-  "settings.pane.artifacts": "产出物"
+  "settings.pane.artifacts": "产出物",
+  "giveFeedback.history": "已发送的反馈",
+  "giveFeedback.historyOneImage": "1 张图片",
+  "giveFeedback.historyImages": "{n} 张图片"
 }
