@@ -2,7 +2,7 @@ import { createContext, useMemo, useState } from "react";
 import { t } from "@/lib/i18n";
 import { botEngine, claudeUpdateTarget, signedInChatGpt } from "@/lib/failed-turn";
 import { modelSelectionForPick } from "@/lib/model-choices";
-import { blockerDetail, canOfferSignIn, currentFailureWords, failedReplyDetail, failedReplyKind, failedReplyTitle, mostActionable, ownKeyCommand, restartAlreadyDid, trailingRows } from "@/lib/failed-reply";
+import { blockerDetail, canOfferSignIn, ownAiInstead, currentFailureWords, failedReplyDetail, failedReplyKind, failedReplyTitle, mostActionable, ownKeyCommand, restartAlreadyDid, trailingRows } from "@/lib/failed-reply";
 import { statusActivity } from "@/lib/activity-runs";
 import { lowerFirst } from "@/lib/lower-first";
 import { resetTime } from "@/lib/limit-resets";
@@ -146,6 +146,26 @@ export function FailedReplyCard({ rows, group = false, botId: ownBotId, threadId
   // a turn lost to screen access before the bot chatted without it: the one way on is allowing it
   const placeCause = lead.kind === "place" ? tool.place?.params.cause : undefined;
   if (screenAccessMissing && typeof placeCause === "string" && isThisComputerNotReady(placeCause)) return <ScreenAccessCard onDismiss={close} />;
+
+  // the free backup ran out while the person has a working AI of their own: never leave the bot on the free one
+  const instead = tool.reason === "no_ai" && lead.bot && (!lead.engine || freeFallback(lead.engine)) ? ownAiInstead(state.instances) : undefined;
+  if (instead && lead.bot) {
+    const bot = lead.bot;
+    const useIt = () => {
+      close();
+      dispatch({ type: "setModel", botId: bot.id, ...(group ? {} : { threadId: threadId ?? bot.threadId, updateBotDefault: true }),
+        selection: modelSelectionForPick(bot.modelSelection, instead, instead.models.default) });
+      if (onRetry) setTimeout(onRetry, 0);
+    };
+    return (
+      <div className="mb-2 w-full px-5" data-failed-reply="" data-free-limit-own-ai="">
+        <ChatErrorCard tone="info" icon="key" title={t("failedReply.freeOut.title")} onDismiss={close}
+          actions={<button type="button" onClick={useIt} className={CARD_ACTION}>{t("failedReply.freeOut.use", { ai: instead.displayName })}</button>}>
+          <p dir="auto" className="text-ink-secondary">{t("failedReply.freeOut", { bot: bot.name, ai: instead.displayName })}</p>
+        </ChatErrorCard>
+      </div>
+    );
+  }
 
   if (lead.kind === "no_ai") {
     // no AI of the person's own yet: the first reply is the way to connect one, not an error

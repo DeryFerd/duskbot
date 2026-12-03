@@ -171,3 +171,11 @@ export function failedReplyTitle(names: readonly string[], group: boolean): stri
 export function canOfferSignIn(kind: FailedReplyKind, engine: InstanceInfo | undefined): boolean {
   return kind === "signed_out" && offersSignIn(engine);
 }
+
+/** The AI of the person's own a bot stuck on the free backup should answer with: a saved API key first (it is paid for
+ * and needs no sign-in), then any other ready one; undefined when they have none. */
+export function ownAiInstead(instances: readonly InstanceInfo[]): InstanceInfo | undefined {
+  const ready = instances.filter((instance) => !freeFallback(instance) && instance.snapshot.state === "available"
+    && instance.snapshot.authenticated !== false && Boolean(instance.models.default));
+  return ready.find((instance) => instance.access === "api") ?? ready[0];
+}
