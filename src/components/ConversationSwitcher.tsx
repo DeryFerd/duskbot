@@ -108,6 +108,7 @@ export function ConversationSwitcher({ bot, open, onClose, anchor }: {
               if (confirmed) dispatch({ type: "deleteTask", botId: bot.id, threadId: conversation.threadId });
             });
           } : undefined}
+          onRename={canEdit ? (threadId, title) => dispatch({ type: "renameTask", botId: bot.id, threadId, title }) : undefined}
         />
         {canEdit && (
           <>

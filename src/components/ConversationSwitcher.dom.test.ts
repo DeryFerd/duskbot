@@ -236,6 +236,20 @@ describe("deleting a conversation", () => {
     expect([...document.body.querySelector("[data-conversation-row-menu][aria-label=\"Actions for Main chat\"]")!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Delete conversation"]);
   });
 
+  it("renames a side conversation from the header switcher too, keeping the switcher open on the new name", () => {
+    show(pill(bot("main", two)));
+    click(host.querySelector("[data-chathead-crumb]"));
+    click(host.querySelector("[data-conversation-switcher] [data-conversation=older] [data-conversation-more]"));
+    click([...document.querySelectorAll("[data-conversation-row-menu] [data-conversation-rename-item]")].at(-1)!);
+    const field = host.querySelector<HTMLInputElement>("[data-conversation-switcher] [data-conversation=older] [data-conversation-rename]")!;
+    type(field, "Q3 numbers");
+    flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "renameTask", botId: "pepper", threadId: "older", title: "Q3 numbers" });
+    expect(host.querySelector("[data-conversation-switcher]")).not.toBeNull();
+    click(host.querySelector("[data-conversation-switcher] [data-conversation=main] [data-conversation-more]"));
+    expect([...document.querySelectorAll("[data-conversation-row-menu]")].at(-1)!.querySelector("[data-conversation-rename-item]")).toBeNull();
+  });
+
   it("keeps a rename unsent when the person presses Escape or leaves the name as it was", () => {
     show(createElement(ConversationsCard, { bot: bot("main", two) }));
     click(host.querySelector("[data-conversation=older] [data-conversation-more]"));
