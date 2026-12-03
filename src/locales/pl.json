@@ -3767,7 +3767,6 @@
   "routines.runsOn.cloudDesktopHintCloudHome": "Wykonuje całe zadanie na pulpicie w chmurze bota, nawet gdy komputer jest wyłączony.",
   "routines.runsOn.teamCloudHome": "Chmura z całą grupą",
   "routines.results.dedicated": "Własny wątek wyników",
-  "routines.results.missing": "Wątek, który już nie istnieje",
   "routines.results.main": "Główny czat bota",
   "routines.results.mainHelp": "Każde uruchomienie zaczyna się od nowego kontekstu. Wyniki z datami zbierają się tutaj, w głównym wątku bota, chyba że wybierzesz inny; pełne szczegóły wykonania pozostają w dziennikach uruchomień.",
   "routines.runNow": "Uruchom teraz",

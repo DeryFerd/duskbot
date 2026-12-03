@@ -68,7 +68,7 @@ export function BotConversations({ bot }: { bot: Bot }) {
   }, [bot.id, dispatch, generatedTitles]);
 
   const threads = (bot.tasks ?? [{ threadId: bot.threadId, title: t("botPanel.ui.taskNewShort"), createdAt: 0 }])
-    .filter((task) => !task.routineRunId)
+    .filter((task) => !task.routineRunId || task.threadId === bot.threadId || isArchived(task))
     .map((task) => {
       const thread = currentTaskBot(bot, task.threadId);
       return {

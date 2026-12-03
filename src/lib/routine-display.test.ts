@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RoutineRun } from "./routines";
 import { automationStatus, runLine } from "./automations";
-import { isLimitSkip, routineRunLabel, routineRunTone, routineRunsOn } from "./routine-display";
+import { isLimitSkip, routineRunLabel, routineRunTone, routineRunsOn, runOwnerExists } from "./routine-display";
 
 describe("where a routine runs", () => {
   it("on the Cloud, every routine runs on schedule even when the person's computer is off", () => {
@@ -69,5 +69,20 @@ describe("a run the weekly limit skipped", () => {
     expect(automationStatus({ enabled: true, runs: [skipped] }).state).not.toBe("needs-you");
     expect(isLimitSkip(run({ error: "this computer was offline for more than 12 hours after the scheduled time" }))).toBe(false);
     expect(isLimitSkip(run({ status: "failed", error: "Skipped: weekly limit reached. It resets Monday 12:00 AM, in 5 days." }))).toBe(false);
+  });
+});
+
+describe("whether a run's routine is still there", () => {
+  const known = { routines: [{ id: "routine-1" }], routinesLoadState: "ready", webhooks: [{ id: "hook-1" }], webhooksLoaded: true };
+
+  it("is there while its routine or webhook is listed, and gone once both lists are loaded without it", () => {
+    expect(runOwnerExists("routine-1", known)).toBe(true);
+    expect(runOwnerExists("hook-1", known)).toBe(true);
+    expect(runOwnerExists("deleted", known)).toBe(false);
+  });
+
+  it("counts as there until both lists have loaded, so Open routine never flickers away on start", () => {
+    expect(runOwnerExists("deleted", { ...known, routinesLoadState: "loading" })).toBe(true);
+    expect(runOwnerExists("deleted", { ...known, webhooksLoaded: false })).toBe(true);
   });
 });

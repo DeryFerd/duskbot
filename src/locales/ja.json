@@ -3825,7 +3825,6 @@
   "routines.runsOn.cloudDesktopHintCloudHome": "コンピューターの電源が切れていても、仕事全体をボットのクラウドデスクトップで実行します。",
   "routines.runsOn.teamCloudHome": "Cloud でグループ全員が実行",
   "routines.results.dedicated": "専用の結果スレッド",
-  "routines.results.missing": "存在しなくなったスレッド",
   "routines.results.main": "ボットのメインチャット",
   "routines.results.mainHelp": "実行のたびに新しいコンテキストで開始します。日付つきの結果はここにまとまります。別のスレッドを選ばなければ、ボットのメインスレッドに表示されます。実行の詳細は実行ログに残ります。",
   "routines.runNow": "今すぐ実行",

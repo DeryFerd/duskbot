@@ -95,6 +95,15 @@ describe("a bot's routines in its panel", () => {
     expect(fixture.dispatch).toHaveBeenCalled();
   });
 
+  it("names the bot's main chat as where results go once the chosen conversation is gone, never a thread that no longer exists", () => {
+    fixture.state.routines = [{ ...routine, resultsThreadId: "thread-deleted" }];
+    mount();
+    open("routine-1");
+    const text = sheet().textContent!;
+    expect(text).toContain("The bot's main chat");
+    expect(text).not.toContain("no longer exists");
+  });
+
   it("says what a waiting run waits on; Answer opens its chat, and says so when nothing there waits on the person", () => {
     const waiting = { id: "run-w", routineId: "routine-1", routineName: "Morning summary", target: "bot", botId: "bot-a", runOn: "maus", scheduledFor: now - 60_000, startedAt: now - 60_000,
       status: "waiting", manual: false, attention: "Which inbox should I read?", threadId: "thread-r", createdAt: now - 60_000 };

@@ -3673,7 +3673,6 @@
   "routines.runsOn.cloudDesktopHintCloudHome": "Esegue l'intero lavoro sul desktop cloud del bot, anche quando il tuo computer è spento.",
   "routines.runsOn.teamCloudHome": "Il Cloud, con tutto il gruppo",
   "routines.results.dedicated": "La sua conversazione dei risultati",
-  "routines.results.missing": "Una conversazione che non esiste più",
   "routines.results.main": "La chat principale del bot",
   "routines.results.mainHelp": "Ogni esecuzione inizia con un contesto nuovo. I risultati datati si raccolgono qui, nella conversazione principale del bot, a meno che tu non ne scelga un'altra; i dettagli completi dell'esecuzione restano nei Log delle esecuzioni.",
   "routines.runNow": "Esegui ora",

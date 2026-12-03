@@ -2983,7 +2983,6 @@
   "routines.runsOn.cloudDesktopHintCloudHome": "Chạy toàn bộ công việc trên desktop đám mây của bot, ngay cả khi máy tính của bạn đã tắt.",
   "routines.runsOn.teamCloudHome": "Cloud, cùng cả group",
   "routines.results.dedicated": "Luồng kết quả riêng",
-  "routines.results.missing": "Luồng không còn tồn tại",
   "routines.results.main": "Cuộc trò chuyện chính của bot",
   "routines.results.mainHelp": "Mỗi lần chạy bắt đầu với ngữ cảnh mới. Các kết quả theo ngày được thu thập tại đây, trong luồng chính của bot trừ khi bạn chọn luồng khác; chi tiết thực thi đầy đủ vẫn được lưu trong Nhật ký chạy.",
   "routines.runNow": "Chạy ngay",

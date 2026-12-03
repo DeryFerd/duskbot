@@ -362,6 +362,20 @@ export class RoutineManager {
     this.saveLater();
   }
 
+  /** A deleted conversation is no routine's destination any more: their next runs report where an unset one does. */
+  forgetResultsThread(threadId: string): void {
+    if (this.unreadable) return;
+    const moved = this.routines.filter((routine) => routine.target === "bot" && routine.resultsThreadId === threadId);
+    if (!moved.length) return;
+    this.commitMutation(() => {
+      for (const routine of moved) {
+        delete routine.resultsThreadId;
+        routine.updatedAt = Math.max(this.now(), routine.updatedAt + 1);
+      }
+    });
+    for (const routine of moved) this.emitRoutine(routine);
+  }
+
   private routineWithHealth(routine: Routine): Routine {
     const outcomes = outcomesNewestFirst(this.runs, routine.id);
     const success = outcomes.findIndex(run => run.status === "completed");

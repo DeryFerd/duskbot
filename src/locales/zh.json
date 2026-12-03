@@ -4215,7 +4215,6 @@
   "routines.runsOn.cloudDesktopHintCloudHome": "在机器人的云端桌面上运行整个任务，即使你的电脑已关机。",
   "routines.runsOn.teamCloudHome": "Cloud，与整个群组",
   "routines.results.dedicated": "专用的结果对话",
-  "routines.results.missing": "一个已不存在的对话",
   "routines.results.main": "机器人的主对话",
   "routines.results.mainHelp": "每次执行都从全新的上下文开始。带日期的结果会汇总在这里；除非你另选对话，否则就是机器人的主对话。完整的执行细节仍保留在运行记录中。",
   "routines.runNow": "立即运行",

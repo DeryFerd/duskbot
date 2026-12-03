@@ -4789,6 +4789,7 @@ store.onChange((change) => {
       turnStops.forget(change.threadId);
       repeats.settle(change.threadId);
       routines?.forgetRoutineRequestReceiptsForThread(change.threadId);
+      routines?.forgetResultsThread(change.threadId);
       // A deleted destination must not strand an approval: keep each run's snapshot.
       for (const run of routines?.listRuns() ?? []) {
         if (run.resultsThreadId === change.threadId || run.sourceThreadId === change.threadId) {

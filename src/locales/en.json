@@ -5587,7 +5587,6 @@
   "routines.runsOn.cloudDesktopHintCloudHome": "Runs the whole job on the bot's cloud desktop, even when your computer is off.",
   "routines.runsOn.teamCloudHome": "The cloud, with the whole group",
   "routines.results.dedicated": "Its own results thread",
-  "routines.results.missing": "A thread that no longer exists",
   "routines.results.main": "The bot's main chat",
   "routines.results.mainHelp": "Each run starts with fresh context. Dated results collect here, in the bot's main thread unless you choose another; full execution details stay in run logs.",
   "routines.runNow": "Run now",

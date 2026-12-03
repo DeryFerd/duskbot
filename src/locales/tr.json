@@ -2983,7 +2983,6 @@
   "routines.runsOn.cloudDesktopHintCloudHome": "Bilgisayarınız kapalıyken bile tüm işi botun bulut masaüstünde çalıştırır.",
   "routines.runsOn.teamCloudHome": "Cloud, tüm grup ile birlikte",
   "routines.results.dedicated": "Kendi sonuç dizisi",
-  "routines.results.missing": "Artık var olmayan bir dizi",
   "routines.results.main": "Botun ana sohbeti",
   "routines.results.mainHelp": "Her çalıştırma yeni bir bağlamla başlar. Tarihli sonuçlar burada, siz başka birini seçmedikçe botun ana dizisinde toplanır; tüm yürütme ayrıntıları Çalıştırma günlüklerinde kalır.",
   "routines.runNow": "Şimdi çalıştır",

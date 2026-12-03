@@ -91,6 +91,11 @@ it("runs every routine in the bot's main chat as an ordinary turn, with no run c
     const after = await currentBot(bot.id);
     expect(after.tasks.map((task: any) => task.threadId).sort()).toEqual([main, chosen].sort());
     expect(after.tasks.some((task: any) => task.routineRunId)).toBe(false);
+    // deleting the chosen chat leaves the routine reporting to the main chat, not naming a conversation that is gone
+    await api("DELETE", `/api/bots/${bot.id}/tasks/${chosen}`);
+    const forgotten = (await api("GET", "/api/routines")).routines.find((candidate: any) => candidate.id === routine.id);
+    expect(forgotten.resultsThreadId).toBeUndefined();
+    expect((await runState(pending.id)).resultsThreadId).toBe(chosen);
     evidence.push({ final: await api("GET", "/api/routines"), bot: after });
   } finally {
     broker?.destroy();

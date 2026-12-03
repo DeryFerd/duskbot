@@ -4106,7 +4106,6 @@
   "routines.runsOn.cloudDesktopHintCloudHome": "컴퓨터가 꺼져 있어도 봇의 클라우드 데스크톱에서 작업 전체를 실행해요.",
   "routines.runsOn.teamCloudHome": "클라우드, 그룹 전체와 함께",
   "routines.results.dedicated": "자체 결과 스레드",
-  "routines.results.missing": "더 이상 없는 스레드",
   "routines.results.main": "봇의 기본 채팅",
   "routines.results.mainHelp": "실행할 때마다 새 맥락으로 시작해요. 날짜별 결과는 다른 곳을 고르지 않으면 봇의 기본 스레드에 모이고, 전체 실행 세부 정보는 실행 로그에 남아요.",
   "routines.runNow": "지금 실행",

@@ -97,6 +97,11 @@ The final startup JSON includes the server `url`, `previewUrl`, `pepperId`,
    **Back to results**. The routine's Recent runs keep the latest three.
    A user follow-up sent in a completed execution makes it an ordinary visible
    thread; marking the older run seen must not hide that conversation again.
+   While a run's conversation is open, the bot panel's **Conversations** lists
+   it with the usual ⋯ menu: **Rename thread** and **Archive** work as on any
+   chat, and an archived run sits under **Archived (N)**. Delete the routine
+   with a run open: the run stays readable with **Back to results**, and its
+   banner drops **Open routine** instead of opening a routine that is gone.
 10. An opened routine names where its results go: **The bot's main thread**
     (the default) or the thread a bot chose for it. Editing it in place keeps
     that destination. Run a new routine twice: both reports land there as two
@@ -117,7 +122,10 @@ cleared once on upgrade, also when it was archived since. On a Cloud home, a rou
 than the owner keeps its own results conversation, opened as theirs. Historical
 runs keep the destination they started with. If that destination is deleted,
 their execution threads become visible so results and approvals remain
-reachable; future runs report into the main thread. No existing user
+reachable; future runs report into the main thread. Deleting the chosen
+conversation clears it from the routine at once (`/api/routines` drops its
+`resultsThreadId`), so its sheet reads **The bot's main chat**, never a thread
+that no longer exists. No existing user
 conversation is silently deleted or filed.
 
 An unconfirmed proposal is not an active routine. A run marked **Waiting** is

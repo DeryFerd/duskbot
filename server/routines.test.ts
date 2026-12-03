@@ -1016,6 +1016,21 @@ describe("persistent routine results destinations", () => {
     expect(loaded.listRuns().every((run) => run.resultsThreadId === first.resultsThreadId)).toBe(true);
   });
 
+  it("forgets a deleted conversation as a destination, saved and announced, and leaves other routines' choices", () => {
+    const h = resultsHarness();
+    const chosen = h.manager.create({ ...input(), resultsThreadId: "chosen" });
+    h.visible.set("kept", "maus-1");
+    const kept = h.manager.create({ ...input(), name: "Other", resultsThreadId: "kept" });
+    h.emitted.length = 0;
+    h.manager.forgetResultsThread("chosen");
+    expect(h.manager.listRoutines().find((routine) => routine.id === chosen.id)?.resultsThreadId).toBeUndefined();
+    expect(h.manager.listRoutines().find((routine) => routine.id === kept.id)?.resultsThreadId).toBe("kept");
+    expect(h.emitted.filter((event) => event.kind === "routine").map((event) => event.routine.id)).toEqual([chosen.id]);
+    expect(new RoutineManager(h.options).listRoutines().find((routine) => routine.id === chosen.id)?.resultsThreadId).toBeUndefined();
+    h.manager.forgetResultsThread("chosen");
+    expect(h.emitted.filter((event) => event.kind === "routine")).toHaveLength(1);
+  });
+
   it("validates choices, preserves omitted updates, and explicitly creates a new dedicated destination", () => {
     const h = resultsHarness();
     for (const resultsThreadId of ["foreign", "internal", " ", 42]) {

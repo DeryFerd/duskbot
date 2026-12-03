@@ -241,6 +241,23 @@ describe("a bot's conversations in its panel", () => {
     expect(fixture.dispatch.mock.calls).toEqual([[{ type: "updateTask", botId: "research", threadId: "launch", patch: { archivedAt: expect.any(Number) } }]]);
   });
 
+  it("lists an open routine run with the same menu, so it can be renamed and archived, and keeps an archived run under Archived", () => {
+    render(research({ threadId: "run", messages: [] }));
+    expect(listed()).toContain("run");
+    expect(row("run").querySelector('[data-sidebar-thread-row="run"]')!.getAttribute("aria-current")).toBe("page");
+    click(host.querySelector('[aria-label="Actions for Morning brief run"]'));
+    const items = [...document.querySelector('[data-thread-overlay][aria-label="Actions for Morning brief run"]')!.querySelectorAll("button")];
+    expect(items.map((button) => button.textContent)).toEqual(expect.arrayContaining(["Rename thread", "Archive"]));
+    click(items.find((button) => button.textContent === "Archive")!);
+    expect(fixture.dispatch.mock.calls).toEqual([[{ type: "updateTask", botId: "research", threadId: "run", patch: { archivedAt: expect.any(Number) } }]]);
+
+    render(research({ tasks: tasks.map((one) => one.threadId === "run" ? { ...one, archivedAt: now - 1000 } : one) }));
+    expect(listed()).not.toContain("run");
+    expect(host.querySelector("[data-conversations-archived]")!.textContent).toBe("Archived (1)");
+    click(host.querySelector("[data-conversations-archived]"));
+    expect(listed()).toContain("run");
+  });
+
   it("keeps the search open when archiving leaves one conversation listed", () => {
     const two = [task("who", "Who am I?", 2), task("deck", "Summarise the board deck", 4)];
     render(research({ tasks: two }));

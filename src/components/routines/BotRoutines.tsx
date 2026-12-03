@@ -305,7 +305,7 @@ function AutomationDetail({ id, bot, automation, routine, actions, focusEdit, on
   const resultsTo = roomGoal
     ? state.groups.find((group) => group.id === routine?.groupId)?.name ?? t("routines.results.main")
     : routine?.resultsThreadId
-      ? bot.tasks?.find((task) => task.threadId === routine.resultsThreadId)?.title ?? t("routines.results.missing")
+      ? bot.tasks?.find((task) => task.threadId === routine.resultsThreadId)?.title ?? t("routines.results.main")
       : t("routines.results.main");
   const notes = [
     status.state === "needs-you" ? status.reason : null,

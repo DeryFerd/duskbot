@@ -98,6 +98,15 @@ describe("routine results navigation", () => {
     expect(buttonsFrom(() => ChatView({ bot })).has("Back to results")).toBe(false);
   });
 
+  it("drops Open routine from a run whose routine was deleted, keeping the run readable with its way back", () => {
+    fixture.state = { ...fixture.state!, routinesLoadState: "ready", webhookIngress: { available: true, baseUrl: "http://127.0.0.1:1" } };
+    expect(buttonsFrom(() => ChatView({ bot })).has("Open routine")).toBe(true);
+    fixture.state = { ...fixture.state, routines: [] };
+    const buttons = buttonsFrom(() => ChatView({ bot }));
+    expect(buttons.has("Open routine")).toBe(false);
+    expect(buttons.has("Back to results")).toBe(true);
+  });
+
   it("shows no run banner when the run worked inside the conversation its results go to", () => {
     fixture.state!.routineRuns = [{ ...run, resultsThreadId: "execution", sourceThreadId: "execution" }];
     const buttons = buttonsFrom(() => ChatView({ bot }));

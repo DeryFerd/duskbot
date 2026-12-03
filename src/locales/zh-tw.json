@@ -2615,7 +2615,6 @@
   "routines.runsOn.cloudDesktopHintCloudHome": "在機器人的雲端桌面上執行整個工作，即使你的電腦已關機。",
   "routines.runsOn.teamCloudHome": "Cloud，與整個聊天室",
   "routines.results.dedicated": "專用的結果對話",
-  "routines.results.missing": "已不存在的對話",
   "routines.results.main": "機器人的主要對話",
   "routines.results.mainHelp": "每次執行都會以全新的脈絡開始。附有日期的結果會收集在這裡，除非你另選其他對話，否則會放在機器人的主要對話中；完整的執行細節則留在「執行紀錄」中。",
   "routines.runNow": "立即執行",
