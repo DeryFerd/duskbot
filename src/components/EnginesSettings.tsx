@@ -5,6 +5,7 @@ import { Check, Loader2 } from "../icons";
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { EngineCard, EngineSections, RefreshEngines, engineReady } from "./EngineLibrary";
 import { cn } from "@/lib/cn";
+import { inAiOrder, useAiOrder } from "@/lib/ai-order";
 import { t } from "@/lib/i18n";
 import { ApiKeyEngineManage, EngineSetup, EngineUpdateNotice, EngineWarningNotice, isApiKeyEngine } from "./EngineSetup";
 import { AppCopyNotice } from "./EngineAppCopy";
@@ -498,6 +499,7 @@ export function enginePageOf(instances: readonly InstanceInfo[], instance: Insta
 export function EnginesSettings({ simple = false, more }: { simple?: boolean; more?: { id: string; open: boolean; onToggle: () => void } }) {
   const { state } = useStore();
   const [autoSignInId, setAutoSignInId] = useState<string | null>(null);
+  const { order: aiOrder } = useAiOrder();
   // Leaving Settings ends the "now uses the copy dusk bot installed" lines.
   useEffect(() => forgetAppCopySwitches, []);
   const listed = listedEngines(state.instances);
@@ -511,7 +513,7 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
     const group = accountGroupOf(instance);
     return group && groups.get(group)?.[0] === instance ? group : null;
   };
-  const rows = listed.filter((instance) => !accountGroupOf(instance) || groupOf(instance));
+  const rows = inAiOrder(listed.filter((instance) => !accountGroupOf(instance) || groupOf(instance)), aiOrder);
   const isReady = (instance: InstanceInfo) => { const group = groupOf(instance); return group ? accountsReady(groups.get(group)!) : engineReady(instance); };
   const renderEngine = (instance: InstanceInfo, bare = false) => {
     const group = groupOf(instance);

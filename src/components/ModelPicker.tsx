@@ -25,6 +25,7 @@ import { aiTiles, type AiTileId } from "./onboarding/funnel";
 import { ConnectAiDialog } from "./onboarding/ConnectAi";
 import { Toast } from "./ui/Toast";
 import { starKey, useStarredModels } from "@/lib/starred-models";
+import { useAiOrder } from "@/lib/ai-order";
 import { noteRecentModels, useRecentModels } from "@/lib/recent-models";
 import { friendlyError } from "@/lib/plain-error";
 import { modelMenuKey, modelMenuPointerMove } from "./model-menu-keys";
@@ -619,6 +620,7 @@ export function ModelPicker({
 
   const { starred, toggle: toggleStarred } = useStarredModels();
   const recent = useRecentModels();
+  const aiOrder = useAiOrder();
   const simpleMenu = simpleModelMenu({
     instances,
     listed: pickerInstances,
@@ -632,6 +634,7 @@ export function ModelPicker({
     refreshFailed: refreshFailedId,
     starred,
     recent,
+    order: aiOrder.order,
   });
 
   // only the owner connects a provider; the rows stay out of a search, which looks through the models there are
@@ -656,6 +659,7 @@ export function ModelPicker({
       onPick={pick}
       onPickCurrent={() => close(true)}
       onToggleStar={toggleStarred}
+      onReorder={aiOrder.reorder}
       onFollowBot={pickBotModel}
       onToggle={(instance) => {
         const opening = !expanded.has(instance.instanceId);

@@ -2,6 +2,7 @@ import type { InstanceInfo, ModelSelection } from "@/state/store";
 import { needsCli, needsSignIn } from "@/lib/engine-needs";
 import { t } from "./i18n";
 import { filterCustomModels, partitionCustomModels, suggestedModels } from "./custom-models";
+import { inAiOrder } from "./ai-order";
 import { isCustomOnly, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail } from "./engine-rail";
 import { freeFallback } from "../../shared/ai-ranking";
 import { engineReady } from "@/components/EngineLibrary";
@@ -113,6 +114,8 @@ export interface SimpleMenuInput {
   starred?: readonly string[];
   /** The models picked last on this device (starKey), newest first. */
   recent?: readonly string[];
+  /** The person's own order of their AIs (instance ids), favourite first; their order then holds even for the AI in use. */
+  order?: readonly string[];
 }
 
 export const RECENT_SHOWN = 3;
@@ -261,8 +264,8 @@ export function simpleModelMenu(input: SimpleMenuInput): SimpleMenu {
   const search = input.searchAll === true || total > SIMPLE_SEARCH_AFTER || listed.some((instance) => takesTypedModels(instance) && !instance.policy && !needsCli(instance));
   const query = search ? input.query.trim() : "";
   const { subscription, api, custom } = splitEngineRail(listed);
-  const ordered = [...subscription, ...api, ...custom];
-  const current = ordered.find((instance) => instance.instanceId === selection.instanceId);
+  const ordered = inAiOrder([...subscription, ...api, ...custom], input.order ?? []);
+  const hoisted = input.order?.length ? undefined : ordered.find((instance) => instance.instanceId === selection.instanceId);
 
   function groupBody(instance: InstanceInfo, provider: string): MenuGroupBody | null {
     if (instance.policy) return query ? null : { kind: "policy", organization: instance.policy.organizationName, ...(instance.policy.team ? { team: true } : {}) };
@@ -323,7 +326,7 @@ export function simpleModelMenu(input: SimpleMenuInput): SimpleMenu {
     };
   }
 
-  const built = (current ? [current, ...ordered.filter((instance) => instance !== current)] : ordered).flatMap((instance): MenuGroup[] => {
+  const built = (hoisted ? [hoisted, ...ordered.filter((instance) => instance !== hoisted)] : ordered).flatMap((instance): MenuGroup[] => {
     const named = heading(instance, listed);
     const body = groupBody(instance, named.provider);
     return body ? [{ instance, ...named, body }] : [];
