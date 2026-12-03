@@ -182,6 +182,8 @@ export const WAKE_SETTLE_MS = 60_000;
 /** a woken home not answering yet is looked at again this soon, for up to WAKE_PATIENCE_MS after its start */
 export const WAKE_LOOK_MS = 3_000;
 export const WAKE_PATIENCE_MS = 10 * MINUTE;
+/** the home's start command: a resumed home's wait to answer, its stop (TimeoutStopSec) and a fresh start's wait, with room */
+export const START_COMMAND_SECONDS = 180;
 /** a person's wake whose start the provider failed (a 5xx, a timeout) is asked for again this soon */
 export const WAKE_RETRY_MS = 5_000;
 
@@ -567,7 +569,7 @@ export function createLifecycle(deps: LifecycleDeps) {
     }
     if (c.setupStep === "starting") {
       publish(c, state(c).upstream ?? await provider.origin(c.serverId));
-      const started = await provider.run(c.serverId, image.startCommand(c.origin!, homeOrigin(c)), 120);
+      const started = await provider.run(c.serverId, image.startCommand(c.origin!, homeOrigin(c)), START_COMMAND_SECONDS);
       if (!started.ok) throw new RetryableCloudError("Cloud home did not start.");
       c.setupStep = "checking"; deps.save(c); return;
     }
@@ -1051,7 +1053,7 @@ export function createLifecycle(deps: LifecycleDeps) {
     if (b.wakeStartedAt !== null || c.status !== "running") {
       if (relayExits(homeVersion(c))) await deps.updates?.asideRelay(c);
       // a resume that kept memory finds the home running (the start command says so); a cold boot starts it
-      const started = await provider.run(c.serverId, image.startCommand(c.origin!, homeOrigin(c)), 120);
+      const started = await provider.run(c.serverId, image.startCommand(c.origin!, homeOrigin(c)), START_COMMAND_SECONDS);
       let up = started.ok && await deps.home.healthy(homeOrigin(c), secret(c));
       // InstaBox's guest agent resets the clock after a resume, but not always (seen 2026-11-25): a home left hours
       // behind refuses every signed request as stale, health included, while it runs fine
