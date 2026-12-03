@@ -19,7 +19,8 @@ import { verifyRelease, type ReleaseKey } from "./release-signing.ts";
 export interface HomeRelease { sha256: string; url?: string; file?: string; signature?: string; version?: string; clouds?: readonly string[] }
 /** `forgiven`: rollbacks (version@at) already cleared from failed_here as the computer's, never twice */
 /** `personHeld`: since when the person on the home has held this install or rollback (`key`), for PERSON_HOLD_MAX_MS */
-export interface HomeUpdateState { guard: UpdateRecord; refused: string | null; stuck: boolean; retryAt: number | null; forgiven?: string[]; personHeld?: { key: string; since: number } | null }
+/** `workHeld`: since when work the home reports as running (a turn, a run) has held this install, for WORK_HOLD_MAX_MS */
+export interface HomeUpdateState { guard: UpdateRecord; refused: string | null; stuck: boolean; retryAt: number | null; forgiven?: string[]; personHeld?: { key: string; since: number } | null; workHeld?: { key: string; since: number } | null }
 
 /** known open risk: a home on these versions exits at every start once phone-relay.json holds a tunnel (its bundled link
  *  agent runs as a command), so it gets no link grant and its saved tunnel is moved aside before it starts */
@@ -38,6 +39,9 @@ const INSTALL_RETRY_MS = 60 * 60_000;
 export const PERSON_HOLDS: readonly string[] = ["just-woke", "recent-activity", "focus"];
 /** a release a person alone has held this long installs at the next moment with no work running */
 export const PERSON_HOLD_MAX_MS = 12 * 3_600_000;
+/** a release held this long by work that never stops installs at the next moment no run is due: a turn stuck as running
+ *  on an old version kept one cloud on 0.2.32 for a week while every fix for it waited behind it (2026-12-03) */
+export const WORK_HOLD_MAX_MS = 24 * 3_600_000;
 /** an install restarts the home: never this close to a scheduled run, which the busy list read earlier in the pass
  *  cannot show yet once it starts */
 export const DUE_RUN_GUARD_MS = 3 * 60_000;
@@ -126,6 +130,13 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     const now = deps.now();
     if (u.personHeld?.key !== key) { u.personHeld = { key, since: now }; log(c, "update_waiting", "in_use", { version }); deps.save(c); }
     return now - u.personHeld.since < PERSON_HOLD_MAX_MS;
+  }
+
+  /** true while running work holds this install (`key`), up to WORK_HOLD_MAX_MS from the first hold */
+  function workWaits(c: StoredCloud, u: HomeUpdateState, key: string): boolean {
+    const now = deps.now();
+    if (u.workHeld?.key !== key) { u.workHeld = { key, since: now }; deps.save(c); return true; }
+    return now - u.workHeld.since < WORK_HOLD_MAX_MS;
   }
 
   /** `computerDownAt`: the rollback is for a computer found down right after the install; when the version before does
@@ -239,7 +250,9 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
       return false;
     }
     // staged: it waits for an idle moment
-    if (!idleForUpdate(x.busy) || (u.retryAt !== null && u.retryAt > now)) return false;
+    const working = !idleForUpdate(x.busy);
+    if (!working && u.workHeld) u.workHeld = null;
+    if ((working && workWaits(c, u, `install:${pkg.sha256}`)) || (u.retryAt !== null && u.retryAt > now)) return false;
     if (x.nextDueAt != null && Math.abs(x.nextDueAt - now) < DUE_RUN_GUARD_MS) return false;
     // a home whose computer is down is repaired first: a trial there would blame the release for it
     if (deps.computer?.downRecently(c)) return false;
@@ -256,8 +269,8 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
       return true;
     }
     const from = u.guard.current?.version ?? null;
-    startTrial(u.guard, offer!, now); u.retryAt = null; u.refused = null; u.personHeld = null; c.managed.installed = pkg.sha256;
-    log(c, "update_applied", "idle", { from, to: offer!.version });
+    startTrial(u.guard, offer!, now); u.retryAt = null; u.refused = null; u.personHeld = null; u.workHeld = null; c.managed.installed = pkg.sha256;
+    log(c, "update_applied", working ? "work_overdue" : "idle", { from, to: offer!.version });
     deps.save(c);
     const started = await deps.provider.run(c.serverId, deps.image.startCommand(x.origin, x.upstream), 120);
     if (!started.ok) {

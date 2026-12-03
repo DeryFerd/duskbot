@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMPUTER_CHECK_MARK, DESKTOP_IMAGE_STATUS, homeControlScript, homeSetupScript, HOME_CONTROL, HOME_SCREEN_DIRECT_PORTS } from "./home.ts";
-import { createReleaseFile, DUE_RUN_GUARD_MS, MISBLAMED, PERSON_HOLD_MAX_MS, type HomeRelease } from "./home-update.ts";
+import { createReleaseFile, DUE_RUN_GUARD_MS, MISBLAMED, PERSON_HOLD_MAX_MS, WORK_HOLD_MAX_MS, type HomeRelease } from "./home-update.ts";
 import { COMPUTER_CHECK_MS } from "./computer-health.ts";
 import { signRelease, type ReleaseKey } from "./release-signing.ts";
 import { createPolicySource, signPolicy, verifyPolicy } from "./update-policy.ts";
@@ -133,6 +133,37 @@ describe("staged home updates", () => {
     t.f.power.busy = ["focus"];
     await t.pass();
     expect(t.c.managed!.installed).toBe(sha("1.1.0"));
+  });
+
+  it("work that never stops (a turn stuck as running) holds a release at most WORK_HOLD_MAX_MS, then it installs", async () => {
+    const t = await updating();
+    t.offer(release("1.1.0"));
+    t.f.power.busy = ["turn", "run"];
+    await t.pass();
+    t.f.advance(WORK_HOLD_MAX_MS - 10 * 60_000);
+    t.f.power.busy = ["turn", "run"];
+    await t.pass();
+    expect(t.c.managed!.installed).toBe(sha("1.0.0"));
+    t.f.advance(10 * 60_000);
+    t.f.power.busy = ["turn", "run"];
+    await t.pass();
+    expect(t.c.managed!.installed).toBe(sha("1.1.0"));
+    expect(t.actions()).toEqual(["update_applied:work_overdue"]);
+  });
+
+  it("a quiet moment restarts the work hold, so a later run never inherits an old one", async () => {
+    const t = await updating();
+    t.offer(release("1.1.0"));
+    t.f.power.busy = ["turn"];
+    await t.pass();
+    t.f.advance(WORK_HOLD_MAX_MS - 60_000);
+    t.f.power.busy = ["focus"];
+    await t.pass();
+    expect(t.c.managed!.update!.workHeld).toBeNull();
+    t.f.power.busy = ["turn"];
+    t.f.advance(120_000);
+    await t.pass();
+    expect(t.c.managed!.installed).toBe(sha("1.0.0"));
   });
 
   it("a rollback for failed runs waits for the person too", async () => {
