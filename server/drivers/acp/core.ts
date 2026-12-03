@@ -155,8 +155,7 @@ export interface AcpSupport {
     instanceId: string,
     instanceEnvironment: Readonly<Record<string, string>>,
   ): void;
-  /** Names a boxed engine process may read beyond the bot box's allow-list, on top of the instance's own settings. */
-  boxAllowEnv?: readonly string[];
+  /** Names a boxed engine process may read beyond the bot box's allow-list, on top of the instance's settings. */ boxAllowEnv?: readonly string[];
   /** Resolve a managed or account-scoped executable just before use. */
   resolveCommand?(
     env: Record<string, string | undefined>,
