@@ -11,10 +11,11 @@ const MARKER = "error:";
 /** What stopped a reply, read by the server from the engine's own words, so the app says it in plain words. `no_ai`: only
  * OpenCode's free backup could answer and it didn't, so connecting an AI is the way on. `cli_exit`: the engine's program
  * quit or crashed before it replied; `cli_missing`: it could not be started at all. `refused`: the AI's provider turned the
- * request down under its usage policies, which no sign-in or retry changes. */
+ * request down under its usage policies, which no sign-in or retry changes. `region_blocked`: the model's provider serves no
+ * requests from the region the AI runs in. */
 export type FailedReplyReason = "signed_out" | "credits" | "usage_limit" | "rate_limit" | "overloaded" | "timeout" | "no_ai"
   | "model_not_found" | "bad_request" | "context" | "session_lost" | "provider_down" | "cli_missing" | "cli_exit"
-  | "key_rejected" | "plan_limit" | "folder_gone" | "refused";
+  | "key_rejected" | "plan_limit" | "folder_gone" | "refused" | "region_blocked";
 
 /** Why dusk bot stopped a browser run itself: `loop`, the same step did nothing three times; the others, a page said
  * so in words a retry cannot change. */

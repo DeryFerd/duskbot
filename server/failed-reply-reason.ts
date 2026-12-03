@@ -26,6 +26,7 @@ export function failedReplyReason(message: string, event: { setup?: boolean; cla
   const kind = engineFailureKind(message);
   const classified = classifyError({ text: message }).reason;
   const usage = failureOf(message, { code: event.errorCode }).reason;
+  if (classified === "region_blocked") return "region_blocked";
   if (kind === "credits") return "credits";
   if (event.limit || event.limitResetsAt || kind === "usage_limit" || classified === "quota") return "usage_limit";
   // a cli that isn't installed is flagged for setup too, but signing in does not fix it

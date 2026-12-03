@@ -12,6 +12,8 @@ import { intlLocale } from "./language.ts";
 import { needsInputQuestion } from "./runtime-coordinator.ts";
 import type { RoutineManager, RoutineRun } from "./routines.ts";
 import { serverLine } from "./server-lines.ts";
+import { failedReplyReason } from "./failed-reply-reason.ts";
+import { failurePlan } from "../shared/failure-plan.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
 import { hostTimeZone } from "./turn-clock.ts";
 import { AUTHORITY, botWho, fromNote, routineWho, webhookWho } from "./provenance-label.ts";
@@ -220,7 +222,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     const source = line.kind === "reply" ? replyOf(run, line.messageId) : undefined;
     const language = deps.threadLanguage?.(target.threadId);
     const said: RunReply = line.kind === "reply" ? read(source)
-      : { quiet: false, text: line.detail ? serverLine(language, run.partial ? "server.runs.partlyDoneWhy" : "server.runs.didNotFinishWhy", { detail: line.detail }) : serverLine(language, "server.runs.didNotFinish") };
+      : { quiet: false, text: line.detail ? serverLine(language, run.partial ? "server.runs.partlyDoneWhy" : "server.runs.didNotFinishWhy", { detail: plainRunDetail(line.detail) }) : serverLine(language, "server.runs.didNotFinish") };
     const recovered = said.quiet && lastSaidFailed(run, target.threadId);
     if (said.quiet && !recovered) {
       deps.routines()?.noteReport(run.id, { state: "quiet" });
@@ -346,4 +348,10 @@ export function createAutomationReports(deps: AutomationReportDeps) {
       return owner && execution && store.taskByThread(owner.id, execution) ? execution : threadId;
     },
   };
+}
+
+/** A run's failure as its chat line says it: a provider's refusal to serve the AI's region in plain words, never the
+ * provider's own text (that stays in the run's record and the log). */
+export function plainRunDetail(detail: string): string {
+  return failedReplyReason(detail, {}) === "region_blocked" ? failurePlan("region_blocked").line : detail;
 }

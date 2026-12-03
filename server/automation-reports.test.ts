@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { RoutineRunReport } from "../shared/routines.ts";
 import "./server-line-packs.ts";
-import { automationContextText, createAutomationReports, newestAutomationLines, readRunReply, recoveredText } from "./automation-reports.ts";
+import { automationContextText, createAutomationReports, newestAutomationLines, plainRunDetail, readRunReply, recoveredText } from "./automation-reports.ts";
 import { DATA_DIR } from "./config.ts";
 import type { RoutineRun } from "./routines.ts";
 import { Store, type BotRecord, type Message } from "./store.ts";
@@ -528,5 +528,13 @@ describe("automation reports", () => {
     f.online();
     reports.flush();
     expect(f.lines().map((line: Message) => line.text)).toEqual(["Acme replied."]);
+  });
+});
+
+describe("plainRunDetail", () => {
+  it("says a provider's refusal of the AI's region in plain words, and leaves other details as they are", () => {
+    const raw = "upstream HTTP 451: Dagon Inference is not available in your location. Business in the EU or UK? Email eu@example.invalid. (location_blocked)";
+    expect(plainRunDetail(raw)).toBe("This model's provider doesn't serve the region your bot runs in. Choose another model to keep going.");
+    expect(plainRunDetail("The script exited with code 2.")).toBe("The script exited with code 2.");
   });
 });

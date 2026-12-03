@@ -35,6 +35,12 @@ describe("failed reply reason", () => {
     expect(failedReplyReason("OpenAI refused this request under its cybersecurity usage policy. Ask in another way, or switch this bot to another AI.", {})).not.toBe("signed_out");
   });
 
+  it("reads a provider that serves no requests from the AI's region, however it says so", () => {
+    expect(failedReplyReason("upstream HTTP 451: Dagon Inference is not available in your location. Business in the EU or UK? Email eu@example.invalid. (location_blocked)", {})).toBe("region_blocked");
+    expect(failedReplyReason("upstream HTTP 403: Country, region, or territory not supported (unsupported_country_region_territory)", {})).toBe("region_blocked");
+    expect(failedReplyReason("upstream HTTP 403: Forbidden", {})).toBe("signed_out");
+  });
+
   it("leaves a failure it can't place to the app", () => {
     expect(failedReplyReason("something odd", {})).toBeUndefined();
   });
