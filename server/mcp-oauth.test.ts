@@ -204,6 +204,15 @@ describe("McpOAuthManager tokens", () => {
     expect(manager.authState("docs", mcp.url)).toBe("needs-sign-in");
   });
 
+  it("marks a lent token that ran out as needing sign-in, and takes the holder's next one", async () => {
+    await setup();
+    manager.borrow("docs", mcp.url, { access: "lent-old", expiresAt: Date.now() - 1_000, from: "This computer", grantAt: 1 });
+    expect(await manager.accessToken("docs", mcp.url)).toBeNull();
+    expect(manager.authState("docs", mcp.url)).toBe("needs-sign-in");
+    expect(manager.borrow("docs", mcp.url, { access: "lent-new", expiresAt: Date.now() + 3_600_000, from: "This computer", grantAt: 2 })).toBe("borrowed");
+    expect(await manager.accessToken("docs", mcp.url)).toBe("lent-new");
+  });
+
   it("never hands a token to a different URL", async () => {
     await signedIn();
     expect(await manager.accessToken("docs", "https://elsewhere.example.com/mcp")).toBeNull();
