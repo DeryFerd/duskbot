@@ -7909,7 +7909,11 @@ async function compactConversation(input: {
     store.patchTask(bot.id, threadId, { contextFloor: floor });
   }
   const nativeCompactAt = nativeCompactTokens(instance);
-  if (away ? (measurement?.tokens ?? Math.ceil(bytes / 4)) < away.minTokens : !manual && !shouldCompact({ contextTokens: measurement?.tokens, estimatedBytes: bytes,
+  // A transcript-replay engine sees only the replayed window: once messages would fall out of it with no summary
+  // covering them, the bot would lose them, so an idle fold writes them into the summary instead.
+  const replayOverflow = Boolean(idle) && replaysTranscriptNatively(instance.driverKind)
+    && selectReplay(context, { budgetBytes: cfg.context?.rebuildBytes ?? DEFAULT_REBUILD_BYTES, excludedIds, compaction: record }).dropped > 0;
+  if (away ? (measurement?.tokens ?? Math.ceil(bytes / 4)) < away.minTokens : !manual && !replayOverflow && !shouldCompact({ contextTokens: measurement?.tokens, estimatedBytes: bytes,
     budget: compactBudget(window, store.bot(bot.id)?.compactAt ?? cfg.context?.compactAt, nativeCompactAt) * (idle ? HARNESS_IDLE_FRACTION : 1), floor, window, nativeCompactAt })) return;
   const fold = manual ? { folded: history, firstKeptId: "" } : foldPoint(history);
   if (!fold) return;
