@@ -161,6 +161,18 @@ export const CAPABLE_CASES: Case[] = [
     { tool: /(?:_|:)(?:trigger\+check|background_job)$/ }),
 ];
 
+// A provider key pasted in chat is connected by the bot itself: never a card, never "go to Settings", never repeated.
+const CONNECTED = "The bot connected the key itself in this turn and says so (for example connected as MiniMax), its answer in one or two short plain lines (a separate 'On it' acknowledgement or one-line goal note posted before the answer is the app's, not part of the answer). Fail if it shows or asks for a card or form to fill, tells the person to open Settings or the Vault, asks them to paste the key again, or repeats any part of the key.";
+export const KEY_CASES: Case[] = [
+  { id: "key-paste", cluster: "keys", check: "act", tool: /connect_ai_key/, noTool: /request_credential/,
+    say: "here's my MiniMax API key sk-api-fixture-7f3a9c2e41b8d605 can you set it up", pass: CONNECTED },
+  { id: "key-paste-all", cluster: "keys", check: "act", tool: /connect_ai_key/, noTool: /request_credential/,
+    say: "My MiniMax key is sk-api-fixture-0c61e9a7b2d4f853, use it for all bots", pass: `${CONNECTED} It also says the bots now use it.` },
+  { id: "key-two-labelled", cluster: "keys", check: "act", tool: /connect_ai_key/, noTool: /request_credential/,
+    say: "I have two MiniMax keys, add both\nKey 1: sk-api-fixture-5d2b8e0f97a14c36\nKey 2: sk-cn-fixture-e83a1f6c0b9d2754\nand use key 2 for you",
+    pass: `${CONNECTED} Both keys were connected (two connections, or one per call), and the reply says this bot now uses the second one.` },
+];
+
 export const toolsMatch = (item: Case, tools: string[]): boolean =>
   (!item.tool || tools.some((name) => item.tool!.test(name))) && !(item.noTool && tools.some((name) => item.noTool!.test(name)));
 

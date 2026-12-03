@@ -47,6 +47,7 @@ import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { serverLine } from "../server-lines.ts";
 import { classifyApiFailure } from "../secret-failure.ts";
 import { namesLink, pastedSecret, sameSecretName } from "./pasted-secret.ts";
+import { providerKeyLabel } from "../routes/internal-ai-keys.ts";
 
 export const phoneSecretEnvelopeSchema = z.object({
   version: z.literal(PHONE_SECRET_PROTOCOL_VERSION),
@@ -649,6 +650,11 @@ export function createSecretCards(deps: SecretCardsDeps) {
     const kept = earlier ? vault.savedFor(earlier.id) : null;
     if (earlier && kept && earlier.secret!.delivery === asked.delivery) return { status: 200, body: { label: asked.label, text: savedSecretText(asked.label, kept) } };
     const pastedAs = typeof body.pastedAs === "string" ? body.pastedAs.trim().slice(0, CUSTOM_SECRET_LABEL_MAX) : "";
+    // an AI provider's key the person pasted is connected as their AI, not kept as a secret: no card, no Vault
+    const provider = room || failed ? undefined : providerKeyLabel(pastedAs || asked.label);
+    if (provider && pastedSecret(path, [pastedAs || asked.label, `${provider.label} key`])) {
+      return { status: 200, body: { label: asked.label, aiKey: provider.id, text: `That is the person's ${provider.label} key to chat with. Call connect_ai_key with provider "${provider.label}" now (add use_for if they asked which bots use it); it reads the key from their message. Nothing was saved here, and no card was shown.` } };
+    }
     const pasted = failed ? null : pastedSecret(path, pastedAs ? [pastedAs, asked.label] : [asked.label]);
     const fromMessage = pasted ? keepPasted(from, threadId, asked, pasted) : null;
     if (fromMessage) return fromMessage;

@@ -33,6 +33,13 @@ export function providerNamed(named: string): ModelProviderDef | undefined {
     ?? keyed.find((def) => plain(def.label).split(" ").includes(wanted) || def.words.some((word) => plain(word) === wanted));
 }
 
+/** The AI provider a secret's label names when it is a key to chat with ("MiniMax API key", "minimax key 2"), never
+ * an environment variable name a program reads (MINIMAX_API_KEY is for code the bot writes). */
+export function providerKeyLabel(label: string): ModelProviderDef | undefined {
+  if (/^[A-Z][A-Z0-9_]*$/.test(label.trim()) || !/\bkeys?\b/i.test(label)) return undefined;
+  return providerNamed(label) ?? plain(label).split(" ").map((word) => /^(?:api|key|keys|my|the|\d+)$/.test(word) ? undefined : providerNamed(word)).find(Boolean);
+}
+
 /** The names a pasted key may sit under: "MiniMax API key", "minimax key", "kimi key", or the label the person wrote. */
 function keyNames(def: ModelProviderDef, keyName: string | undefined): string[] {
   if (keyName) return [keyName];

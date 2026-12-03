@@ -15,7 +15,7 @@ import { ModelCatalogStore } from "./model-catalog/catalog.ts";
 import { instanceIcon } from "./provider-icon.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { createModelProviderRoutes } from "./routes/model-providers.ts";
-import { createInternalAiKeyRoutes, type KeySwitch } from "./routes/internal-ai-keys.ts";
+import { createInternalAiKeyRoutes, providerKeyLabel, type KeySwitch } from "./routes/internal-ai-keys.ts";
 import type { BotRecord, Message } from "./store.ts";
 import { dispatchRoutes } from "./routes/table.ts";
 import { recordEvents } from "./testing/events.ts";
@@ -177,6 +177,14 @@ describe("MiniMax keys", () => {
 });
 
 describe("a MiniMax key pasted in chat", () => {
+  it("is told apart from a secret for code by its label", () => {
+    expect(providerKeyLabel("MiniMax API key")?.id).toBe("minimax");
+    expect(providerKeyLabel("minimax key 2")?.id).toBe("minimax");
+    expect(providerKeyLabel("my groq key")?.id).toBe("groq");
+    expect(providerKeyLabel("MINIMAX_API_KEY")).toBeUndefined();
+    expect(providerKeyLabel("Notion token")).toBeUndefined();
+  });
+
   const said = (role: "user" | "bot", text: string) => ({ id: text, at: 0, role, kind: "text", text }) as Message;
   const bot = (id: string, name: string) => ({ id, name, threadId: `t-${id}`, modelSelection: { instanceId: "opencodeGo", model: "opencode/big-pickle" } }) as unknown as BotRecord;
 

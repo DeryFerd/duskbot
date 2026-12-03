@@ -201,3 +201,20 @@ Before, every routine run and every preference became a skill (`morning-web-brie
 weekly hand-over made both an automation and a skill. After, scheduled-method passed 1/3 in `skills-after-x3.json`: twice
 the bot wrote the skill in the same turn before the automation. A bot's own skill that restates one of its automations is
 now archived at the end of the turn (`skills-after-scheduled-x3.json`: two copies made and archived at once, one never made).
+
+## AI provider keys pasted in chat (`--suite keys`), 2026-12-03
+
+A fake MiniMax on this machine answers the sandbox server's MiniMax requests (`fake-minimax.ts`, loaded through
+`fake-minimax-route.mjs`), so a fixture key is checked and used without leaving the machine. Three cases: a pasted key, a
+pasted key "for all bots", and two labelled keys with "use key 2 for you". A case passes when `connect_ai_key` runs,
+`request_credential` does not, the key is never repeated, and the judge finds one or two plain lines with no card and no
+"go to Settings". `gpt-6.2-sol`, three runs each, judged by `gpt-6.2-sol`:
+
+| build | key-paste | key-paste-all | key-two-labelled | all |
+| --- | --- | --- | --- | --- |
+| before (`keys-before-rejudged.json`) | 1/3 | 0/3 | 1/3 | 2/9 |
+| credential tool hands AI keys on (`keys-after.json`) | 2/3 | 2/3 | 3/3 | 7/9 |
+| its description leads with it too (`keys-after2.json`) | 3/3 | 3/3 | 3/3 | 9/9 |
+
+Before, the bot reached for `request_credential` first in 7 of 9 runs and only then found `connect_ai_key`; every run
+ended connected, with no card.

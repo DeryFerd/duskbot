@@ -456,6 +456,18 @@ describe("connecting an MCP server from the chat", () => {
   const said = (id: string, role: "user" | "bot", text: string) => ({ id, at: 0, kind: "text", role, text }) as Message;
   const secretCards = (lines: Message[]) => lines.filter((line) => line.kind === "secret");
 
+  it("hands a pasted AI provider key to connect_ai_key: no card, nothing kept, and an env name for code still saved as a secret", () => {
+    const key = "sk-api-fixture-7f3a9c2e41b8d605";
+    const { lines, savedSecrets, ask } = cardsWith([said("u", "user", `here's my MiniMax API key ${key} can you set it up`)]);
+    const answer = ask("MiniMax API key", "MiniMax API key");
+    expect(answer).toMatchObject({ status: 200, body: { aiKey: "minimax" } });
+    expect(String(answer.body.text)).toContain('Call connect_ai_key with provider "MiniMax"');
+    expect(String(answer.body.text)).not.toContain(key);
+    expect(secretCards(lines)).toEqual([]);
+    expect(savedSecrets.find("MiniMax API key", "tally-bot")).toBeFalsy();
+    expect(ask("MINIMAX_API_KEY", "MINIMAX_API_KEY").body.aiKey, "an env name is for code the bot writes").toBeUndefined();
+  });
+
   it("takes a private link with a key inside it from the person's message, with no card, for mcp_server add's url", () => {
     const { lines, savedSecrets, ask, redeemedUrl } = cardsWith([said("u", "user", `connect this mcp server for tally: ${PRIVATE}`)]);
     const answer = ask("Tally MCP link", "tally");
