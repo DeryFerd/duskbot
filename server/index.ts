@@ -220,7 +220,7 @@ import {
   newId,
 } from "./contracts.ts";
 import { retryLine } from "./retry-line.ts";
-import { automaticBackups, recoveryCapabilityError, startupBackups } from "./automatic-recovery.ts"; import { withOwnModels } from "./own-models.ts"; import { createGoneModel } from "./host/gone-model.ts"; import { chatBackups } from "./chat-backups.ts";
+import { automaticBackups, recoveryCapabilityError, startupBackups } from "./automatic-recovery.ts"; import { backupsWithout, createTurnModels } from "./own-models.ts"; import { createGoneModel } from "./host/gone-model.ts"; import { chatBackups } from "./chat-backups.ts";
 import { createQuotaSwitchHost } from "./host/quota-switch.ts"; import { quotaSwitchEnabled } from "./quota-switch.ts";
 import { decodeGeneratedImage } from "./generated-image.ts";
 import { isDiskFull } from "./sqlite-rollback.ts"; import { createMcpServersHost } from "./host/mcp-servers-host.ts"; import { createLimitTakeover, signedOutStop } from "./host/limit-takeover.ts";
@@ -2204,20 +2204,8 @@ function botForThread(botId: string, threadId: string): BotRecord | null {
   return directTurnBots.get(threadId) ?? store.projectBotForTask(botId, threadId) ?? store.bot(botId);
 }
 
-/** The bot as a turn in this conversation runs it: the conversation's own AI and backups, and while a routine run works
- * here, the routine's. `routineModel` false keeps the conversation's AI, once a backup carries the run on. */
-function turnBot(botId: string, threadId: string, routineModel = true): BotRecord | null {
-  const thread = store.projectBotForTask(botId, threadId);
-  const run = thread ? activeRoutineRunForThread(threadId) : null;
-  const own = run?.botId === botId ? routines?.ownModels(run.routineId) : null;
-  if (!thread || !own) return thread;
-  return withOwnModels(thread, routineModel ? own : { fallback: own.fallback }, (instanceId) => Boolean(registry.get(instanceId)));
-}
-
-/** Whose backups a turn of this bot uses: its conversation's (see turnBot) when one is named and still here, else the bot's. */
-function backupsHolder(botId: string, threadId?: string): BotRecord | null {
-  return (threadId ? turnBot(botId, threadId) : null) ?? store.bot(botId);
-}
+const { turnBot, backupsHolder } = createTurnModels<BotRecord>({ thread: (botId, threadId) => store.projectBotForTask(botId, threadId), bot: (botId) => store.bot(botId),
+  routineRun: (threadId) => activeRoutineRunForThread(threadId), routine: (id) => routines?.listRoutines().find((routine) => routine.id === id), here: (instanceId) => Boolean(registry.get(instanceId)) });
 
 function threadBusy(botId: string, threadId: string): boolean {
   return store.taskByThread(botId, threadId)?.busy === true || directTurnDispatchClaims.has(threadId);
@@ -2619,10 +2607,7 @@ async function releaseProvider(instanceId: string): Promise<void> {
       store.patchBot(bot.id, { fallback: bot.fallback.filter((candidate) => candidate.instanceId !== instanceId) });
     }
     if (bot.modelSelection.instanceId === instanceId) store.applyModelDefault(bot.id, next);
-    for (const task of store.tasks(bot.id)) {
-      const kept = task.fallback?.filter((candidate) => candidate.instanceId !== instanceId);
-      if (kept && kept.length !== task.fallback!.length) store.patchTask(bot.id, task.threadId, { fallback: kept.length ? kept : undefined });
-    }
+    for (const [threadId, fallback] of backupsWithout(store.tasks(bot.id), (backup) => backup.instanceId === instanceId)) store.patchTask(bot.id, threadId, { fallback });
     const onIt = store.tasks(bot.id).filter((task) => task.modelSelection?.instanceId === instanceId).map((task) => task.threadId);
     if (onIt.length) store.followBotModel(bot.id, onIt);
   }

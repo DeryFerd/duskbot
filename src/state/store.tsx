@@ -411,9 +411,7 @@ export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMod
   snoozedUntil?: number | null;
   surface?: Task["surface"] | null;
   pinned?: boolean;
-  link?: string | null;
-  /** null follows the bot's backups again */
-  fallback?: Task["fallback"] | null;
+  link?: string | null; fallback?: Task["fallback"] | null;
 };
 
 function taskPatchFields(patch: TaskUpdatePatch): Partial<Task> {
@@ -424,8 +422,7 @@ function taskPatchFields(patch: TaskUpdatePatch): Partial<Task> {
     ...(snoozedUntil === undefined ? {} : { snoozedUntil: snoozedUntil ?? undefined }),
     ...(surface === undefined ? {} : { surface: surface ?? undefined, surfaceAuto: undefined }),
     ...(pinned === undefined ? {} : { pinned: pinned ? true : undefined }),
-    ...(link === undefined ? {} : { link: link ?? undefined }),
-    ...(fallback === undefined ? {} : { fallback: fallback ?? undefined }) };
+    ...(link === undefined ? {} : { link: link ?? undefined }), ...(fallback === undefined ? {} : { fallback: fallback ?? undefined }) };
 }
 
 function openedUnreadDivider(state: AppState, threadId: string, unread: boolean, messages: readonly Message[], lastReadMessageId?: string): AppState["unreadDivider"] {

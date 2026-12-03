@@ -31,7 +31,7 @@ import { EVENT_RETRY_WINDOW_MS, loadEventReceipts, MAX_EVENT_RECEIPTS, type Even
 import { attachmentPathsOf, attachmentsMalformed } from "./routine-attachments.ts";
 import { loadInstalledPackage, loadRequestReceipts, loadRoutine, loadRun } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
-import { sanitizeInput } from "./routine-input.ts"; import type { Backup } from "./own-models.ts";
+import { sanitizeInput } from "./routine-input.ts"; import { dropOwnModels, ownModelsPatch, type OwnModels, type OwnModelsInput } from "./own-models.ts";
 import { carryOn, chainReads, checksAfterChainPatch, type ChainHost } from "./routine-chain.ts";
 import type { RoutineRequestCommit, RoutineRequestCommitFor, RoutineRequestReceipt } from "./routine-request-receipt.ts";
 export type { RoutineRequestCommit, RoutineRequestReceipt } from "./routine-request-receipt.ts";
@@ -49,7 +49,7 @@ export type RoutineTarget = "bot" | "room-goal";
 export type RoutineGoalStatus = Exclude<GroupGoalRunStatus, "working">;
 
 
-export interface Routine extends RoutineQuietFields {
+export interface Routine extends RoutineQuietFields, OwnModels {
   id: string;
   name: string;
   prompt: string;
@@ -57,10 +57,6 @@ export interface Routine extends RoutineQuietFields {
   botId: string;
   groupId?: string;
   runOn: RoutineRunOn;
-  /** The AI its runs use; absent: the bot's, or the conversation's own when a run continues one. */
-  modelSelection?: Backup;
-  /** Its runs' backups; absent: the bot's (or the conversation's), empty: No backup. */
-  fallback?: Backup[];
   enabled: boolean;
   schedule: RoutineSchedule;
   durationMinutes: number;
@@ -150,17 +146,13 @@ export interface RoutineRun {
   seenAt?: number;
 }
 
-export interface RoutineInput extends RoutineQuietInput {
+export interface RoutineInput extends RoutineQuietInput, OwnModelsInput {
   name: string;
   prompt: string;
   target?: RoutineTarget;
   botId: string;
   groupId?: string | null;
   runOn?: RoutineRunOn;
-  /** null: the bot's AI again. */
-  modelSelection?: Backup | null;
-  /** null: the bot's backups again. */
-  fallback?: Backup[] | null;
   enabled?: boolean;
   schedule: RoutineScheduleInput;
   durationMinutes?: number;
@@ -358,13 +350,6 @@ export class RoutineManager {
 
   listRoutines(): Routine[] {
     return this.routines.map(routine => this.routineWithHealth(routine));
-  }
-
-  /** The AI and backups a routine chose for its runs, or null when it chose neither. */
-  ownModels(id: string): Pick<Routine, "modelSelection" | "fallback"> | null {
-    const routine = this.routines.find((candidate) => candidate.id === id);
-    if (!routine || (!routine.modelSelection && !routine.fallback)) return null;
-    return structuredClone({ modelSelection: routine.modelSelection, fallback: routine.fallback });
   }
 
   clearFrozenResultsThreads(): void {
@@ -580,9 +565,7 @@ export class RoutineManager {
       target: patch.target ?? routine.target,
       botId: patch.botId ?? routine.botId,
       groupId: Object.hasOwn(patch, "groupId") ? patch.groupId : routine.groupId,
-      runOn: patch.runOn ?? routine.runOn,
-      modelSelection: Object.hasOwn(patch, "modelSelection") ? patch.modelSelection : routine.modelSelection,
-      fallback: Object.hasOwn(patch, "fallback") ? patch.fallback : routine.fallback,
+      runOn: patch.runOn ?? routine.runOn, ...ownModelsPatch(patch, routine),
       enabled: patch.enabled ?? routine.enabled,
       schedule: patch.schedule ? mergeScheduleUpdate(routine.schedule, patch.schedule) : routine.schedule,
       durationMinutes: patch.durationMinutes ?? routine.durationMinutes,
@@ -627,9 +610,7 @@ export class RoutineManager {
       if (!clean.deliver) delete routine.deliver; if (!clean.chain) delete routine.chain; dropQuietFields(routine, clean);
       if (!clean.checks) for (const key of ["checks", "checkedAt", "checkTrouble", "wakeAt"] as const) delete routine[key];
       if (Object.hasOwn(patch, "timeoutMinutes") && patch.timeoutMinutes == null) delete routine.timeoutMinutes;
-      if (clean.catchUpMinutes === undefined) delete routine.catchUpMinutes;
-      if (!clean.modelSelection) delete routine.modelSelection;
-      if (!clean.fallback) delete routine.fallback;
+      if (clean.catchUpMinutes === undefined) delete routine.catchUpMinutes; dropOwnModels(routine, clean);
       if (patch.enabled === false) {
         for (const run of this.runs) {
           if (run.routineId !== routine.id || run.status !== "queued") continue;

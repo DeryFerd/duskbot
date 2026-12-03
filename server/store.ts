@@ -3,7 +3,7 @@ import { routineStartOf } from "../shared/routine-run.ts";
 import { chmodSync, existsSync, mkdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
 
-import { OwnedFile, writeFileAtomic } from "./atomic.ts"; import { readRegistryFile } from "./registry-file.ts"; import { saveDeferred, saveSoon } from "./save-batch.ts"; import { discardNativeLog } from "./drivers/native.ts";
+import { OwnedFile, writeFileAtomic } from "./atomic.ts"; import { readRegistryFile } from "./registry-file.ts"; import { saveDeferred, saveSoon } from "./save-batch.ts"; import { backupsWithout } from "./own-models.ts"; import { discardNativeLog } from "./drivers/native.ts";
 import { commitRegistryChange, keptRevocation, saveRegistryFor, touchesPermissions } from "./registry-save.ts";
 import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts";
 import { reorderStable } from "../shared/bot-order.ts"; import { normalizeGroupDefaultResponder } from "./group-responder.ts";
@@ -1817,10 +1817,7 @@ export class Store {
           });
         }
         const moved = task.modelSelection ? retired(task.modelSelection) : botMoved;
-        if (task.fallback?.some(retired)) {
-          const kept = task.fallback.filter(candidate => !retired(candidate));
-          taskPatch.fallback = kept.length ? kept : undefined;
-        }
+        for (const [, kept] of backupsWithout([task], retired)) taskPatch.fallback = kept;
         if (moved) {
           if (!botMoved && computer === undefined && task.surface === undefined && keepsCloud) {
             taskPatch.surface = "cloud";
