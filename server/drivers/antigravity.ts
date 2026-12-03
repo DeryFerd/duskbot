@@ -13,6 +13,7 @@ import type {
   SendTurnInput,
 } from "../contracts.ts";
 import { createAcpDriver, type AcpConfig, type AcpSupport } from "./acp/core.ts";
+import { acpModelOption, offeredModels } from "./acp/config-options.ts";
 import { AntigravityAuthController } from "./antigravity-auth.ts";
 import { ensureAntigravitySignIn } from "./antigravity-signin.ts";
 import {
@@ -56,6 +57,17 @@ export function normalizeAntigravityTurn(turn: SendTurnInput, offeredModels: rea
   return match && offeredModels.includes(match[1]) && !offeredModels.includes(match[0])
     ? { ...turn, model: match[1], variant: match[2] }
     : turn;
+}
+
+/** Google retires models per account and tier (Gemini 3.8 Flash left Antigravity on 2026-11-30), and Antigravity CLI
+ * answers `session/set_config_option` for an id it no longer offers with -32602, so a saved pick it lacks runs the
+ * account's default instead: dusk bot's catalog default when offered, else the session's own current model. */
+export function antigravityFallbackModel(sessionConfig: unknown, catalogDefault: string): string | null {
+  const offered = offeredModels(sessionConfig, "model");
+  if (catalogDefault && offered.includes(catalogDefault)) return catalogDefault;
+  const current = acpModelOption(sessionConfig, "model")?.currentValue;
+  if (current && offered.includes(current)) return current;
+  return offered[0] ?? null;
 }
 
 function advertisedModeValues(configOptions: readonly any[]): string[] | undefined {
@@ -254,6 +266,7 @@ const support: AcpSupport = {
   selectModel: { configId: "model" },
   modelVariants: true,
   normalizeSessionSelection: normalizeAntigravityTurn,
+  fallbackModel: antigravityFallbackModel,
   // Google's server reads its new-session default from this variable when present; a later switch re-fetches models.
   sessionModelEnv: "AGY_ACP_DEFAULT_MODEL",
   sessionScopedApproval: true,
