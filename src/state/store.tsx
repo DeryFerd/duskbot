@@ -1,5 +1,4 @@
 import { feature as productFeature, settingsClosed, settingsOpened, noteMessageSent, noteAcceptedMessage, noteReplyTurn, noteRoutineRun } from "@/lib/product-analytics";
-import { waitsChanged } from "@/lib/bot-follow-ups";
 import { pullSyncedPrefs } from "@/lib/synced-prefs";
 import { storeApp } from "@/lib/store-app";
 import { aiSendAllowed } from "@/lib/ai-consent-gate";
@@ -3165,7 +3164,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     handleFrame = (frame) => {
       // a preference changed at this place, maybe at another of the person's
       if ((frame as { kind: string }).kind === "ui-prefs") { void pullSyncedPrefs(); return; }
-      if ((frame as { kind: string }).kind === "waits") { waitsChanged(); return; }
       if (frame.kind === "config") bumpPeripheralVersion("config", "instances");
       else if (frame.kind === "routine" || frame.kind === "routine.deleted" || frame.kind === "routine.run") {
         bumpPeripheralVersion("routines");

@@ -1,6 +1,6 @@
 import { cloneAttachments } from "./routine-attachments.ts";
 import { cloneSchedule } from "./routine-schedules.ts";
-import type { Routine, RoutineManagerOptions, RoutineRequestOwner, RoutineRun } from "./routines.ts";
+import type { Routine, RoutineManager, RoutineManagerOptions, RoutineRequestOwner, RoutineRun, RoutineTarget } from "./routines.ts";
 
 export type ResultsThreadAllocation = { botId: string; threadId: string };
 
@@ -68,4 +68,13 @@ export function runWorksInChat(run: Pick<RoutineRun, "target" | "triggerSource" 
 /** The run worked in a conversation of its own, not one it joined, so that conversation stays the run's once it ends. */
 export function ranApart(run: Pick<RoutineRun, "threadId" | "resultsThreadId" | "sourceThreadId">): boolean {
   return Boolean(run.threadId) && run.threadId !== run.resultsThreadId && run.threadId !== run.sourceThreadId;
+}
+
+export function missingTargetMessage(target: RoutineTarget): string {
+  return target === "room-goal" ? "The assigned room or coordinator no longer exists" : "The assigned bot no longer exists";
+}
+
+/** The routine runs when a usage limit resets: a continuation of the person's own work, not an automation. */
+export function limitResetRoutineOf(routines: Pick<RoutineManager, "listRoutines"> | null | undefined, routineId: string | undefined): boolean {
+  return Boolean(routineId && routines?.listRoutines().some((routine) => routine.id === routineId && routine.schedule.type === "limit_reset"));
 }

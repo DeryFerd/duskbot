@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 import type { BotWaitView } from "../../shared/waits";
+import { listenLiveFrames } from "./live-events";
 import type { RoutineRun } from "./routines";
 import { api } from "@/state/store";
 
@@ -28,15 +29,18 @@ function load(): Promise<void> {
   return loading;
 }
 
-/** The server said the open waits changed. */
-export function waitsChanged(): void {
-  if (listeners.size) void load();
-}
+let unlisten: (() => void) | null = null;
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
-  if (listeners.size === 1) void load();
-  return () => { listeners.delete(listener); };
+  if (listeners.size === 1) {
+    unlisten = listenLiveFrames({ onFrame: (frame) => { if ((frame as { kind: string }).kind === "waits") void load(); }, onMissedFrames: () => void load() });
+    void load();
+  }
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) { unlisten?.(); unlisten = null; }
+  };
 };
 const current = () => waits;
 
