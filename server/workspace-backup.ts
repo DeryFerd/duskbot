@@ -13,6 +13,7 @@ import { backup, DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
 import { Worker } from "node:worker_threads";
 import { writeFileAtomic } from "./atomic.ts";
+import { cleanUp, clearPreparation, removeTree } from "./workspace-backup-cleanup.ts";
 import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../shared/workspace-backup-client.ts";
 import { INSTRUCTION_FILE, restorePaths, validRelative } from "./workspace-backup-paths.ts";
 import { ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, liveDataEnginePath, managedTaskSkillLink, portableWorkspaceConfig, redownloadedModelPath, redownloadedOrgLibraryPath, restoredWorkspaceConfig } from "./workspace-backup-policy.ts";
@@ -136,27 +137,6 @@ function newJob(dataDir: string, id: string = randomUUID()): { id: string; direc
   const directory = jobPath(dataDir, id);
   mkdirSync(directory, { mode: 0o700 });
   return { id, directory };
-}
-// Windows: the native rmSync of Electron 43's Node fails with ENOTEMPTY, EBUSY or EPERM while another process
-// (antivirus, the search indexer) still holds a file it just watched being written, which is right after a staging or restore.
-function removeTree(path: string): void {
-  rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-}
-/** Cleanup after work that already failed or finished: it never replaces that outcome, and what stays is reclaimed with its job. */
-function cleanUp(path: string): void {
-  try { removeTree(path); }
-  catch (error) { console.warn(`[workspace-backup] left ${path} to remove later: ${error instanceof Error ? error.message : String(error)}`); }
-}
-/** A restore's earlier preparation goes, or is moved aside within its job when it cannot be removed yet. */
-function clearPreparation(job: string): void {
-  for (const name of readdirSync(job)) if (name.startsWith("apply-stale-")) cleanUp(join(job, name));
-  const apply = join(job, "apply");
-  if (!entryExists(apply)) return;
-  try { removeTree(apply); }
-  catch (error) {
-    console.warn(`[workspace-backup] moved ${apply} aside: ${error instanceof Error ? error.message : String(error)}`);
-    renameSync(apply, join(job, `apply-stale-${randomUUID()}`));
-  }
 }
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -318,10 +298,7 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
     return result;
   } finally {
     await worker?.terminate();
-    if (!completed && entryExists(join(dataDir, ".backups", jobId))) {
-      try { removeWorkspaceBackupJob(dataDir, jobId); }
-      catch (error) { console.warn(`[workspace-backup] left job ${jobId} to remove later: ${error instanceof Error ? error.message : String(error)}`); }
-    }
+    if (!completed && entryExists(join(dataDir, ".backups", jobId))) cleanUp(join(dataDir, ".backups", jobId), () => removeWorkspaceBackupJob(dataDir, jobId));
   }
 }
 
