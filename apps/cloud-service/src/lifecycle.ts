@@ -220,7 +220,14 @@ export function createLifecycle(deps: LifecycleDeps) {
   const rails = deps.rails ?? DEFAULT_RAILS;
   const pool = () => deps.starts?.view() ?? { used: { minute: 0, hour: 0, day: 0 }, blockedUntil: null };
   const egress = createEgressGuard({ provider, now, save: c => deps.save(c), log: (c, action, reason, detail) => log(c, action, "reconciler", reason, detail),
-    alert: (_c, text) => console.warn(`managed: ALERT ${text}`) });
+    alert: (_c, text) => console.warn(`managed: ALERT ${text}`),
+    // an export pass holds them the way an ended plan does; a plan that really ended keeps its own hold
+    routines: async (c, held) => {
+      if (!held && (!deps.entitlement(c).active || state(c).endedAt !== null)) return true;
+      if (!c.origin || !deps.home.plan) return false;
+      await deps.home.plan(homeOrigin(c), secret(c), { cancelled: held });
+      return true;
+    } });
   /** the home's power memory (its starts, stops, failed starts and activity), checked on every read */
   function memory(c: StoredCloud): PowerMemory {
     const b = state(c), m = b.power ?? freshMemory(now());
@@ -990,8 +997,8 @@ export function createLifecycle(deps: LifecycleDeps) {
 
     const up = s.state === "running";
     if (s.state === "error") { await start(c, "recover", () => provider.power(c.serverId!, "on")).catch(() => {}); b.wakeStartedAt = now(); log(c, "resume", "reconciler", "provider_error"); deps.save(c); return; }
-    if (s.state === "stopped" && egress.paused(c)) {
-      // paused for its upload: no wake of any kind until the month ends
+    if (s.state === "stopped" && (egress.paused(c) || egress.blocked(c) && c.wantPower !== "on")) {
+      // paused for its upload: no wake until the month ends but its owner's export (an export pass)
       if (c.status !== "sleeping" || b.stayReason !== "egress_paused") { c.status = "sleeping"; b.stayReason = "egress_paused"; deps.save(c); }
       await retiredStep(c);
       return;
@@ -1166,7 +1173,7 @@ export function createLifecycle(deps: LifecycleDeps) {
   /** only a paid, unsuspended home that is up or idle-asleep: never one stopped for its plan, an operator or a delete */
   function edgeWakeable(c: StoredCloud): boolean {
     return (c.status === "running" || c.status === "sleeping") && !c.ended && c.suspended === null && (c.destroyAt === null || c.destroyAt > now())
-      && deps.entitlement(c).active && !egress.paused(c) && !(state(c).deleteRequest?.confirmedAt && state(c).deleteRequest?.cancelledAt === null) && state(c).deletion === null;
+      && deps.entitlement(c).active && !egress.blocked(c) && !(state(c).deleteRequest?.confirmedAt && state(c).deleteRequest?.cancelledAt === null) && state(c).deletion === null;
   }
   return {
     redeemClaim,
@@ -1224,6 +1231,22 @@ export function createLifecycle(deps: LifecycleDeps) {
       if (stale) deps.save(c);
     },
     egress: (c: StoredCloud) => egress.view(c),
+    /** the operator's "allow `gb` more this month" */
+    egressAllow(c: StoredCloud, gb: number, who: string) {
+      const answer = egress.allow(c, gb);
+      log(c, "egress_allowed", "operator", "allowance", { gb, who, extraGb: answer.extraGb, lifted: answer.lifted });
+      if (answer.lifted && state(c).stayReason === "egress_paused") { state(c).stayReason = null; deps.save(c); }
+      return answer;
+    },
+    /** its owner takes their bots home from a home paused for its upload: woken once at full speed, sized by its last backup */
+    exportWake(c: StoredCloud): { state: "waking" | "awake" } | { refused: "not_paused" | "spent" } {
+      const pass = egress.exportPass(c, state(c).backups.at(-1)?.bytes ?? 0);
+      if ("refused" in pass) return pass;
+      if (c.status === "running" && state(c).wakeStartedAt === null) return { state: "awake" };
+      if (pass.started) log(c, "wake_asked", "owner", "export");
+      c.wantPower = "on"; c.wakeRequestedAt = now(); c.nextAttemptAt = 0; state(c).wakeBy = null; deps.save(c);
+      return { state: "waking" };
+    },
     verdict: (c: StoredCloud) => verdictFor(c),
     /** its data is still kept: within retention, with no deletion under way */
     revivable(c: StoredCloud) {

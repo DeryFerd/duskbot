@@ -363,7 +363,7 @@ export interface CloudAccountClient {
   setWaking(on: boolean): void;
   /** My Cloud's one-time code, or (`cloudId`) another Cloud of the person's own that the verified session lists, its
    * grant for that Cloud's own address only. Rejects with `gone: true` once that Cloud is no longer theirs. */
-  pairHome(cloudId?: string | null): Promise<import("./cloud-home.mjs").CloudHomeGrant>;
+  pairHome(cloudId?: string | null, options?: { purpose?: "export" }): Promise<import("./cloud-home.mjs").CloudHomeGrant>;
   /** `origin` is a Cloud the person owns (My Cloud or another of theirs), by the verified session only. */
   /** Main only: the account token while signed in, for its usage reports to the same origin. */
   eventToken(): string | null;

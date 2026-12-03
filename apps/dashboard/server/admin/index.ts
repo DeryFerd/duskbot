@@ -98,6 +98,7 @@ const APP_NAMES = EVENT_NAMES.filter(name => EVENTS[name].source === "app" || na
 const REALTIME_TTL_MS = 4_000;
 /** how long past its freshness a kept read is still answered at once while a new one is computed behind it */
 const STALE_MS = 12 * 60 * 60_000;
+const EGRESS_ALLOW_MAX_GB = 100;
 const SUBSCRIBER_EVENTS = ["app_messages", "app_open"];
 const bundleLabel = (id: string | null | undefined) => BILLING_CONFIG.bundles.find(bundle => bundle.id === id)?.label.toLowerCase() ?? (id ? "custom" : null);
 const RETRY_SETUP_REFUSED: Record<RetrySetupRefusal, string> = {
@@ -292,6 +293,7 @@ export function createAdmin(options: AdminOptions) {
         endTrial: managed && !!billing.endTrials && !!billing.clouds.managed?.endTrial && usable,
         updateNow: updateTo !== null && !!billing.clouds.managed?.updateNow,
         retrySetup: managed && !!billing.clouds.retrySetup && usable && c.status === "error" && c.setupStep !== null && c.suspended === null,
+        egressAllow: managed && usable && !!billing.clouds.managed?.egressAllow && (view.egress?.state === "slowed" || view.egress?.state === "paused"),
         reopen: !!billing.clouds.reopen && !!c.ended && !c.review && c.suspended === null && !["destroyed", "destroying"].includes(c.status) && !(c.destroyAt !== null && c.destroyAt <= now()),
       },
       reopenedUntil: c.reopenedUntil ?? null, updateTo,
@@ -528,6 +530,14 @@ export function createAdmin(options: AdminOptions) {
       if ("refused" in answer) throw new AdminError(409, answer.refused, "No newer home release can install on this cloud.");
       void billing.clouds.reconcile().catch(() => {});
       return { cloud: cloudRow(cloud, emailMap()), version: answer.queued };
+    }
+    if (key === "egressAllow") {
+      const gb = input.gb;
+      if (typeof gb !== "number" || !Number.isInteger(gb) || gb < 1 || gb > EGRESS_ALLOW_MAX_GB) throw new AdminError(400, "invalid_request", `Pick 1 to ${EGRESS_ALLOW_MAX_GB} GB.`);
+      const answer = billing.clouds.managed!.egressAllow!(cloud, gb, owner.id);
+      await audit(owner.id, "cloud.egress_allow", cloud.id, { ok: true, gb, extraGb: answer.extraGb, lifted: answer.lifted, from: row.egress?.state ?? null });
+      if (answer.lifted) void billing.clouds.reconcile().catch(() => {});
+      return { cloud: cloudRow(cloud, emailMap()), extraGb: answer.extraGb, lifted: answer.lifted };
     }
     if (key === "retrySetup") {
       const answer = billing.clouds.retrySetup!(cloud.id, "admin_panel");
@@ -850,7 +860,7 @@ export function createAdmin(options: AdminOptions) {
         await audit(owner.id, "revenue.sync", null, result);
         return send(result);
       }
-      const action = /^\/clouds\/(c[0-9a-f]{24})\/(pause|resume|delete|end-trial|update-now|retry-setup|reopen)$/.exec(route);
+      const action = /^\/clouds\/(c[0-9a-f]{24})\/(pause|resume|delete|end-trial|update-now|retry-setup|reopen|egress-allow)$/.exec(route);
       if (action) return send(await cloudAction(owner, action[1]!, action[2]!, options.bodyObject(await options.readBody(req))));
     }
     throw new AdminError(404, "not_found", "Route not found.");
