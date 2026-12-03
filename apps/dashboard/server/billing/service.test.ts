@@ -887,6 +887,50 @@ describe("free trial", () => {
     time += 3 * day; deliver(provider.expire(sub.providerSubscriptionId!));
     expect(store.state.subscriptions[0].status).toBe("ended");
   });
+  /** dodo's answer to renewal turned off inside the trial: the subscription cancelled at once, its webhook landing before the PATCH returns */
+  const cancelledAtOnce = (providerId: string) => {
+    const row = provider.subscriptions.get(providerId)!;
+    return signed("subscription.cancelled", { subscription_id: providerId, customer: { customer_id: row.customerId }, metadata: { checkoutId: row.input.checkoutId, accountId: row.input.accountId },
+      product_id: row.input.cart[0].productId, addons: row.input.cart[0].addons.map(addon => ({ addon_id: addon.addonId, quantity: addon.quantity })),
+      next_billing_date: new Date(row.nextBillingAt).toISOString(), cancel_at_next_billing_date: false, status: "cancelled" }, `cancel_${providerId}`);
+  };
+  it("a trial the provider cancels at once on a cancel keeps running to the trial's end, then ends with the usual grace", async () => {
+    const { sub } = await buy(desktopOnly());
+    const trialEnd = sub.trialEndsAt!;
+    const patch = provider.cancelAtPeriodEnd;
+    provider.cancelAtPeriodEnd = async (id, cancel) => { await patch(id, cancel); const event = cancelledAtOnce(id); service.handleWebhook(event.headers, event.body); };
+    time += day;
+    await service.cancel(owner, sub.id, { answer: "price" });
+    expect(store.state.subscriptions[0]).toMatchObject({ status: "active", cancelAtPeriodEnd: true, currentPeriodEnd: trialEnd, providerEndedAt: time });
+    expect(clouds.end).not.toHaveBeenCalled();
+    expect(clouds.get(sub.cloudId!)).toMatchObject({ destroyAt: trialEnd + 30 * day });
+    expect(clouds.get(sub.cloudId!)?.ended).toBeFalsy();
+    expect(service.subscriptions(owner.id)[0]).toMatchObject({ status: "active", cancelAtPeriodEnd: true, trialEndsAt: trialEnd });
+    expect(store.state.retention!.filter(row => row.subscriptionId === sub.id && row.outcome === "cancelled")).toHaveLength(1);
+    // resuming can't bring back a subscription the provider already ended
+    await expect(service.keep(owner, sub.id)).rejects.toMatchObject({ code: "not_subscribed" });
+    service.dunning();
+    expect(store.state.subscriptions[0].status).toBe("active");
+    time = trialEnd; service.dunning();
+    expect(store.state.subscriptions[0].status).toBe("ended");
+    expect(clouds.end).toHaveBeenLastCalledWith(sub.cloudId, trialEnd + 30 * day);
+    expect(store.state.invoices.every(invoice => invoice.amountCents === 0)).toBe(true);
+    expect(provider.cancelNowCalls).toEqual([]);
+  });
+  it("the provider's cancel event arriving after the cancel also keeps the trial", async () => {
+    const { sub } = await buy(desktopOnly());
+    await service.cancel(owner, sub.id);
+    const event = cancelledAtOnce(sub.providerSubscriptionId!); service.handleWebhook(event.headers, event.body);
+    expect(store.state.subscriptions[0]).toMatchObject({ status: "active", cancelAtPeriodEnd: true });
+    expect(clouds.end).not.toHaveBeenCalled();
+  });
+  it("ending a trial now still ends it at once", async () => {
+    const { sub } = await buy(desktopOnly());
+    await service.endNow(owner, sub.id);
+    expect(provider.cancelNowCalls).toEqual([sub.providerSubscriptionId]);
+    expect(store.state.subscriptions[0].status).toBe("ended");
+    expect(clouds.end).toHaveBeenLastCalledWith(sub.cloudId, time + 30 * day);
+  });
 });
 
 describe("plan switching", () => {

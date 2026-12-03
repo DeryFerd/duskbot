@@ -283,6 +283,34 @@ it("renewing before the end of retention brings the home back without losing any
   expect(f.api.deletes()).toHaveLength(0);
 });
 
+it("an operator's reopen runs an ended plan's home for its days with no plan, then ends it again with a fresh final backup; never once it is deleted", async () => {
+  const f = await homeFixture();
+  const { c, sub } = await f.paid();
+  // a trial cancelled before its end, ended at once: the subscription ended, its period end still ahead
+  sub.status = "ended"; sub.currentPeriodEnd = f.now() + 2 * DAY_MS; sub.lastEventAt = f.now();
+  f.service.end(c.id, f.now() + 30 * DAY_MS);
+  await f.settle(c, c => c.status === "stopped");
+  expect(c.ended).toBe(true);
+  f.advance(DAY_MS);
+  const until = f.now() + 3 * DAY_MS;
+  expect(entitlementOf(f.subscriptions, c, f.now())).toMatchObject({ active: false });
+  expect(f.service.reopen!(c.id, until, until + 30 * DAY_MS)).toBe(true);
+  expect(entitlementOf(f.subscriptions, c, f.now())).toMatchObject({ active: true });
+  await f.settle(c, c => c.status === "running");
+  expect(c.ended).toBeFalsy();
+  expect(f.notices.map(n => n.kind)).toContain("resumed");
+  expect(f.service.reopen!(c.id, until, until + 30 * DAY_MS)).toBe(false);
+  // at the reopen's end it is ended again, with a final backup taken after the days it ran
+  f.advance(3 * DAY_MS);
+  await f.settle(c, c => c.status === "stopped" && !!c.managed!.backups.at(-1) && c.managed!.backups.at(-1)!.snapshotAt >= until, 30, 10 * 60_000);
+  expect(c).toMatchObject({ ended: true, endedAt: until, destroyAt: until + 30 * DAY_MS });
+  expect(entitlementOf(f.subscriptions, c, f.now())).toMatchObject({ active: false });
+  expect(f.api.deletes()).toHaveLength(0);
+  f.advance(31 * DAY_MS);
+  await f.settle(c, c => c.status === "destroyed", 40);
+  expect(f.service.reopen!(c.id, f.now() + DAY_MS, f.now() + 31 * DAY_MS)).toBe(false);
+});
+
 it("a home brought back from its archive skips the setup package, which its newer omb-home refuses as older", async () => {
   const f = await homeFixture();
   const { c, sub } = await f.paid();

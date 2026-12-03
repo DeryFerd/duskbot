@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import type { createAuth } from "../auth/index.ts";
 import type { createBilling } from "../billing/index.ts";
-import { BILLING_CONFIG, MANAGED_REGION, regionLabel as labelOfRegion } from "../billing/plans.ts";
+import { BILLING_CONFIG, MANAGED_REGION, REOPEN_DEFAULT_DAYS, REOPEN_MAX_DAYS, regionLabel as labelOfRegion } from "../billing/plans.ts";
 import type { StoredCloud } from "../clouds/types.ts";
 import type { RetrySetupRefusal } from "../clouds/managed.ts";
 import type { StoredWorkspace } from "../store.ts";
@@ -290,7 +290,9 @@ export function createAdmin(options: AdminOptions) {
         delete: managed && !!c.ended && c.status !== "destroyed" && c.status !== "destroying",
         endTrial: managed && !!billing.endTrials && !!billing.clouds.managed?.endTrial && usable,
         retrySetup: managed && !!billing.clouds.retrySetup && usable && c.status === "error" && c.setupStep !== null && c.suspended === null,
+        reopen: !!billing.clouds.reopen && !!c.ended && !c.review && c.suspended === null && !["destroyed", "destroying"].includes(c.status) && !(c.destroyAt !== null && c.destroyAt <= now()),
       },
+      reopenedUntil: c.reopenedUntil ?? null,
     };
   }
   const emailMap = () => new Map(directory().accounts.map(account => [account.id, account.email]));
@@ -523,6 +525,18 @@ export function createAdmin(options: AdminOptions) {
       await audit(owner.id, "cloud.retry_setup", cloud.id, "refused" in answer ? { ok: false, code: answer.refused } : { ok: true, already: answer.already });
       if ("refused" in answer) throw new AdminError(409, answer.refused, RETRY_SETUP_REFUSED[answer.refused]);
       return { cloud: cloudRow(cloud, emailMap()), already: answer.already };
+    }
+    if (key === "reopen") {
+      const days = input.days === undefined ? REOPEN_DEFAULT_DAYS : input.days;
+      if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > REOPEN_MAX_DAYS) throw new AdminError(400, "invalid_request", `Pick 1 to ${REOPEN_MAX_DAYS} days.`);
+      let answer: { until: number; destroyAt: number | null };
+      try { answer = billing.operatorReopen(cloud, days); }
+      catch (error) {
+        await audit(owner.id, "cloud.reopen", cloud.id, { ok: false, days, code: (error as { code?: string }).code ?? "failed" });
+        throw new AdminError(409, "not_available", "This cloud can't reopen: its data is being deleted or it was suspended.");
+      }
+      await audit(owner.id, "cloud.reopen", cloud.id, { ok: true, days, until: answer.until, from: row.status });
+      return { cloud: cloudRow(cloud, emailMap()), until: answer.until };
     }
     if (key === "endTrial") {
       // the same early settle as POST /v1/billing/ops/clouds/<id>/end-trial, from the panel instead of the ops token
@@ -827,7 +841,7 @@ export function createAdmin(options: AdminOptions) {
         await audit(owner.id, "revenue.sync", null, result);
         return send(result);
       }
-      const action = /^\/clouds\/(c[0-9a-f]{24})\/(pause|resume|delete|end-trial|retry-setup)$/.exec(route);
+      const action = /^\/clouds\/(c[0-9a-f]{24})\/(pause|resume|delete|end-trial|retry-setup|reopen)$/.exec(route);
       if (action) return send(await cloudAction(owner, action[1]!, action[2]!, options.bodyObject(await options.readBody(req))));
     }
     throw new AdminError(404, "not_found", "Route not found.");

@@ -256,10 +256,16 @@ export function createCloudsService(options: CloudsServiceOptions): CloudsServic
     catch (error) { console.warn(`clouds: the entitlement push to ${c.id} failed (${homeFailure(error)}); it is tried again`); }
   }
   function succeeded(c: StoredCloud) { c.attempts = 0; c.nextAttemptAt = 0; c.poolFullSince = undefined; c.error = null; save(c); }
+  /** a cloud past the time its plan (or an operator's reopen) paid it to: ended from then */
+  function lapse(c: StoredCloud) {
+    if (c.ended || c.endsAt === undefined || c.endsAt > now()) return;
+    c.endedAt = c.endsAt; delete c.endsAt; delete c.reopenedUntil; c.ended = true; c.wantPower = "off"; save(c);
+  }
   async function reconcileCloud(c: StoredCloud) {
     // any backend, an older record's included: never the generic lifecycle, which could destroy its machine
     if (c.backend) {
       if (!managed) { if (c.error !== "Managed clouds are not configured.") { c.error = "Managed clouds are not configured."; save(c); } return; }
+      if (c.reopenedUntil !== undefined) lapse(c);
       await managed.reconcile(c);
       if (c.status === "running" || c.status === "sleeping") succeeded(c);
       return;
@@ -276,7 +282,7 @@ export function createCloudsService(options: CloudsServiceOptions): CloudsServic
       succeeded(c); return;
     }
     if (c.status === "destroyed") return;
-    if (!c.ended && c.endsAt !== undefined && c.endsAt <= now()) { c.endedAt = c.endsAt; delete c.endsAt; c.ended = true; c.wantPower = "off"; save(c); }
+    lapse(c);
     if (c.ended && c.status === "provisioning") {
       if (!c.serverId) c.serverId = (await provider.find(c.id))?.id ?? null;
       if (c.serverId) await provider.power(c.serverId, "off");
@@ -398,12 +404,22 @@ export function createCloudsService(options: CloudsServiceOptions): CloudsServic
     cancelDestroy(id) { const c = requireCloud(id); if (c.status === "destroyed" || c.status === "destroying" || c.ended || c.paymentProblem || c.destroyAt !== null && c.destroyAt <= now()) return; c.destroyAt = null; save(c); },
     end(id, at, from) { const c = requireCloud(id); if (c.status === "destroyed" || c.review) return;
       if (from !== undefined && from > now() && !c.ended) { c.endsAt = c.endsAt === undefined ? from : Math.min(c.endsAt, from); c.destroyAt = c.destroyAt === null ? at : Math.min(c.destroyAt, at); save(c); return; }
-      delete c.endsAt; if (!c.ended) c.endedAt = now(); c.ended = true; c.wantPower = "off"; c.destroyAt = c.destroyAt === null ? at : Math.min(c.destroyAt, at); c.nextAttemptAt = 0; save(c); kick(); },
+      delete c.endsAt; delete c.reopenedUntil; if (!c.ended) c.endedAt = now(); c.ended = true; c.wantPower = "off"; c.destroyAt = c.destroyAt === null ? at : Math.min(c.destroyAt, at); c.nextAttemptAt = 0; save(c); kick(); },
+    reopen(id, until, destroyAt) {
+      const c = get(id);
+      if (!c?.ended || c.status === "destroyed" || c.status === "destroying" || c.suspended !== null || c.review || until <= now() || c.destroyAt !== null && c.destroyAt <= now()) return false;
+      if (c.backend && !managed?.revivable(c)) return false;
+      delete c.ended; delete c.endedAt; c.endsAt = until; c.reopenedUntil = until;
+      c.destroyAt = Math.max(c.destroyAt ?? 0, destroyAt); c.wantPower = "on"; c.attempts = 0; c.nextAttemptAt = 0; c.error = null;
+      save(c);
+      if (c.backend) hurry(c.id); else kick();
+      return true;
+    },
     abandon(id) { const c = requireCloud(id); if (c.status === "checkout") { c.status = "destroyed"; save(c); } },
     movable(id, plan) { const c = get(id); return !!c && movable(c, plan); },
     revivable(id, plan) {
       const c = get(id);
-      if (!c?.ended || c.status === "destroyed" || c.status === "destroying" || c.suspended !== null || c.placement !== plan.placement) return false;
+      if (!c || !c.ended && c.reopenedUntil === undefined || c.status === "destroyed" || c.status === "destroying" || c.suspended !== null || c.placement !== plan.placement) return false;
       if (c.backend) return !!managed && managed.kinds.includes(plan.kind) && managed.revivable(c);
       return !managed?.kinds.includes(plan.kind) && (c.destroyAt === null || c.destroyAt > now());
     },
@@ -411,7 +427,7 @@ export function createCloudsService(options: CloudsServiceOptions): CloudsServic
       const c = get(id);
       if (!c || !service.revivable(id, plan)) return false;
       applyPlan(c, plan);
-      c.subscriptionId = subscriptionId; delete c.ended; delete c.endedAt; delete c.endsAt;
+      c.subscriptionId = subscriptionId; delete c.ended; delete c.endedAt; delete c.endsAt; delete c.reopenedUntil;
       c.destroyAt = null; c.wantPower = "on"; c.paymentProblem = false; c.hidden = false; c.revivedAt = now();
       c.attempts = 0; c.nextAttemptAt = 0; c.error = null;
       if (!c.backend && c.setupStep !== null && c.status === "stopped") c.status = "provisioning";

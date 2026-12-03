@@ -114,7 +114,7 @@ describe("admin panel api", () => {
         expect((await refused.json() as { code: string }).code).toBe("not_admin");
         expect((await call(path, { cookie: admin })).status, path).toBe(200);
       }
-      for (const action of ["pause", "resume", "delete", "end-trial", "retry-setup"]) {
+      for (const action of ["pause", "resume", "delete", "end-trial", "retry-setup", "reopen"]) {
         const path = `/v1/admin/clouds/${cloudId}/${action}`;
         expect((await call(path, { body: { confirm: cloudId } })).status, path).toBe(401);
         expect((await call(path, { body: { confirm: cloudId }, cookie: other })).status, path).toBe(403);
@@ -250,6 +250,54 @@ describe("admin panel api", () => {
     const audit = await (await call("/v1/admin/audit", { cookie: admin })).json() as { entries: Array<{ action: string; target: string; actorEmail: string; detail: { ok: boolean } }> };
     expect(audit.entries.map(entry => entry.action)).toEqual(["cloud.resume", "cloud.pause"]);
     expect(audit.entries.every(entry => entry.target === cloudId && entry.actorEmail === ADMIN && entry.detail.ok)).toBe(true);
+  });
+
+  it("reopens an ended cloud for the chosen days at no charge, powers it on, ends it again after them, and never a destroyed one", async () => {
+    let admin = await login(ADMIN);
+    await login(OTHER);
+    const cloudId = await grantCloud(OTHER);
+    const owner = app.auth.accountByEmail(OTHER)!, cloud = app.billing.clouds.get(cloudId)!;
+    const reopen = (body: Record<string, unknown>) => call(`/v1/admin/clouds/${cloudId}/reopen`, { body, cookie: admin });
+    // a running cloud has nothing to reopen
+    expect((await reopen({ confirm: cloudId })).status).toBe(409);
+    await app.billing.service.endNow({ id: owner.id, email: owner.email }, cloud.subscriptionId!);
+    for (let n = 0; n < 4; n++) await app.billing.clouds.reconcile();
+    expect(cloud).toMatchObject({ ended: true, status: "stopped" });
+    const billingBefore = JSON.stringify({ subscriptions: app.billing.store.state.subscriptions, invoices: app.billing.store.state.invoices, checkouts: app.billing.store.state.checkouts });
+    const listed = await (await call("/v1/admin/clouds?status=all", { cookie: admin })).json() as { clouds: Array<{ id: string; actions: { reopen: boolean } }> };
+    expect(listed.clouds.find(row => row.id === cloudId)!.actions.reopen).toBe(true);
+
+    const missing = await reopen({});
+    expect(missing.status).toBe(400); expect((await missing.json() as { code: string }).code).toBe("confirm_required");
+    for (const days of [0, 15, 2.5, "3"]) expect((await reopen({ confirm: cloudId, days })).status, String(days)).toBe(400);
+    expect(cloud.ended).toBe(true);
+
+    time += 1000;
+    const opened = await reopen({ confirm: cloud.name, days: 2 });
+    expect(opened.status).toBe(200);
+    const until = time + 2 * DAY;
+    expect(await opened.json()).toMatchObject({ until, cloud: { ended: false, reopenedUntil: until, destroyAt: until + 30 * DAY } });
+    for (let n = 0; n < 4; n++) await app.billing.clouds.reconcile();
+    expect(cloud).toMatchObject({ status: "running", wantPower: "on", reopenedUntil: until });
+    expect(cloud.ended).toBeFalsy();
+    // nothing was billed, granted or changed in billing
+    expect(JSON.stringify({ subscriptions: app.billing.store.state.subscriptions, invoices: app.billing.store.state.invoices, checkouts: app.billing.store.state.checkouts })).toBe(billingBefore);
+    expect((await reopen({ confirm: cloudId })).status).toBe(409);
+
+    time = until - 1000; await app.billing.clouds.reconcile();
+    expect(cloud.status).toBe("running");
+    time = until; for (let n = 0; n < 4; n++) await app.billing.clouds.reconcile();
+    expect(cloud).toMatchObject({ ended: true, endedAt: until, status: "stopped", wantPower: "off", destroyAt: until + 30 * DAY });
+    expect(cloud.reopenedUntil).toBeUndefined();
+
+    time = until + 30 * DAY; for (let n = 0; n < 4; n++) await app.billing.clouds.reconcile();
+    expect(cloud.status).toBe("destroyed");
+    admin = await login(ADMIN);
+    const refused = await reopen({ confirm: cloudId });
+    expect(refused.status).toBe(409); expect((await refused.json() as { code: string }).code).toBe("not_available");
+    expect(app.billing.clouds.reopen!(cloudId, time + DAY, time + 31 * DAY)).toBe(false);
+    const audit = await (await call("/v1/admin/audit", { cookie: admin })).json() as { entries: Array<{ action: string; target: string; actorEmail: string; detail: { ok: boolean; days?: number } }> };
+    expect(audit.entries.filter(entry => entry.action === "cloud.reopen")).toEqual([expect.objectContaining({ target: cloudId, actorEmail: ADMIN, detail: expect.objectContaining({ ok: true, days: 2, until }) })]);
   });
 
   it("lists users with plan, clouds and devices, and shows one user's timeline", async () => {
