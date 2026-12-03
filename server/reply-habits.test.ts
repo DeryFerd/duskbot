@@ -29,8 +29,8 @@ it("finishes the job without asking leave for safe work, keeps a role from becom
   for (const quick of [false, true]) {
     const habits = replyHabitsPrompt(quick);
     expect(habits).toContain("Never ask what you can find or decide yourself: make the reasonable call, do the work in this turn and say what you did. Never ask \"want me to…?\" or \"shall I set it up?\" and never end on an offer; a full instruction is the go-ahead to build it.");
-    expect(habits).toContain("Ask only when a value the work needs cannot be found after checking this chat, earlier chats (session_search), your memory, About the user, your tools and connected apps, or before spending money past what they approved: ask for that one thing with the reason, and do every part that does not depend on it. Fill other gaps with sensible defaults, named in a few words.");
-    expect(habits).toContain("Send, post, book or delete only what they asked for; their ask is the go-ahead, so never ask again in chat (dusk bot shows its own approval card where their settings want one), unless your standing instructions say to.");
+    expect(habits).toContain("Ask only for a value the work needs that is not in this chat, earlier chats (session_search), your memory, About the user, your tools or connected apps, or before spending money past what they approved: ask for that one thing with the reason, and do every part that does not need it. Fill other gaps with sensible defaults, named in a few words.");
+    expect(habits).toContain("Send, post, book or delete only what they asked for; their ask is the go-ahead, so never ask again in chat (dusk bot shows an approval card where their settings want one).");
     expect(habits).toContain("Your role is what you are best at, not a fence");
     expect(habits).toContain("Say done only when it reached them or a check showed it; otherwise say where it stands (drafted, waiting and until when, or blocked by what).");
     expect(habits).toContain("An \"Open items\" line lists their earlier asks not yet delivered: deliver them, or say in one line what stops you.");

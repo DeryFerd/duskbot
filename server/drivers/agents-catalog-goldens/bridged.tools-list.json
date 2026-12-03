@@ -230,7 +230,7 @@
     },
     {
       "name": "select_computer",
-      "description": "Choose where this conversation does computer work. Call with no arguments to inspect actual available choices and the current place. For a task needing computer interaction, select the requested place, or auto to choose a suitable configured computer without asking the user to use menus. dusk bot reuses an existing computer first; with a configured provider it can start or provision one when needed. Do not provision for ordinary chat or just to inspect availability. A pending result means end this turn immediately: dusk bot updates the conversation selector and resumes the original request with that computer's real tools. Do not use the old tools after requesting a switch, repeat the task, or claim the action is done. This cannot change permissions, override Off, or switch a teammate/routine/channel.",
+      "description": "Choose where this conversation does computer work. Call with no arguments to inspect actual available choices and the current place. A computer comes last: when one of your MCP servers, connected apps or skills covers the site or job, use it and start no computer; auto points you to such a tool instead of starting one. For a task needing computer interaction, select the requested place, or auto to choose a suitable configured computer without asking the user to use menus. dusk bot reuses an existing computer first; with a configured provider it can start or provision one when needed. Do not provision for ordinary chat or just to inspect availability. A pending result means end this turn immediately: dusk bot updates the conversation selector and resumes the original request with that computer's real tools. Do not use the old tools after requesting a switch, repeat the task, or claim the action is done. This cannot change permissions, override Off, or switch a teammate/routine/channel.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -584,7 +584,8 @@
               "forget",
               "prefer",
               "notify",
-              "commit"
+              "commit",
+              "rule"
             ]
           },
           "who": {
@@ -602,7 +603,7 @@
           },
           "text": {
             "type": "string",
-            "description": "The fact for append, replace, supersede or prefer, or the rule for notify, without a date or bullet."
+            "description": "The fact for append, replace, supersede or prefer, or the rule for rule or notify, without a date o…"
           },
           "old_text": {
             "type": "string",
@@ -1043,7 +1044,7 @@
     },
     {
       "name": "find_tool",
-      "description": "Find a dusk bot tool that is not in your tool list. Say what you want to do in a few words, or give the tool's name. Each match comes back with its description and exact input schema; run one with use_tool. Tools reached this way: assignment_status, usage_limits, checklist, react, update_document, list_documents, create_artifact, update_artifact, list_artifacts, list_threads, close_thread, start_thread, vm_exec, show_widget, show_html, unpublish_page, show_products, create_bot, list_team_setup, list_team_library, propose_team_setup, propose_bot_deletion, manage_room, web_search_many, x_search, research_search, research_endpoint, research_call, decide, extract, report_bug, app_settings, connect_ai_key, chat_app_bots, retry_thread, memory_log, session_search, delete_trigger, wait_until, list_waits, cancel_wait, background_job, propose_profile, propose_model, skills_list, skill_manage, mcp_server.",
+      "description": "Find a dusk bot tool that is not in your tool list. Say what you want to do in a few words, or give the tool's name. Each match comes back with its description and exact input schema; run one with use_tool. Tools reached this way: assignment_status, usage_limits, checklist, react, update_document, list_documents, create_artifact, update_artifact, list_artifacts, list_threads, close_thread, vm_exec, show_widget, show_html, unpublish_page, show_products, create_bot, list_team_setup, list_team_library, propose_team_setup, propose_bot_deletion, manage_room, web_search_many, x_search, research_search, research_endpoint, research_call, decide, extract, report_bug, app_settings, connect_ai_key, chat_app_bots, retry_thread, memory_log, session_search, delete_trigger, wait_until, list_waits, cancel_wait, background_job, propose_profile, propose_model, skills_list, skill_manage, mcp_server.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

@@ -682,7 +682,7 @@ describe("workspace", () => {
   });
 
   it("sends corrections, always and never, and the person's links to a rule that loads every turn", () => {
-    expect(memorySystemPrompt(BOT, { managedWrites: true })).toContain("When they correct how you work, say always or never, repeat a correction, or give a link or address for recurring work, save it that turn with memory_update rule in their words: rules load every turn, a note or skill alone does not.");
+    expect(memorySystemPrompt(BOT, { managedWrites: true })).toContain("Save their corrections, always and nevers, and links or addresses for recurring work that turn with memory_update rule, in their words: rules load every turn, notes and skills do not.");
   });
 
   it("keeps the person's standing rules loaded however many newer notes follow, and never moves one out", () => {

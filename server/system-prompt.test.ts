@@ -400,7 +400,7 @@ describe("cloudHomePrompt", () => {
     const text = cloudHomePrompt();
     expect(text).toMatch(/^ You run on the user's My Cloud, their always-on dusk bot in the cloud, not on their own computer\./);
     expect(text.startsWith(` You run on ${CLOUD_HOME_PLACE}.`)).toBe(true);
-    expect(text).toContain("Offer what works here: the built-in browser and their connected VPS computer. Their VPS computer is a sandboxed desktop on their own server.");
+    expect(text).toContain("Offer what works here: your connected tools first, then the built-in browser, then their connected VPS computer. Their VPS computer is a sandboxed desktop on their own server.");
     expect(text).not.toMatch(/\bDUSK\b|\b\x42oat\b|\bbox\b/);
     expect(text).toContain("Never ask them to set up this computer or a Local VM; neither exists here.");
     expect(text).not.toMatch(/Computer panel|container runtime|configure/i);
@@ -498,10 +498,10 @@ describe("how every bot replies", () => {
       "where the facts came from and how fresh they are",
       "use the units, currency, time zone and numbers the person has told you about",
       "no \"let me know if…\", no \"hope this helps\"",
-      "Offer only a truly optional step, in one short line",
-      "first check what you can already reach",
-      "ask for exactly one thing, in plain words, with the reason",
-      "do the parts that do not depend on it in the same turn",
+      "never end on an offer",
+      "Ask only for a value the work needs that is not in this chat, earlier chats (session_search)",
+      "ask for that one thing with the reason",
+      "do every part that does not need it",
       "never name tools or functions, the files that hold your notes or settings, MCP",
       "state the money facts you found: price, fees, deposit, cancellation terms",
       "Their pick of an option is the go-ahead.",
