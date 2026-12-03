@@ -155,6 +155,8 @@ export interface AcpSupport {
     instanceId: string,
     instanceEnvironment: Readonly<Record<string, string>>,
   ): void;
+  /** Names a boxed engine process may read beyond the bot box's allow-list, on top of the instance's own settings. */
+  boxAllowEnv?: readonly string[];
   /** Resolve a managed or account-scoped executable just before use. */
   resolveCommand?(
     env: Record<string, string | undefined>,
@@ -634,7 +636,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         hostKey: string | null): AcpHost => {
         const running = sharedHost(hostKey);
         if (running) { stopIdleClose(hostIdleKey(running), null); return running; }
-        const child = spawnCli(launch.command, argv, { cwd, env, stdio: ["pipe", "pipe", "pipe"], box: { allowEnv: instanceEnvNames(input.environment, env) } }, "bot");
+        const child = spawnCli(launch.command, argv, { cwd, env, stdio: ["pipe", "pipe", "pipe"], box: { allowEnv: [...instanceEnvNames(input.environment, env), ...(support.boxAllowEnv ?? [])] } }, "bot");
         const host = new AcpHost(child, hostKey, { source: SOURCE, logMessage: nativeLogMessage, unrouted: refuse });
         const dropHost = () => { hosts.delete(host); stopIdleClose(hostIdleKey(host), host.recycle); host.recycle = null; };
         hosts.add(host);

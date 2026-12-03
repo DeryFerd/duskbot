@@ -11,6 +11,7 @@ import { rm } from "node:fs/promises";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { StderrTail, exitDetail } from "./acp/exit-report.ts";
 import {
+  ANTIGRAVITY_BOX_ALLOW_ENV,
   GRACEFUL_EXIT_MS,
   MAX_DIAGNOSTIC_LINE_CHARS,
   STARTUP_TIMEOUT_MS,
@@ -131,7 +132,7 @@ export class AntigravityAuthController {
         cwd: profile.directory,
         env: loginEnvironment(profile.environment, profile.directory),
         stdio: ["pipe", "pipe", "pipe"],
-        box: { net: "shared" as const },
+        box: { net: "shared" as const, allowEnv: [...ANTIGRAVITY_BOX_ALLOW_ENV] },
       },
       "bot",
     );

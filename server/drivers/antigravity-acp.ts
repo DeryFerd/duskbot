@@ -99,6 +99,10 @@ function isRemovedAntigravityEnvKey(key: string): boolean {
     || REMOVED_ENVIRONMENT_PREFIXES.some((prefix) => upper.startsWith(prefix));
 }
 
+/** The bot box keeps only an allow-list of names, and Antigravity CLI 1.5.13-1.5.15 picks per-profile file token storage
+ * (the only storage on a server with no keyring) from SSH_CONNECTION, so every boxed Antigravity spawn vouches for it. */
+export const ANTIGRAVITY_BOX_ALLOW_ENV: readonly string[] = ["SSH_CONNECTION"];
+
 const BROWSER_MARKER = "__DUSK_ANTIGRAVITY_AUTH_URL__";
 const browserHelperSource =
   `process.stderr.on("error",()=>process.exit(0)).write(` +
@@ -317,7 +321,7 @@ export class AntigravityAcpClient {
         cwd,
         env: profile.environment,
         stdio: ["pipe", "pipe", "pipe"],
-        ...(options.sharedNetwork ? { box: { net: "shared" as const } } : {}),
+        box: { allowEnv: [...ANTIGRAVITY_BOX_ALLOW_ENV], ...(options.sharedNetwork ? { net: "shared" as const } : {}) },
       },
       "bot",
     );

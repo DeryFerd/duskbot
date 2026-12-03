@@ -1442,6 +1442,32 @@ describe("Antigravity driver over shared ACP", () => {
     expect(prompts.map((prompt) => prompt.model)).toEqual(["gemini-4-hydrogen", "gemini-4-hydrogen"]);
   });
 
+  // The bot box keeps an allow-list of names; Antigravity CLI 1.5.13-1.5.15 reads SSH_CONNECTION to keep its sign-in in a file.
+  it("lets a boxed Antigravity turn read SSH_CONNECTION, so a keyring-less server keeps the sign-in", async () => {
+    ensureDirs();
+    const fake = fakeRuntime();
+    const instanceId = "antigravity-boxed-ssh";
+    const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
+    mkdirSync(tokenDirectory, { recursive: true });
+    writeFileSync(join(tokenDirectory, "antigravity-oauth-token"), JSON.stringify({ token: { access_token: "ok" } }), { mode: 0o600 });
+    const spawned = vi.spyOn(procs, "spawnCli");
+    instance = await AntigravityDriver.create({
+      instanceId,
+      displayName: "Antigravity",
+      environment: { FAKE_ACP_AUTH_METHOD: "oauth-personal", FAKE_ACP_MODELS: "gemini-4-hydrogen", FAKE_ACP_MODES: "default,accept-edits,plan" },
+      enabled: true,
+      config: { cli: fake.executable, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "thread-boxed-ssh", text: "hello", approvalMode: "ask", cwd: fake.directory });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+    const turnSpawn = spawned.mock.calls.find((call) => call[3] === "bot" && call[0] === fake.executable && !call[1].includes("--login"));
+    expect(turnSpawn).toBeDefined();
+    const box = turnSpawn![2]!.box;
+    const allowEnv = typeof box === "object" ? box.allowEnv ?? [] : [];
+    expect(boxEnvironment(turnSpawn![2]!.env ?? {}, new Set(), new Set(allowEnv)).SSH_CONNECTION).toBeTruthy();
+  });
+
   it("fails closed when Antigravity does not confirm its permission mode", async () => {
     ensureDirs();
     const fake = fakeRuntime();
