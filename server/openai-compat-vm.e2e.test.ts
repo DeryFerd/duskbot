@@ -230,7 +230,7 @@ describe("openai-compat Local VM tools", () => {
     expect(shown.filter((message: any) => message.card)).toEqual([]);
   }, 60_000);
 
-  it("fails the turn when the Local VM lists no tools, instead of running without them", async () => {
+  it("answers without the Local VM when it lists no tools, and says so", async () => {
     vmState({ containers: [] });
     requests.length = 0;
     writeFileSync(join(fakebin, "empty-tools"), "");
@@ -241,8 +241,9 @@ describe("openai-compat Local VM tools", () => {
       await api("POST", `/api/bots/${bot.id}/messages`, { text: "Take a screenshot of the desktop." });
       const messages = async () => (await api("GET", "/api/bots")).bots.find((item: any) => item.id === bot.id).messages;
       const shown = await until(messages, list => list.some((message: any) => message.kind === "digest"));
-      expect(requests.map(toolNames), "no provider round may run without the VM tools").toEqual([]);
-      expect(shown.find((message: any) => message.tool?.terminal)?.tool).toMatchObject({ ok: false, name: expect.stringMatching(/Local VM listed no tools/) });
+      expect(requests.flatMap(toolNames).filter(name => name.startsWith("computer_")), "no VM tool is offered when the VM lists none").toEqual([]);
+      expect(shown.some((message: any) => message.tool?.name === "notice: Couldn't start its computer this time, so the bot went on without it.")).toBe(true);
+      expect(shown.some((message: any) => message.role === "bot" && message.text === "Done.")).toBe(true);
     } finally {
       rmSync(join(fakebin, "empty-tools"), { force: true });
     }
