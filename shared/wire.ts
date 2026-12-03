@@ -173,6 +173,9 @@ export interface WireTask extends InboxTask {
   /** true: the thread runs on its bot's model and moves with it; false: a
    * person picked this thread's model. Derived at projection, never stored. */
   followsBotModel?: boolean;
+  /** This conversation's own backups, in order, for when its AI is limited, signed out or fails. Absent: its bot's
+   * (`BotProfile.fallback`); empty: No backup. */
+  fallback?: Array<{ instanceId: string; model: string }>;
   approvalMode?: ApprovalMode;
   autoApprove?: boolean;
   alwaysAllow?: string[];

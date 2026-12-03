@@ -53,15 +53,16 @@ export interface LimitTakeoverDeps {
   blockedUntil(instanceId: string): number | null;
   /** When this engine's limit resets, when that is known. */
   resetAt?(instanceId: string): number | null;
-  /** The backups the person chose for this bot, or for every bot. */
-  chosen(botId: string): ModelSelection[];
+  /** The backups the person chose for this bot, or for every bot; with `threadId`, that conversation's own when it
+   * (or the routine run working in it) chose some. */
+  chosen(botId: string, threadId?: string): ModelSelection[];
   /** What the bot does at a limit no chosen backup takes: only "free" lets the free model carry on by itself. */
   limitMode?(botId: string): LimitMode;
   /** The backups a signed-out AI's turns (and a turn its provider failed) go to, as for a turn its AI never started: the bot's own list, or the
    * installation's one backup while Automatic recovery is on. `chosen` when not given. */
-  signedOutChosen?(botId: string): ModelSelection[];
+  signedOutChosen?(botId: string, threadId?: string): ModelSelection[];
   /** The AIs that carry on for a bot that chose no backup at all, best first (server/automatic-recovery.ts). */
-  automatic?(botId: string, from: ModelSelection, engines: readonly TakeoverEngine[]): ModelSelection[];
+  automatic?(botId: string, from: ModelSelection, engines: readonly TakeoverEngine[], threadId?: string): ModelSelection[];
   engineName(instanceId: string): string;
   tell(bot: Bot, text: string): void;
   /** A conversation moved off a limited or signed-out AI: it goes back once that ends. */
@@ -196,8 +197,9 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
   /** The AIs that may carry on while `from` is limited or signed out, best first: for one model's limit the same AI's own
    * default model, then the backups the person chose, then, with the bot set to it, the free model. No other AI ever
    * carries on by itself: another engine starts a new session that has none of the limited one's work, so with none of
-   * these the turn waits for the reset and goes on in its own session. `approval`: the thread's level, when known. */
-  function backups(botId: string, from: ModelSelection, scope: TakeoverScope = "engine", approval?: ApprovalMode): ModelSelection[] {
+   * these the turn waits for the reset and goes on in its own session. `approval`: the thread's level, when known;
+   * `threadId`: the conversation whose own backups, when it chose any, stand in for the bot's. */
+  function backups(botId: string, from: ModelSelection, scope: TakeoverScope = "engine", approval?: ApprovalMode, threadId?: string): ModelSelection[] {
     const engines = deps.engines();
     const current = engines.find((engine) => engine.instanceId === from.instanceId);
     if (!current) return [];
@@ -210,8 +212,8 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     if (scope === "model" || scope === "credits") add({ instanceId: current.instanceId, model: current.models.default });
     // like a sign-out, a provider's hiccup never reaches the installation backup while Automatic recovery is off
     const startup = scope === "signed-out" || scope === "provider";
-    for (const selection of startup ? deps.signedOutChosen?.(botId) ?? deps.chosen(botId) : deps.chosen(botId)) add(selection);
-    if (!out.length) for (const selection of deps.automatic?.(botId, from, engines) ?? []) add(selection);
+    for (const selection of startup ? deps.signedOutChosen?.(botId, threadId) ?? deps.chosen(botId, threadId) : deps.chosen(botId, threadId)) add(selection);
+    if (!out.length) for (const selection of deps.automatic?.(botId, from, engines, threadId) ?? []) add(selection);
     // A provider's hiccup moves a turn only to a backup the person chose, or one of their own AIs when they chose none.
     if (scope === "signed-out" || scope === "provider") return out;
     if ((deps.limitMode?.(botId) ?? "wait") === "free") { const pick = freeSelection(from, scope, approval); if (pick) add(pick); }
@@ -284,14 +286,14 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     /** Before a turn on `selection`: what holds that AI, when another AI can take the turn instead, so it starts there
      * with no refused turn first. Null when nothing holds it, or when nothing could carry on and the AI is tried as
      * usual. `recovering`: Automatic recovery has backups of its own for a limit. */
-    heldAtStart(bot: ThreadBot, selection: ModelSelection, recovering = false): { scope: TakeoverScope; resetsAt?: number } | null {
+    heldAtStart(bot: ThreadBot, selection: ModelSelection, recovering = false, threadId?: string): { scope: TakeoverScope; resetsAt?: number } | null {
       const engineUntil = deps.blockedUntil(selection.instanceId);
       const model = engineUntil === null ? modelHeld(selection) : null;
       const providerUntil = engineUntil === null && !model ? providerHeldUntil(selection) : null;
       const scope: TakeoverScope | null = engineUntil !== null ? "engine" : model ? model.scope : providerUntil !== null ? "provider"
         : signedOutHeld(selection.instanceId) ? "signed-out" : null;
       if (!scope) return null;
-      const carries = (deps.enabled?.() ?? true) && backups(bot.id, selection, scope, approvalModeFor(bot)).length > 0;
+      const carries = (deps.enabled?.() ?? true) && backups(bot.id, selection, scope, approvalModeFor(bot), threadId).length > 0;
       if (!carries && !(recovering && scope !== "signed-out")) return null;
       const resetsAt = scope === "engine" ? deps.resetAt?.(selection.instanceId) ?? undefined : scope === "provider" ? providerUntil ?? undefined : model?.resetsAt;
       return { scope, ...(resetsAt && resetsAt > now() ? { resetsAt } : {}) };

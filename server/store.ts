@@ -103,7 +103,7 @@ export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask
 const ASK_NOW = { approvalMode: "ask" as const, autoApprove: false, alwaysAllow: [] as string[] };
 
 const TASK_PATCH_FIELDS = [
-  "title", "projectId", "modelSelection", "approvalMode", "autoApprove", "alwaysAllow",
+  "title", "projectId", "modelSelection", "fallback", "approvalMode", "autoApprove", "alwaysAllow",
   "unread", "lastReadMessageId", "rewound", "archivedAt", "pinned", "pinnedMessageId", "resumeCursors", "lastInstanceId", "cwd",
   "routineRunId", "side", "surface", "surfaceSource", "snoozedUntil", "modelChosen", "link", "linkAuto", "appliedCompactionId", "contextFloor", "lastContextModel", "setupRequest", "botApi", "outside",
 ] as const satisfies readonly (keyof TaskRecord)[];
@@ -1817,6 +1817,10 @@ export class Store {
           });
         }
         const moved = task.modelSelection ? retired(task.modelSelection) : botMoved;
+        if (task.fallback?.some(retired)) {
+          const kept = task.fallback.filter(candidate => !retired(candidate));
+          taskPatch.fallback = kept.length ? kept : undefined;
+        }
         if (moved) {
           if (!botMoved && computer === undefined && task.surface === undefined && keepsCloud) {
             taskPatch.surface = "cloud";
@@ -2080,6 +2084,7 @@ export class Store {
       threadId: task.threadId,
       approvalGrant: bot.approvalGrant?.threadOnly && bot.approvalGrant.threadId !== threadId ? undefined : bot.approvalGrant,
       modelSelection: structuredClone(task.modelSelection ?? bot.modelSelection),
+      fallback: structuredClone(task.fallback ?? bot.fallback),
       resumeCursors: structuredClone(task.resumeCursors),
       ...threadApproval(task, bot),
       unread: Boolean(task.unread),

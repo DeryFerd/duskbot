@@ -2,6 +2,7 @@
  * snapshot and the `routine` / `routine.run` live frames. */
 import type { LimitResetSchedule, LimitResetScheduleInput } from "./limit-reset.ts";
 import type { RoutineCronSchedule } from "./routine-schedule.ts";
+import type { ModelSelection } from "./wire.ts";
 
 export interface RoutineIntervalWindow {
   start: string;
@@ -208,6 +209,10 @@ export interface Routine extends RoutineQuietFields {
   /** The room a "room-goal" runs in; none runs the goal in the bot's own one-on-one chat, a room of one. */
   groupId?: string;
   runOn: RoutineRunOn;
+  /** The AI its runs use. Absent: its bot's, or the conversation's own when a run continues one. */
+  modelSelection?: Pick<ModelSelection, "instanceId" | "model">;
+  /** Its runs' backups, in order. Absent: the bot's (or the conversation's); empty: No backup. */
+  fallback?: Array<{ instanceId: string; model: string }>;
   enabled: boolean;
   schedule: RoutineSchedule;
   durationMinutes: number;
@@ -311,6 +316,10 @@ export interface RoutineInput extends RoutineQuietInput {
   botId: string;
   groupId?: string | null;
   runOn?: RoutineRunOn;
+  /** `null` goes back to the bot's AI; omission preserves it on updates. */
+  modelSelection?: Pick<ModelSelection, "instanceId" | "model"> | null;
+  /** `null` goes back to the bot's backups, `[]` is No backup; omission preserves them on updates. */
+  fallback?: Array<{ instanceId: string; model: string }> | null;
   enabled?: boolean;
   schedule: RoutineScheduleInput;
   durationMinutes?: number;

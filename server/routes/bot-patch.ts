@@ -35,6 +35,7 @@ import * as vps from "../vps-computer.ts";
 import { vpsSshAliasForBot } from "../vps-hosts.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
 import type { ModelSelectionCheck } from "./bots-create.ts";
+import { parseBackups } from "../own-models.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface BotPatchRouteDeps {
@@ -227,21 +228,9 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.chiefOfStaff === false) patch.chiefOfStaff = false;
       if (body.fallback === null) patch.fallback = undefined;
       else if (body.fallback !== undefined) {
-        if (!Array.isArray(body.fallback) || body.fallback.length > 5) {
-          return json(res, 400, { error: "fallback must be a list of up to five { instanceId, model } entries" });
-        }
-        const chain: Array<{ instanceId: string; model: string }> = [];
-        for (const entry of body.fallback as unknown[]) {
-          const row = entry && typeof entry === "object" ? (entry as { instanceId?: unknown; model?: unknown }) : null;
-          if (!row || typeof row.instanceId !== "string" || !/^[\w.-]+$/.test(row.instanceId) || typeof row.model !== "string" || !row.model.trim() || row.model.length > 500) {
-            return json(res, 400, { error: "fallback must be a list of up to five { instanceId, model } entries" });
-          }
-          if (!registry.get(row.instanceId)) return json(res, 400, { error: `fallback engine "${row.instanceId}" is not available` });
-          const model = row.model.trim();
-          if (chain.some((seen) => seen.instanceId === row.instanceId && seen.model === model)) continue;
-          chain.push({ instanceId: row.instanceId, model });
-        }
-        patch.fallback = chain;
+        const parsed = parseBackups(body.fallback, (instanceId) => Boolean(registry.get(instanceId)));
+        if (!parsed.ok) return json(res, 400, { error: parsed.error });
+        patch.fallback = parsed.backups;
       }
       if (body.limitMode !== undefined) {
         if (body.limitMode !== null && !(LIMIT_MODES as readonly unknown[]).includes(body.limitMode)) return json(res, 400, { error: "limitMode must be wait, ask or free" });

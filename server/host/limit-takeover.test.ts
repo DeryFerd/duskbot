@@ -500,3 +500,24 @@ describe("a bot that chose no backup", () => {
     expect(chosen.backups(KAI.id, on("claude", "claude-opus-5-5"), "engine")).toEqual([on("opencode", "go-default")]);
   });
 });
+
+describe("a conversation with backups of its own", () => {
+  it("is carried on by its own backups, while the bot's other conversations keep the bot's", () => {
+    const { instance } = takeover({ chosen: (_bot, threadId) => threadId === "own" ? [on("opencode", "go-default")] : [on("codex", "gpt-6")] });
+    expect(instance.backups(KAI.id, on("claude", "claude-opus-5-5"), "engine", undefined, "own")).toEqual([on("opencode", "go-default")]);
+    expect(instance.backups(KAI.id, on("claude", "claude-opus-5-5"), "engine", undefined, "other")).toEqual([on("codex", "gpt-6")]);
+    expect(instance.backups(KAI.id, on("claude", "claude-opus-5-5"))).toEqual([on("codex", "gpt-6")]);
+  });
+
+  it("set to No backup gets none of the AIs a bot with no choice would", () => {
+    const { instance } = takeover({ automatic: (_bot, _from, _engines, threadId) => threadId === "none" ? [] : [on("codex", "gpt-6")] });
+    expect(instance.backups(KAI.id, on("claude", "claude-opus-5-5"), "engine", undefined, "none")).toEqual([]);
+    expect(instance.backups(KAI.id, on("claude", "claude-opus-5-5"), "engine", undefined, "other")).toEqual([on("codex", "gpt-6")]);
+  });
+
+  it("starts a turn straight on its own backup when its AI is held, though the bot chose none", () => {
+    const { instance } = takeover({ blockedUntil: (id) => id === "claude" ? NOW + 60_000 : null, chosen: (_bot, threadId) => threadId === "own" ? [on("codex", "gpt-6")] : [] });
+    expect(instance.heldAtStart(KAI, on("claude", "claude-opus-5-5"), false, "own")).toMatchObject({ scope: "engine" });
+    expect(instance.heldAtStart(KAI, on("claude", "claude-opus-5-5"), false, "other")).toBeNull();
+  });
+});

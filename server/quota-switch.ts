@@ -295,7 +295,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
       if (scope === "engine") limited.add(from.instanceId);
       const providerUntil = scope === "provider" ? deps.takeover?.holdProvider?.(from) : undefined;
       // DUSK_QUOTA_SWITCH=0: nothing carries on by itself; the person still hears once that the bot waits.
-      const backups = (enabled() ? deps.takeover?.backups(bot.id, from, scope, approvalModeFor(thread)) ?? [] : [])
+      const backups = (enabled() ? deps.takeover?.backups(bot.id, from, scope, approvalModeFor(thread), threadId) ?? [] : [])
         .filter((backup) => !failedOn?.has(aiKey(backup)));
       if (failedOn && !backups.length) return null;
       const resetsAt = scope === "signed-out" ? undefined : scope === "provider" ? providerUntil : flags?.limitResetsAt ?? (RESETS.has(scope) ? limitResetFromWords(cause ?? "") : undefined);
