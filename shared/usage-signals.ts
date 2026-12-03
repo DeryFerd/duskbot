@@ -144,25 +144,33 @@ function cleanToolFailures(value: unknown): UsageToolFailure[] {
 }
 
 export const USAGE_REASONS = ["rate_limit", "quota", "auth", "timeout", "network", "context", "refused", "crashed", "tool", "model_not_found", "bad_request", "provider_down",
-  "cli_missing", "cli_exit_early", "no_reply", "missed", "held", "not_ready", "script", "restarted", "unanswered", "unknown"] as const;
+  "cli_missing", "cli_exit_early", "no_reply", "missed", "held", "not_ready", "script", "restarted", "unanswered", "bot_failed", "unknown"] as const;
 export type UsageReason = (typeof USAGE_REASONS)[number];
 /** why a routine run ended without its work, as its runner knew it: `missed` the computer was off or asleep past the
  * run's window, `held` a plan limit, spend cap or ended watch kept it from starting (not a failure), `not_ready` its AI
  * could not start, `script` its own script failed, `restarted` dusk bot restarted under it twice, `stalled` and
- * `run_limit` it ran out of time, `unanswered` nobody answered its question */
-export const ROUTINE_FAILED_FOR = ["missed", "held", "not_ready", "script", "restarted", "stalled", "run_limit", "unanswered"] as const;
+ * `run_limit` it ran out of time, `unanswered` nobody answered its question, `bot_failed` its own bot ended it as failed
+ * (trigger action=fail): the job could not be done, in the bot's own words, which are never read as dusk bot's failure */
+export const ROUTINE_FAILED_FOR = ["missed", "held", "not_ready", "script", "restarted", "stalled", "run_limit", "unanswered", "bot_failed"] as const;
 export type RoutineFailedFor = (typeof ROUTINE_FAILED_FOR)[number];
 const REASON_OF_FAILED_FOR: Readonly<Record<RoutineFailedFor, UsageReason>> = {
-  missed: "missed", held: "held", not_ready: "not_ready", script: "script", restarted: "restarted", stalled: "timeout", run_limit: "timeout", unanswered: "unanswered",
+  missed: "missed", held: "held", not_ready: "not_ready", script: "script", restarted: "restarted", stalled: "timeout", run_limit: "timeout", unanswered: "unanswered", bot_failed: "bot_failed",
 };
-/** a finished routine run's outcome and, when it did not work, why: the runner's own cause first, else its error's words */
-export function runOutcome(run: { status: string; error?: string; failedFor?: RoutineFailedFor }): { outcome: UsageOutcome; reason?: UsageReason } {
+/** causes whose error is no engine's or server's: their words name no failure code */
+const UNCODED_FAILED_FOR: ReadonlySet<RoutineFailedFor> = new Set(["missed", "held", "unanswered", "bot_failed"]);
+/** what a routine run's failure is read from: its error, the engine's or a refused start's code, and its turn's stop reason */
+export interface RunFailure { status: string; error?: string; failedFor?: RoutineFailedFor; errorCode?: string; stopReason?: string }
+/** a finished routine run's outcome and, when it did not work, why: the runner's own cause first, else its error read as
+ * its turn's is (words, code, stop reason); `detail` is that failure's sanitized code (`FAILURE_DETAIL`) */
+export function runOutcome(run: RunFailure): { outcome: UsageOutcome; reason?: UsageReason; detail?: string } {
   if (run.status === "completed") return { outcome: "ok" };
   if (run.failedFor === "held") return { outcome: "cancelled", reason: "held" };
   if (run.status === "cancelled") return { outcome: "cancelled" };
-  if (run.failedFor && Object.hasOwn(REASON_OF_FAILED_FOR, run.failedFor)) return { outcome: "failed", reason: REASON_OF_FAILED_FOR[run.failedFor] };
-  if (run.status === "missed") return { outcome: "failed", reason: "missed" };
-  return { outcome: "failed", reason: failureOf(run.error).reason };
+  if (run.status === "missed" && !run.failedFor) return { outcome: "failed", reason: "missed" };
+  if (run.failedFor && UNCODED_FAILED_FOR.has(run.failedFor)) return { outcome: "failed", reason: REASON_OF_FAILED_FOR[run.failedFor] };
+  const failure = failureOf(run.error, { code: run.errorCode, stopReason: run.stopReason });
+  const reason = run.failedFor && Object.hasOwn(REASON_OF_FAILED_FOR, run.failedFor) ? REASON_OF_FAILED_FOR[run.failedFor] : failure.reason;
+  return { outcome: "failed", reason, ...(failure.detail ? { detail: failure.detail } : {}) };
 }
 /** a failure's code and its short sanitized detail: an HTTP status, a provider's or engine's error code or class, an
  * errno, a cli exit code or signal, joined by ":" (like "http_429:insufficient_quota" or "exit_1"); never message text */
@@ -430,6 +438,8 @@ export interface UsageTurn {
 }
 export interface UsageRun {
   id: string; at: number; trigger: UsageRunTrigger; outcome: UsageOutcome; reason?: UsageReason;
+  /** a failed run's sanitized detail (`FAILURE_DETAIL`), as a turn's: a status, an error code or class, never text */
+  detail?: string;
   /** how long the run took */
   ms?: number;
   /** how often the routine is set to run */
@@ -488,7 +498,7 @@ export interface UsageSession {
 export interface UsageReport { turns: UsageTurn[]; runs: UsageRun[]; frustrations?: UsageFrustration[]; sessions?: UsageSession[]; digests?: UsageDigest[]; signals?: UsageSignal[]; snapshot?: UsageSnapshot }
 
 export const USAGE_TURN_KEYS = ["id", "at", "engine", "outcome", "reason", "detail", "ms", "tools", "apps", "category", "from", "place", "room", "firstMs", "model", "failedTools", "failedApps", "toolFailures", "actions", "bot", "chat"] as const;
-export const USAGE_RUN_KEYS = ["id", "at", "trigger", "outcome", "reason", "ms", "every", "routine"] as const;
+export const USAGE_RUN_KEYS = ["id", "at", "trigger", "outcome", "reason", "detail", "ms", "every", "routine"] as const;
 export const USAGE_SNAPSHOT_KEYS = ["bots", "rooms", "routines", "webhooks", "appEvents", "skills"] as const;
 export const USAGE_SNAPSHOT_EXTRA_KEYS = ["chats", "archived", "memory", "botEngines"] as const;
 export const USAGE_SIGNAL_KEYS = ["id", "at", "name", "props"] as const;
@@ -594,7 +604,8 @@ export function cleanUsageRun(input: unknown, now = Date.now()): UsageRun | null
   const v = input as Record<string, unknown>;
   if (typeof v.id !== "string" || !ID.test(v.id) || !time(v.at, now) || !oneOf(USAGE_RUN_TRIGGERS, v.trigger) || !oneOf(USAGE_OUTCOMES, v.outcome)) return null;
   const reason = v.outcome === "ok" ? undefined : oneOf(USAGE_REASONS, v.reason) ? v.reason : "unknown";
-  return { id: v.id, at: v.at as number, trigger: v.trigger, outcome: v.outcome, ...(reason ? { reason } : {}), ...(count(v.ms, 7 * DAY) ? { ms: v.ms } : {}),
+  const detail = v.outcome === "failed" && typeof v.detail === "string" && v.detail.length <= DETAIL_MAX && FAILURE_DETAIL.test(v.detail) ? v.detail : undefined;
+  return { id: v.id, at: v.at as number, trigger: v.trigger, outcome: v.outcome, ...(reason ? { reason } : {}), ...(detail ? { detail } : {}), ...(count(v.ms, 7 * DAY) ? { ms: v.ms } : {}),
     ...(oneOf(RUN_EVERY, v.every) ? { every: v.every } : {}), ...(typeof v.routine === "string" && HASH.test(v.routine) ? { routine: v.routine } : {}) };
 }
 

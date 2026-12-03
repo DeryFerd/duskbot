@@ -6971,7 +6971,7 @@ function usageMemoryBucket(): number {
   memoryBucket = { at: Date.now(), bucket };
   return bucket;
 }
-const usageOutbox = createUsageOutbox({ enabled: usageSignals.enabled, notes: usageSignals.notesEnabled, file: join(DATA_DIR, "usage-outbox.json"), snapshot: () => {
+const usageOutbox = createUsageOutbox({ enabled: usageSignals.enabled, notes: usageSignals.notesEnabled, salt: () => usageSignals.salt(), file: join(DATA_DIR, "usage-outbox.json"), snapshot: () => {
   const tasks = store.bots.flatMap((bot) => bot.tasks ?? []), botEngines: Record<string, number> = {};
   for (const bot of store.bots) { const engine = engineFamily(registry.get(bot.modelSelection.instanceId)?.driverKind); botEngines[engine] = (botEngines[engine] ?? 0) + 1; }
   return { bots: store.bots.length, rooms: store.groups.length, routines: routines?.listRoutines().length ?? 0, webhooks: webhooks.list().length, appEvents: appTriggers.manager?.list().length ?? 0,

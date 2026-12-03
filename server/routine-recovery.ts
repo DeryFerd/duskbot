@@ -4,7 +4,7 @@
 // owner can fix fails at once and is told to them once per bot and cause, until one of that bot's runs completes.
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import type { RoutineRetryCause } from "../shared/routines.ts";
-import { failureOf, type RoutineFailedFor, type UsageReason } from "../shared/usage-signals.ts";
+import { failureCode, failureOf, type RoutineFailedFor, type UsageReason } from "../shared/usage-signals.ts";
 import { engineFailureKind, limitResetFromWords } from "./drivers/engine-errors.ts";
 import { classifyError } from "./drivers/retry.ts";
 import type { RoutineRun } from "./routines.ts";
@@ -29,6 +29,8 @@ export interface RoutineFailureFacts {
   backupReady?: boolean;
   /** The turn's reply came back; only a step it ran failed or wasn't allowed (the runtime error's `partial`). */
   partial?: boolean;
+  /** A refused start's own code and status ("moved:http_409") or the engine's error code, for its usage reason only. */
+  code?: string;
 }
 
 export type RoutineFailureClass =
@@ -121,11 +123,13 @@ export function classifyRoutineFailure(failure: string, facts: RoutineFailureFac
 export function dispatchRefusal(error: unknown): RoutineFailureFacts {
   const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
   if (typeof code === "string" && BUSY_CODES.has(code)) return { cause: "busy" };
-  return typeof code === "string" || (typeof status === "number" && status >= 400 && status < 500) ? { cause: "dispatch" } : {};
+  const refusedStatus = typeof status === "number" && status >= 400 && status < 500;
+  if (typeof code !== "string" && !refusedStatus) return {};
+  return { cause: "dispatch", code: [failureCode(code) ?? "start_refused", ...(refusedStatus ? [`http_${status}`] : [])].join(":") };
 }
 
-export function engineFacts({ setup, stalled, limitResetsAt, limit, partial }: RuntimeEvent & { type: "runtime.error" }): RoutineFailureFacts {
-  return { setup, stalled, limitResetsAt, limit, partial };
+export function engineFacts({ setup, stalled, limitResetsAt, limit, partial, errorCode }: RuntimeEvent & { type: "runtime.error" }): RoutineFailureFacts {
+  return { setup, stalled, limitResetsAt, limit, partial, ...(failureCode(errorCode?.split(":")[0]) ? { code: errorCode!.slice(0, 72) } : {}) };
 }
 
 /** Host-local, with its zone: on a Cloud home the host's zone need not be the reader's. */
@@ -148,7 +152,7 @@ export function requeueOnce(run: RoutineRun, cause: RoutineRetryCause, failure: 
   run.attention = cause === "usage_limit"
     ? `Waiting for the AI's usage limit to reset; this run starts again at ${when(at)}`
     : `Starting again shortly after ${RETRY_WHY[cause]}${cause === "restarted" ? "" : `: ${failure}`}`.slice(0, 500);
-  delete run.error;
+  delete run.error; delete run.errorCode; delete run.stopReason;
   return true;
 }
 
@@ -168,7 +172,7 @@ export function requeueForLimit(run: RoutineRun, failure: string, now: number, r
   const at = Math.max(backoff, resetsAt ? resetsAt + AFTER_RESET_MS : 0);
   Object.assign(run, { status: "queued", retryAt: at, limitWaits: waits + 1,
     attention: `Still waiting for the AI's usage limit to reset; this run starts again at ${when(at)}` } satisfies Partial<RoutineRun>);
-  delete run.error;
+  delete run.error; delete run.errorCode; delete run.stopReason;
   return true;
 }
 
@@ -208,6 +212,8 @@ export function wakeBusyWaits(runs: RoutineRun[], threadId: string, now: number)
 export function recoverRun(run: RoutineRun, failure: string, facts: RoutineFailureFacts, now: number, notices: RoutineOwnerNotice[]): RoutineRecovery {
   const verdict: RoutineFailureClass = run.target === "bot" ? classifyRoutineFailure(failure, facts) : { kind: "final" };
   const again = run.retried ? `Failed after one automatic retry: ${failure}` : failure;
+  // what its usage reason is read from; a run queued again clears them with its error
+  Object.assign(run, facts.code ? { errorCode: facts.code } : {}, facts.stopReason ? { stopReason: facts.stopReason } : {});
   // A stall is the AI or its connection hanging for now (often a computer that slept mid-run): one more start, quietly.
   if (facts.cause === "stalled") return run.target === "bot" && requeueOnce(run, "stalled", failure, now) ? { queued: true } : { queued: false, error: again, failedFor: "stalled" };
   const notReady = facts.cause === "dispatch" && NOT_READY_REASONS.has(failureOf(failure).reason) ? { failedFor: "not_ready" as const } : {};
@@ -218,7 +224,7 @@ export function recoverRun(run: RoutineRun, failure: string, facts: RoutineFailu
     run.status = "queued";
     run.retryAt = now + ROUTINE_BUSY_RECHECK_MS;
     run.attention = `${BUSY_WAIT}${failure}`.slice(0, 500);
-    delete run.error;
+    delete run.error; delete run.errorCode; delete run.stopReason;
     return { queued: true };
   }
   if (verdict.kind === "retry" && verdict.cause === "failed" && !run.output) return { queued: false, error: `${failure} (not retried: it failed before doing anything)` };
