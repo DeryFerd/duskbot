@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
+import type { IncomingHttpHeaders } from "node:http";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
@@ -10,13 +11,14 @@ import { DATA_DIR } from "./config.ts";
 import type { RoutineRunOn } from "./routines.ts";
 import { parseJson, schemaIssue, type JsonValue } from "./schema.ts";
 import { AUTHORITY, fromNote, fromNoteWith, webhookWho } from "./provenance-label.ts";
+import { newSigningSecret, SENDER_MADE_SECRET, signatureProblem, SIGNING_SCHEMES, type SigningScheme } from "./webhook-signing.ts";
 
 export type WebhookTriggerInput = z.input<typeof triggerInputSchema>;
 export type WebhookVerificationSample = z.output<typeof verificationSampleSchema>;
 export type WebhookAttempt = z.output<typeof webhookAttemptSchema>;
 export type WebhookAttemptOutcome = WebhookAttempt["outcome"];
 type StoredWebhookTrigger = z.output<typeof storedWebhookSchema>;
-export type WebhookTrigger = Omit<StoredWebhookTrigger, "secretHash" | "sealedSecret">;
+export type WebhookTrigger = Omit<StoredWebhookTrigger, "secretHash" | "sealedSecret" | "signing"> & { signing?: { scheme: SigningScheme } };
 type DeliveryReceipt = z.output<typeof deliveryReceiptSchema>;
 type WebhookFile = z.output<typeof webhookFileSchema>;
 
@@ -31,6 +33,7 @@ type CleanWebhookInput = Omit<
   | "deliveryCount"
   | "verifiedAt"
   | "verificationSample"
+  | "signing"
 >;
 
 interface CreatedWebhook {
@@ -156,7 +159,10 @@ const storedWebhookSchema = z.object({
   /** The current secret, sealed under WEBHOOK_KEY_FILE beside this file, so the person and the owning bot get the same
    * address back. Never in a public trigger or a workspace backup; absent for a webhook made before it was kept. */
   sealedSecret: z.string().min(1).optional(),
+  /** Deliveries must carry the sender's signature under this scheme; the signing secret is sealed like the address secret. */
+  signing: z.object({ scheme: z.enum(SIGNING_SCHEMES), sealed: z.string().min(1) }).optional(),
 });
+const signingInputSchema = z.object({ scheme: z.enum(SIGNING_SCHEMES), secret: z.string().max(500).optional() });
 const deliveryReceiptSchema = z.object({
   key: z.string().min(1),
   runId: z.string().min(1),
@@ -266,8 +272,8 @@ function parseTriggerPatch(value: JsonValue): Partial<WebhookTriggerInput> {
 }
 
 function publicTrigger(trigger: StoredWebhookTrigger): WebhookTrigger {
-  const { secretHash: _secretHash, sealedSecret: _sealedSecret, ...safe } = trigger;
-  return { ...safe };
+  const { secretHash: _secretHash, sealedSecret: _sealedSecret, signing, ...safe } = trigger;
+  return { ...safe, ...(signing ? { signing: { scheme: signing.scheme } } : {}) };
 }
 
 function serializePayload(payload: JsonValue): string {
@@ -400,19 +406,63 @@ export class WebhookManager {
     return { sealedSecret: Buffer.concat([nonce, body, cipher.getAuthTag()]).toString("base64") };
   }
 
-  /** Null when nothing is kept, the key is gone, or the seal no longer matches the secret the address carries. */
-  private unseal(trigger: StoredWebhookTrigger): string | null {
-    const key = trigger.sealedSecret ? this.sealKey(false) : null;
-    if (!key || !trigger.sealedSecret) return null;
+  private open(sealed: string | undefined): string | null {
+    const key = sealed ? this.sealKey(false) : null;
+    if (!key || !sealed) return null;
     try {
-      const data = Buffer.from(trigger.sealedSecret, "base64");
+      const data = Buffer.from(sealed, "base64");
       const decipher = createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
       decipher.setAuthTag(data.subarray(data.length - 16));
-      const secret = Buffer.concat([decipher.update(data.subarray(12, data.length - 16)), decipher.final()]).toString("utf8");
-      return secretMatches(secret, trigger.secretHash) ? secret : null;
+      return Buffer.concat([decipher.update(data.subarray(12, data.length - 16)), decipher.final()]).toString("utf8");
     } catch {
       return null;
     }
+  }
+
+  /** Null when nothing is kept, the key is gone, or the seal no longer matches the secret the address carries. */
+  private unseal(trigger: StoredWebhookTrigger): string | null {
+    const secret = this.open(trigger.sealedSecret);
+    return secret && secretMatches(secret, trigger.secretHash) ? secret : null;
+  }
+
+  /** From now on a delivery must carry the sender's signature. Stripe, Slack and Shopify make the secret, so the person
+   * sends theirs; for the rest one is made here. The secret comes back this once and is never shown again; setting it
+   * again replaces it. */
+  setSigning(id: string, value: JsonValue): { webhook: WebhookTrigger; secret: string } | null {
+    this.assertWritable();
+    const trigger = this.webhooks.find((candidate) => candidate.id === id);
+    if (!trigger) return null;
+    const parsed = signingInputSchema.safeParse(value);
+    if (!parsed.success) invalidInput(parsed.error);
+    const given = parsed.data.secret?.trim() ?? "";
+    if (!given && SENDER_MADE_SECRET.has(parsed.data.scheme)) fail(400, "That sender makes the signing secret: paste the one it shows");
+    const secret = given || newSigningSecret(parsed.data.scheme);
+    trigger.signing = { scheme: parsed.data.scheme, sealed: this.seal(secret).sealedSecret };
+    trigger.updatedAt = this.now();
+    this.save();
+    this.emit(trigger);
+    return { webhook: publicTrigger(trigger), secret };
+  }
+
+  clearSigning(id: string): WebhookTrigger | null {
+    this.assertWritable();
+    const trigger = this.webhooks.find((candidate) => candidate.id === id);
+    if (!trigger) return null;
+    delete trigger.signing;
+    trigger.updatedAt = this.now();
+    this.save();
+    this.emit(trigger);
+    return publicTrigger(trigger);
+  }
+
+  /** Null when this address needs no signature or the delivery carries a good one; otherwise why it is refused. A
+   * signing secret that can no longer be read refuses every delivery rather than letting unsigned ones in. */
+  signatureProblem(endpointId: string, body: Buffer, headers: IncomingHttpHeaders): string | null {
+    const trigger = this.webhooks.find((candidate) => candidate.endpointId === endpointId);
+    if (!trigger?.signing) return null;
+    const secret = this.open(trigger.signing.sealed);
+    if (!secret) return "This webhook's signing secret could not be read; set it again in the app";
+    return signatureProblem(trigger.signing.scheme, secret, body, headers, this.now());
   }
 
   listAttempts(): WebhookAttempt[] {

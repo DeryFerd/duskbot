@@ -58,7 +58,7 @@ export function createWebhookRoutes({ webhooks, ingress, visible, publicOrigin, 
       const created = webhooks.create(await readBody(req));
       return json(res, 201, { webhook: created.webhook, ...withCredential(created.webhook, created.secret) });
     }
-    const match = path.match(/^\/api\/webhooks\/([\w-]+)(?:\/(rotate|test|address))?$/);
+    const match = path.match(/^\/api\/webhooks\/([\w-]+)(?:\/(rotate|test|address|signing))?$/);
     if (!match) return PASS;
     const id = match[1]!;
     if (match[2] === "test" && method === "POST") {
@@ -68,6 +68,15 @@ export function createWebhookRoutes({ webhooks, ingress, visible, publicOrigin, 
     if (match[2] === "rotate" && method === "POST") {
       const rotated = webhooks.rotateSecret(id);
       return rotated ? json(res, 200, { webhook: rotated.webhook, ...withCredential(rotated.webhook, rotated.secret) }) : json(res, 404, { error: "no such webhook" });
+    }
+    // The signing secret is answered only here, when it is set: nothing reads it back later.
+    if (match[2] === "signing" && method === "POST") {
+      const signed = webhooks.setSigning(id, await readBody(req));
+      return signed ? json(res, 200, { webhook: signed.webhook, signingSecret: signed.secret }) : json(res, 404, { error: "no such webhook" });
+    }
+    if (match[2] === "signing" && method === "DELETE") {
+      const webhook = webhooks.clearSigning(id);
+      return webhook ? json(res, 200, { webhook }) : json(res, 404, { error: "no such webhook" });
     }
     // The address as it is now, which the owning bot may already have given an app: reading it never replaces it.
     if (match[2] === "address" && method === "GET") {

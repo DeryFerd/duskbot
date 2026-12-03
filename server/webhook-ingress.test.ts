@@ -232,6 +232,7 @@ describe("malformed requests", () => {
   it("answers 500 when the handler itself fails instead of rejecting into the process", async () => {
     const failing = {
       authorize: () => true,
+      signatureProblem: () => null,
       receive: async () => { throw Object.assign(new Error("bad payload"), { status: 400 }); },
       recordRejected: () => { throw new Error("disk full"); },
     } as unknown as WebhookManager;

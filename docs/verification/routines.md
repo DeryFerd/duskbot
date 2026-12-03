@@ -282,3 +282,23 @@ pnpm exec vitest run server/routine-again.test.ts server/routines.test.ts -t "ag
 The `routine_done` usage signal counts each run once, when it finishes; a run
 that finished before the server started is not counted again when it is saved
 later (`server/routine-done-signal.test.ts`).
+
+## Webhook signatures
+
+A webhook, a routine's own address included, can also require the sender's
+signature on top of its secret address: `POST /api/webhooks/:id/signing` with
+`{ "scheme": S }` where S is `github` (X-Hub-Signature-256), `stripe`
+(Stripe-Signature), `slack` (X-Slack-Signature), `standard` (Standard Webhooks and
+Svix), `shopify` (X-Shopify-Hmac-Sha256) or `hmac` (a hex HMAC-SHA256 of the body
+in X-Signature). Stripe, Slack and Shopify make the secret, so the request carries
+theirs as `secret`; for the rest dusk bot makes one. The answer's `signingSecret`
+is the only time it is shown; it is sealed on disk under the webhook key and never
+listed. Posting again replaces it (rotation); `DELETE` on the same path stops
+requiring a signature. The signature covers the exact body bytes; Stripe, Slack and
+Standard Webhooks timestamps older or newer than five minutes are refused as
+replays. A refused delivery answers 401 with one plain reason and is listed among
+the webhook's attempts; it starts nothing.
+
+```sh
+pnpm exec vitest run server/webhook-signing.test.ts server/webhook-ingress.test.ts
+```

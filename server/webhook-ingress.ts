@@ -26,6 +26,11 @@ export function json(res: ServerResponse, status: number, body: JsonValue): void
 }
 
 export async function readRawBody(req: IncomingMessage): Promise<string> {
+  return (await readRawBytes(req)).toString("utf8");
+}
+
+/** The body as sent: a signature covers these exact bytes. */
+export async function readRawBytes(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let bytes = 0;
   try {
@@ -42,7 +47,7 @@ export async function readRawBody(req: IncomingMessage): Promise<string> {
     if (parsed.success && parsed.data.status === 413) throw error;
     throw Object.assign(new Error("Could not read webhook body"), { status: 400 });
   }
-  return Buffer.concat(chunks, bytes).toString("utf8");
+  return Buffer.concat(chunks, bytes);
 }
 
 function parsePayload(raw: string, contentType: string): JsonValue {
@@ -137,7 +142,13 @@ export function createWebhookIngressHandler(manager: WebhookManager, claimReques
         });
         return json(res, 401, { error: "Invalid webhook URL or secret" });
       }
-      const raw = await readRawBody(req);
+      const bytes = await readRawBytes(req);
+      const unsigned = manager.signatureProblem(match[1], bytes, req.headers);
+      if (unsigned) {
+        manager.recordRejected(match[1], 401, unsigned, { contentType: header(req, "content-type"), eventName: eventName(req), deliveryId: deliveryId(req) });
+        return json(res, 401, { error: unsigned });
+      }
+      const raw = bytes.toString("utf8");
       const contentType = header(req, "content-type")?.split(";")[0]?.trim().toLowerCase() ?? "text/plain";
       const payload = parsePayload(raw, contentType);
       const result = await manager.receive(match[1], secret, {
