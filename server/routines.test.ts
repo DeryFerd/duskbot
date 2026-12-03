@@ -2270,13 +2270,17 @@ describe("RoutineManager", () => {
     await h.manager.tick();
     expect(h.manager.listRuns()[0]).toMatchObject({ status: "queued" });
 
-    h.setNow(new Date(2026, 7, 17, 11, 0, 0).getTime());
+    const mondayAtEleven = new Date(2026, 7, 17, 11, 0, 0).getTime();
+    const nextMondayAtNine = new Date(2026, 7, 24, 9, 0, 0).getTime();
+    h.setNow(mondayAtEleven);
     h.setBot("ready");
     await h.manager.tick();
     expect(h.started).toHaveLength(0);
-    expect(h.manager.listRuns()[0]).toMatchObject({ status: "queued" });
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "queued", retryAt: nextMondayAtNine });
+    expect(h.manager.hasActiveRuns()).toBe(false);
+    expect(h.manager.wakeHold()).toEqual({ hold: false });
+    expect(schedulerDueOf(h.manager.listRoutines(), h.manager.listRuns(), mondayAtEleven, 0)).toBe(nextMondayAtNine);
 
-    const nextMondayAtNine = new Date(2026, 7, 24, 9, 0, 0).getTime();
     h.setNow(nextMondayAtNine);
     await h.manager.tick();
     expect(h.started).toEqual([{
@@ -2315,6 +2319,7 @@ describe("RoutineManager", () => {
       scheduledFor: firstMondayAtTenOhFive,
     });
 
+    const nextMondayAtNineOhFive = new Date(2026, 7, 24, 9, 5, 0).getTime();
     h.setBot("ready");
     h.setNow(new Date(2026, 7, 24, 9, 1, 0).getTime());
     await h.manager.tick();
@@ -2322,9 +2327,10 @@ describe("RoutineManager", () => {
     expect(h.manager.listRuns()[0]).toMatchObject({
       status: "queued",
       scheduledFor: firstMondayAtTenOhFive,
+      retryAt: nextMondayAtNineOhFive,
     });
+    expect(h.manager.hasActiveRuns()).toBe(false);
 
-    const nextMondayAtNineOhFive = new Date(2026, 7, 24, 9, 5, 0).getTime();
     h.setNow(nextMondayAtNineOhFive);
     await h.manager.tick();
     expect(h.started).toEqual([{
@@ -2335,6 +2341,48 @@ describe("RoutineManager", () => {
     expect(h.manager.listRuns()[0]).toMatchObject({
       status: "running",
       scheduledFor: nextMondayAtNineOhFive,
+    });
+  });
+
+  it("releases a window-held queued interval run when the schedule is widened", async () => {
+    const mondayAtEight = new Date(2026, 7, 17, 8, 0, 0).getTime();
+    const h = harness(mondayAtEight);
+    h.setBot("busy");
+    const routine = h.manager.create({
+      name: "Business-hours check",
+      prompt: "Check at an allowed time",
+      botId: "maus-interval",
+      schedule: {
+        type: "interval",
+        everyMinutes: 30,
+        anchorAt: mondayAtEight,
+        weekdays: [1],
+        window: { start: "09:00", end: "10:30" },
+      },
+    });
+
+    h.setNow(new Date(2026, 7, 17, 10, 0, 0).getTime());
+    await h.manager.tick();
+
+    const mondayAtEleven = new Date(2026, 7, 17, 11, 0, 0).getTime();
+    const nextMondayAtNine = new Date(2026, 7, 24, 9, 0, 0).getTime();
+    h.setNow(mondayAtEleven);
+    h.setBot("ready");
+    await h.manager.tick();
+    expect(h.manager.listRuns()[0]).toMatchObject({
+      status: "queued",
+      retryAt: nextMondayAtNine,
+    });
+
+    h.manager.update(routine.id, {
+      schedule: { type: "interval", everyMinutes: 30, window: { start: "09:00", end: "18:00" } },
+    });
+    expect(h.manager.listRuns()[0].retryAt).toBeUndefined();
+
+    await h.manager.tick();
+    expect(h.manager.listRuns()[0]).toMatchObject({
+      status: "running",
+      scheduledFor: mondayAtEleven,
     });
   });
 
