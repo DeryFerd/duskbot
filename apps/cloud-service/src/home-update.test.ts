@@ -6,8 +6,8 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { COMPUTER_CHECK_MARK, DESKTOP_IMAGE_STATUS, homeControlScript, homeSetupScript, HOME_CONTROL, HOME_SCREEN_DIRECT_PORTS } from "./home.ts";
-import { createReleaseFile, DUE_RUN_GUARD_MS, FORCE_UPDATE_MAX_MS, MISBLAMED, PERSON_HOLD_MAX_MS, WORK_HOLD_MAX_MS, type HomeRelease } from "./home-update.ts";
+import { COMPUTER_CHECK_MARK, DESKTOP_IMAGE_STATUS, SELF_TEST_CHECKS_MARK, SELF_TEST_CHECKS_COMMAND, homeControlScript, homeSetupScript, HOME_CONTROL, HOME_SCREEN_DIRECT_PORTS } from "./home.ts";
+import { createReleaseFile, DUE_RUN_GUARD_MS, FORCE_UPDATE_MAX_MS, SELF_TEST_WAIT_MS, MISBLAMED, PERSON_HOLD_MAX_MS, WORK_HOLD_MAX_MS, type HomeRelease } from "./home-update.ts";
 import { COMPUTER_CHECK_MS } from "./computer-health.ts";
 import { signRelease, type ReleaseKey } from "./release-signing.ts";
 import { createPolicySource, signPolicy, verifyPolicy } from "./update-policy.ts";
@@ -313,6 +313,118 @@ describe("staged home updates", () => {
     t.f.advance(5 * 60_000);
     await t.pass();
     expect(t.actions()).toContain("update_rolled_back:self_test");
+  });
+
+  const rolledBack = (t: Awaited<ReturnType<typeof updating>>) => t.f.audit.entries(t.c.id).filter(e => e.action === "update_rolled_back").map(e => e.detail);
+
+  it("records why a trial failed: the self-test with the checks the home saved, read before the version before runs", async () => {
+    const t = await updating();
+    t.f.api.onExec(({ cmd }) => cmd.includes(SELF_TEST_CHECKS_MARK) ? { exitCode: 0, stdout: "version=1.1.0 health=ok browser=failed connector:gmail=ok bad;word=x\n" }
+      : cmd.includes("omb-home rollback") ? { exitCode: 0, stdout: "rolled back\n" } : null);
+    t.offer(release("1.1.0"));
+    await t.pass();
+    Object.assign(t.f.update, { version: "1.1.0", selfTest: "failed" });
+    await t.pass();
+    const order = t.commands().filter(x => x.includes(SELF_TEST_CHECKS_MARK) || x.includes("omb-home rollback")).map(x => x.includes("rollback") ? "rollback" : "checks");
+    expect(order).toEqual(["checks", "rollback"]);
+    expect(rolledBack(t)).toEqual([expect.objectContaining({ from: "1.1.0", to: "1.0.0", why: "self_test_failed", tested: "1.1.0", checks: "health:ok.browser:failed.connector:gmail:ok", failedChecks: "browser" })]);
+    expect(SELF_TEST_CHECKS_COMMAND).toContain("/update-state.json");
+  });
+
+  it("records a report from another version, and gives the version before the self-test window to stop answering", async () => {
+    const other = await updating();
+    other.offer(release("1.1.0"));
+    await other.pass();
+    Object.assign(other.f.update, { version: "0.9.0", selfTest: "passed" });
+    await other.pass();
+    expect(rolledBack(other)).toEqual([expect.objectContaining({ why: "version_elsewhere", reported: "0.9.0" })]);
+
+    const old = await updating();
+    old.offer(release("1.1.0"));
+    await old.pass();
+    Object.assign(old.f.update, { version: "1.0.0", selfTest: "failed" });
+    await old.pass(); await old.pass();
+    expect(old.c.managed!.update!.guard.trial).toMatchObject({ to: { version: "1.1.0" }, selfTest: "pending" });
+    expect(rolledBack(old)).toEqual([]);
+    // the new version comes up and passes: the trial goes on
+    Object.assign(old.f.update, { version: "1.1.0", selfTest: "passed" });
+    await old.pass();
+    expect(old.c.managed!.update!.guard.trial).toMatchObject({ selfTest: "passed" });
+
+    const stays = await updating();
+    stays.offer(release("1.1.0"));
+    await stays.pass();
+    Object.assign(stays.f.update, { version: "1.0.0", selfTest: "passed" });
+    stays.f.advance(SELF_TEST_WAIT_MS);
+    await stays.pass();
+    expect(rolledBack(stays)).toEqual([expect.objectContaining({ why: "old_version", reported: "1.0.0" })]);
+  });
+
+  it("a first boot slower than the start's minute of polls gets the self-test window, and is rolled back if it never answers", async () => {
+    const slow = await updating();
+    slow.f.api.onExec(({ cmd }) => cmd.includes("omb-home start") && slow.c.managed!.update?.guard.trial ? { exitCode: 3, stdout: "not answering\n" }
+      : cmd.includes("omb-home rollback") ? { exitCode: 0, stdout: "rolled back\n" } : null);
+    slow.offer(release("1.1.0"));
+    await slow.pass();
+    expect(slow.c.managed!.installed).toBe(sha("1.1.0"));
+    expect(slow.actions()).toEqual(["update_applied:idle", "update_start_slow:not_answering"]);
+    slow.f.home.update.mockRejectedValue(new Error("down"));
+    await slow.pass();
+    expect(slow.c.managed!.update!.guard.trial).toMatchObject({ selfTest: "pending" });
+    slow.f.advance(SELF_TEST_WAIT_MS);
+    await slow.pass();
+    expect(rolledBack(slow)).toEqual([expect.objectContaining({ why: "report_null" })]);
+    expect(slow.c.managed!.installed).toBe(sha("1.0.0"));
+
+    const broken = await updating();
+    broken.f.api.onExec(({ cmd }) => cmd.includes("omb-home start") && broken.c.managed!.update?.guard.trial ? { exitCode: 2, stdout: "bad origin\n" }
+      : cmd.includes("omb-home rollback") ? { exitCode: 0, stdout: "rolled back\n" } : null);
+    broken.offer(release("1.1.0"));
+    await broken.pass();
+    expect(rolledBack(broken)).toEqual([expect.objectContaining({ why: "start_failed" })]);
+  });
+
+  it("the operator's update now retries a version that failed here once, and a second rollback refuses it again", async () => {
+    const t = await updating();
+    const managed = t.f.service.managed!;
+    t.offer(release("1.1.0"));
+    await t.pass();
+    Object.assign(t.f.update, { version: "1.1.0", selfTest: "failed" });
+    await t.pass();
+    Object.assign(t.f.update, { version: "1.0.0", selfTest: "passed" });
+    await t.pass();
+    expect(t.actions().at(-1)).toBe("update_refused:failed_here");
+    expect(managed.pendingUpdate!(t.c)).toBe("1.1.0");
+    t.f.power.busy = ["turn"];
+    expect(managed.updateNow!(t.c, "admin_panel")).toEqual({ queued: "1.1.0" });
+    expect(t.f.audit.entries(t.c.id).find(e => e.action === "update_now")).toMatchObject({ detail: { version: "1.1.0", retry: "failed_here" } });
+    await t.pass();
+    expect(t.c.managed!.installed).toBe(sha("1.1.0"));
+    expect(t.actions().slice(-3)).toEqual(["update_now:operator", "update_forgiven:operator", "update_applied:operator"]);
+    expect(t.c.managed!.update!.forceRetry).toBeNull();
+    Object.assign(t.f.update, { version: "1.1.0", selfTest: "failed" });
+    await t.pass();
+    Object.assign(t.f.update, { version: "1.0.0", selfTest: "passed" });
+    t.f.power.busy = [];
+    await t.pass();
+    expect(t.c.managed!.installed).toBe(sha("1.0.0"));
+    expect(t.c.managed!.update!.guard.failed).toContain("1.1.0");
+    expect(t.actions().at(-1)).toBe("update_refused:failed_here");
+    expect(t.commands().filter(x => x.includes("omb-home install") && x.includes(sha("1.1.0")))).toHaveLength(2);
+  });
+
+  it("an update now that lapses does not forgive a version that failed here", async () => {
+    const t = await updating();
+    t.offer(release("1.1.0"));
+    await t.pass();
+    Object.assign(t.f.update, { version: "1.1.0", selfTest: "failed" });
+    await t.pass();
+    t.f.power.busy = ["turn"];
+    t.f.service.managed!.updateNow!(t.c, "admin_panel");
+    t.f.advance(FORCE_UPDATE_MAX_MS);
+    await t.pass();
+    expect(t.c.managed!.update!.forceRetry).toBeNull();
+    expect(t.c.managed!.update!.guard.failed).toContain("1.1.0");
   });
 
   it("rolls back when the next two runs fail in a row, once the home is idle", async () => {
