@@ -954,7 +954,9 @@ export function reducer(state: AppState, action: Action): AppState {
       const owner = [...loaded.bots, ...loaded.groups].find((candidate) => candidate.threadId === action.threadId);
       if (owner && (state.unreadDivider?.threadId === action.threadId || state.unreadDividerPending === action.threadId)) {
         const cursor = "modelSelection" in owner ? threadReadCursor(owner) : owner.lastReadMessageId;
-        const messageId = firstUnreadMessageId(owner.messages, cursor);
+        // a line already drawn stays where it is: opening the chat moved the read cursor past it
+        const drawn = state.unreadDivider?.threadId === action.threadId && owner.messages.some((message) => message.id === state.unreadDivider?.messageId);
+        const messageId = drawn ? state.unreadDivider!.messageId : firstUnreadMessageId(owner.messages, cursor);
         loaded.unreadDivider = messageId ? { threadId: action.threadId, messageId } : null;
         loaded.unreadDividerPending = undefined;
       }
