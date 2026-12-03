@@ -40,13 +40,18 @@ function sharedPrefix(a: string, b: string): number {
 /** The request as an OpenAI-compatible server tokenizes it: tools first, then the messages in order. */
 const prefixForm = (request: ChatRequest) => JSON.stringify(request.tools ?? []) + JSON.stringify(request.messages);
 
-const LONG_CHAT_TURNS = 40;
+const LONG_CHAT_TURNS = Number(process.env.API_TURNS) || 40;
 const ROUNDS = 4;
 /** system prompt and tool list (about 80KB in this fixture), the replayed window, and the turn's tool results under their budget */
 const MAX_REQUEST_BYTES = 160_000;
+const PAUSE_MS = 2_500;
+/** A modelled provider for first-token time: 4 bytes a token, uncached input read at 2,500 tokens a second and a cached
+ * prefix ten times faster. Real providers differ; the fixture compares the same model before and after. */
+const prefillMs = (cached: number, of: number) => ((of - cached) / 4 / 2_500 + cached / 4 / 25_000) * 1_000;
 
-it("keeps an API engine's per-request prompt bounded, its prefix stable, and answers a short question without tools", async () => {
-  const main: Array<{ request: ChatRequest; raw: string; at: number }> = [];
+it("keeps an API engine's per-request prompt bounded, its prefix stable, its early turns summarized, and answers a short question without tools", async () => {
+  const main: Array<{ request: ChatRequest; raw: string; at: number; cached: number; of: number }> = [];
+  const seen: string[] = [];
   const other: ChatRequest[] = [];
   const upstream = createServer(async (req, res) => {
     if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
@@ -57,14 +62,19 @@ it("keeps an API engine's per-request prompt bounded, its prefix stable, and ans
     let raw = "";
     for await (const chunk of req) raw += chunk;
     const request = JSON.parse(raw) as ChatRequest;
-    const frame = (delta: unknown, finish: string | null) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+    let usage: unknown;
+    const frame = (delta: unknown, finish: string | null) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }], ...(finish && usage ? { usage } : {}) })}\n\n`;
     const say = (words: string) => { res.writeHead(200, { "content-type": "text/event-stream" }); res.end(frame({ content: words }, "stop") + "data: [DONE]\n\n"); };
     const system = text(request.messages[0]?.content);
     if (request.messages[0]?.role !== "system" || !request.tools?.length) {
       other.push(request);
       return say(/one short chat message/.test(system) ? "SKIP" : "Summary: the person runs order batches; the bot reads each batch report and posts the orders.");
     }
-    main.push({ request, raw, at: Date.now() });
+    const form = prefixForm(request);
+    const cached = Math.max(0, ...seen.slice(-8).map((earlier) => sharedPrefix(earlier, form)));
+    seen.push(form);
+    main.push({ request, raw, at: Date.now(), cached, of: form.length });
+    usage = { prompt_tokens: Math.ceil(form.length / 4), completion_tokens: 60, prompt_tokens_details: { cached_tokens: Math.floor(cached / 4) } };
     const lastUser = request.messages.findLastIndex((message) => message.role === "user");
     const asked = text(request.messages[lastUser]?.content);
     const person = request.messages.findLast((message) => message.role === "user" && !text(message.content).startsWith("[dusk bot") && !text(message.content).startsWith("Your reply says"));
@@ -85,7 +95,8 @@ it("keeps an API engine's per-request prompt bounded, its prefix stable, and ans
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("fixture provider address missing");
-  const fixture = await launchVerificationServer();
+  // idle summaries run at 1/100 of their real delay, so the pause between turns below is the person's few minutes away
+  const fixture = await launchVerificationServer({ ...process.env, DUSK_WARM_SUMMARY_TIME_SCALE: "0.01" });
   const control = (args: string[]) => runControlDusk([...args, "--url", fixture.info.url]) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json", origin: fixture.info.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -103,11 +114,13 @@ it("keeps an API engine's per-request prompt bounded, its prefix stable, and ans
     const { bot } = await control(["new-bot", "--name", "Shop helper"]);
     await control(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "fixture-model"]);
     await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["orders"], approvalMode: "full" });
-    const turnStarts: number[] = [];
+    const turnStarts: number[] = [], sentAt: number[] = [];
     const send = async (words: string) => {
       turnStarts.push(main.length);
+      sentAt.push(Date.now());
       expect((await control(["send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", words])).success).toBe(true);
       expect((await control(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "60"])).status).toBe("settled");
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
     };
     for (let turn = 1; turn <= LONG_CHAT_TURNS; turn++) await send(`Run order batch ${turn} and post what is ready.`);
     const beforeQuestion = main.length;
@@ -124,6 +137,9 @@ it("keeps an API engine's per-request prompt bounded, its prefix stable, and ans
       toolBytes: bytes(requests[0]?.request.tools),
       tools: requests[0]?.request.tools?.length ?? 0,
       messages: requests[0]?.request.messages.length ?? 0,
+      cachedShare: Number((requests.reduce((sum, entry) => sum + entry.cached, 0) / requests.reduce((sum, entry) => sum + entry.of, 0)).toFixed(3)),
+      harnessMs: requests[0] ? requests[0].at - sentAt[index]! : null,
+      firstTokenMs: requests[0] ? Math.round(requests[0].at - sentAt[index]! + prefillMs(requests[0].cached, requests[0].of)) : null,
     }));
     const prefixes = perTurn.slice(1).map((requests, index) => {
       const previous = perTurn[index]!.at(-1)!.request, next = requests[0]!.request;
@@ -133,7 +149,12 @@ it("keeps an API engine's per-request prompt bounded, its prefix stable, and ans
     const lastQuestion = questionRequests.at(-1)!.request.messages;
     const questionAt = lastQuestion.findLastIndex((message) => text(message.content).includes("ur done with doing more orders"));
     const questionToolCalls = lastQuestion.slice(questionAt).filter((message) => message.role === "tool").length;
-    const report = { rows, prefixes, questionRequests: questionRequests.length, questionToolCalls, questionHint: text(lastQuestion[questionAt]?.content) };
+    const summaries = other.filter((request) => !/one short chat message/.test(text(request.messages[0]?.content))).length;
+    const replayed = JSON.stringify(lastQuestion);
+    const report = { rows, prefixes, questionRequests: questionRequests.length, questionToolCalls, questionHint: text(lastQuestion[questionAt]?.content), summaries,
+      summarized: replayed.includes("Earlier conversation summary"), firstAsk: replayed.includes("Run order batch 1 and post"),
+      dump: process.env.API_TURN_BUDGET_DUMP ? { tools: lastQuestion.length && questionRequests.at(-1)!.request.tools, system: text(lastQuestion[0]?.content), preview: await api("GET", `/api/bots/${bot.id}/system-prompt`) } : undefined };
+    if (process.env.API_TURN_BUDGET_REPORT) writeFileSync(process.env.API_TURN_BUDGET_REPORT, JSON.stringify(report, null, 1));
     for (const row of rows) expect(row.largest, JSON.stringify(row)).toBeLessThanOrEqual(MAX_REQUEST_BYTES);
     const fixed = rows[0]!.systemBytes + rows[0]!.toolBytes;
     for (const prefix of prefixes) expect(prefix.shared).toBeGreaterThan(fixed);
@@ -142,7 +163,9 @@ it("keeps an API engine's per-request prompt bounded, its prefix stable, and ans
     expect(report.questionRequests).toBe(1);
     expect(report.questionToolCalls).toBe(0);
     expect(report.questionHint).toContain(QUICK_QUESTION_HINT);
-    if (process.env.API_TURN_BUDGET_REPORT) writeFileSync(process.env.API_TURN_BUDGET_REPORT, JSON.stringify(report, null, 1));
+    // the window dropped the early turns, and an idle summary kept them: the first ask still reaches the question's turn
+    expect(report.summarized).toBe(true);
+    expect(report.firstAsk).toBe(true);
   } finally {
     await fixture.close();
     upstream.closeAllConnections();
