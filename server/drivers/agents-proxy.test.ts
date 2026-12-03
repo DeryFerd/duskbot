@@ -1046,7 +1046,7 @@ describe("agents-proxy MCP surface", () => {
     const running = await roomCall("start_thread", { title: "QA: PR #1", message: "Review the login fix." });
     expect(running.result.isError).toBeFalsy();
     expect(running.result.content[0].text).toContain("Opened thread #QA: PR #1 on yourself [thread id: thread-new]");
-    expect(running.result.content[0].text).toContain("running now");
+    expect(running.result.content[0].text).toContain("running now, apart from this room, and its result posts here in the room");
     expect(lastThreadBody).toEqual({
       fromBotId: "bot-asker",
       fromThreadId: "thread-asker-routine",
@@ -1057,7 +1057,7 @@ describe("agents-proxy MCP surface", () => {
     threadResponse = { threadId: "thread-two", title: "QA: PR #2", botId: "bot-asker", botName: "Asker", self: true, state: "queued", position: 2, limit: 3 };
     const queued = await roomCall("start_thread", { title: "QA: PR #2", message: "Review the signup fix.", folder: "QA" });
     expect(queued.result.content[0].text).toContain("2nd in line");
-    expect(queued.result.content[0].text).toContain("limit of 3 threads");
+    expect(queued.result.content[0].text).toContain("Its result posts here in the room");
     expect(lastThreadBody.folder).toBe("QA");
     expect(lastThreadBody.toBotId).toBeUndefined();
     threadResponse = { threadId: "thread-three", title: "QA: PR #3", botId: "bot-asker", botName: "Asker", self: true, state: "failed", error: "provider unavailable" };

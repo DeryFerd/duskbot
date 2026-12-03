@@ -164,7 +164,7 @@ it("keeps a turn on the whole catalog until the switch is on, then mounts the br
       expect(namesOf(list)).toContain("trigger");
       expect(namesOf(list)).toContain("trigger_info");
       expect(namesOf(list)).not.toContain("delete_trigger");
-      expect(JSON.stringify(list.result!.tools).length).toBeLessThan(JSON.stringify(whole).length / 1.95);
+      expect(JSON.stringify(list.result!.tools).length).toBeLessThan(JSON.stringify(whole).length / 2);
 
       // found from how a person would ask, with the schema the whole catalog lists
       const found = (JSON.parse(textOf(await call(ask, "find_tool", { query: "delete one of my routines for good" }))) as { matches: BridgeTool[] }).matches;
@@ -276,20 +276,11 @@ it("leaves every gate and limit where it was: a tool selection, a Chief-only too
       expect(throughBridge.result).toEqual(direct.result);
     });
 
-    // One count for the turn, kept by the harness: threads opened directly
-    // and through use_tool draw on the same five, and the sixth is refused
-    // in the same words either way.
-    await withServer({ ...bridged, env: { ...bridged.env, DUSK_ROOM: "1" } }, async (ask) => {
-      const job = (n: number) => ({ title: `Bridge job ${n}`, message: `Do job ${n}.` });
-      for (const n of [1, 2]) expect((await call(ask, "start_thread", job(n))).result!.isError, `direct ${n}`).toBeFalsy();
-      for (const n of [3, 4, 5]) {
-        const opened = await use(ask, "start_thread", job(n));
-        expect(opened.result!.isError, `bridged ${n}`).toBeFalsy();
-        expect(textOf(opened)).toContain(`Opened thread #Bridge job ${n} on yourself`);
-      }
-      const sixth = await use(ask, "start_thread", job(6));
-      expect(refusalOf(sixth)).toContain("You have already opened 5 threads this turn, which is the limit");
-      expect((await call(ask, "start_thread", job(6))).result).toEqual(sixth.result);
+    // A one-on-one chat opens no thread, bridged or direct; the per-turn limit is held in a room (thread-aware-bots.e2e).
+    await withServer(bridged, async (ask) => {
+      const job = { title: "Bridge job", message: "Do the job." };
+      expect(refusalOf(await use(ask, "start_thread", job))).toBe("Unknown tool: start_thread");
+      expect((await call(ask, "start_thread", job)).error).toEqual({ code: -32602, message: "Unknown tool: start_thread" });
     });
     await control(["interrupt", "--bot", bot.id]);
   });
