@@ -4,8 +4,35 @@ import { openExternalLink } from "@/lib/app-links";
 import { type MentionPeer } from "@/lib/mentions";
 import { MentionText } from "./MentionText";
 
-const TEXT_LAYOUT = ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-feature-settings", "font-variation-settings",
-  "letter-spacing", "word-spacing", "line-height", "text-indent", "tab-size", "padding-top", "padding-right", "padding-bottom", "padding-left"] as const;
+const TEXT_LAYOUT = ["font-family", "font-weight", "font-style", "font-stretch", "font-feature-settings", "font-variation-settings",
+  "letter-spacing", "word-spacing", "text-indent", "tab-size", "padding-top", "padding-right", "padding-bottom", "padding-left"] as const;
+const ZOOMED_TEXT_LAYOUT = ["font-size", "line-height"] as const;
+
+/** Android WebView's WebSettings.setTextZoom scales font-size and line-height even under text-size-adjust: none, so
+ * copying getComputedStyle(input) onto the mirror applies the system font scale a second time. Adjust the written
+ * value when the mirror's computed length drifts from the field's so both render at the same metrics. */
+function syncZoomedLength(
+  mirror: HTMLDivElement,
+  mirrorStyle: CSSStyleDeclaration,
+  property: (typeof ZOOMED_TEXT_LAYOUT)[number],
+  value: string,
+): void {
+  const target = Number.parseFloat(value);
+  if (!Number.isFinite(target) || target <= 0) {
+    mirror.style.setProperty(property, value);
+    return;
+  }
+  const current = Number.parseFloat(mirrorStyle.getPropertyValue(property));
+  if (mirror.style.getPropertyValue(property) && Number.isFinite(current) && Math.abs(current - target) <= 0.05) return;
+  let specified = target;
+  mirror.style.setProperty(property, value);
+  for (let step = 0; step < 2; step++) {
+    const actual = Number.parseFloat(mirrorStyle.getPropertyValue(property));
+    if (!Number.isFinite(actual) || actual <= 0 || Math.abs(actual - target) <= 0.05) return;
+    specified *= target / actual;
+    mirror.style.setProperty(property, `${Math.round(specified * 1000) / 1000}px`);
+  }
+}
 
 /** React 19 copies a controlled textarea's value into its defaultValue on every change, which replaces the textarea's
  * text child; Chromium 158 answers that child change with a :has() restyle of the subtree the field sits
@@ -66,6 +93,8 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     if (!input || !mirror) return;
     const style = getComputedStyle(input);
     for (const property of TEXT_LAYOUT) mirror.style.setProperty(property, style.getPropertyValue(property));
+    const mirrorStyle = getComputedStyle(mirror);
+    for (const property of ZOOMED_TEXT_LAYOUT) syncZoomedLength(mirror, mirrorStyle, property, style.getPropertyValue(property));
     mirror.style.width = `${input.clientWidth}px`;
     // the field can carry a margin inside the wrapper, or the wrapper a padding; the mirror sits exactly over the field,
     // or the text drifts off the caret
@@ -97,7 +126,12 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
       else sync();
     });
     if (inputRef.current) observer.observe(inputRef.current);
-    return () => observer.disconnect();
+    const onTextScale = () => resize();
+    window.addEventListener("dusk:text-scale", onTextScale);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("dusk:text-scale", onTextScale);
+    };
   }, [inputRef, resize, sync]);
   return <div className={cn("mention-editor relative min-w-0 flex-1 self-center", wrapperClassName)}>
     <div ref={mirrorRef} dir={props.dir} aria-hidden="true" data-command-hint={command?.hint ? "" : undefined} className="mention-editor-mirror pointer-events-none absolute inset-0 overflow-hidden">

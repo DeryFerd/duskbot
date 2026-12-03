@@ -94,3 +94,114 @@ it("shows text another program writes through the field's value setter, and hand
   expect(mirror()).toBe("hi from dictation\n");
   act(() => root.unmount());
 });
+
+function stubZoomedComputedStyle(metrics: { zoom: number; fontSize: string; lineHeight: string }) {
+  const realGetComputedStyle = globalThis.getComputedStyle;
+  const stub = vi.fn((element: Element, pseudoElt?: string | null) => {
+    const computed = realGetComputedStyle(element, pseudoElt);
+    const read = (property: string): string | null => {
+      if (element.tagName === "TEXTAREA") {
+        if (property === "font-size") return metrics.fontSize;
+        if (property === "line-height") return metrics.lineHeight;
+        return null;
+      }
+      if (element instanceof HTMLElement && element.classList.contains("mention-editor-mirror")) {
+        if (property !== "font-size" && property !== "line-height") return null;
+        const inline = element.style.getPropertyValue(property);
+        const px = Number.parseFloat(inline);
+        if (!Number.isFinite(px)) return inline || null;
+        return `${Math.round(px * metrics.zoom * 1000) / 1000}px`;
+      }
+      return null;
+    };
+    return new Proxy(computed, {
+      get(target, prop) {
+        if (prop === "getPropertyValue") return (name: string) => read(name) ?? target.getPropertyValue(name);
+        if (prop === "fontSize") return read("font-size") ?? target.fontSize;
+        if (prop === "lineHeight") return read("line-height") ?? target.lineHeight;
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  });
+  vi.stubGlobal("getComputedStyle", stub);
+  return stub;
+}
+
+it("undoes WebView text zoom on the mirror so it matches the field without rewriting it on scroll", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  // Android WebView's setTextZoom scales inline font-size and line-height even under text-size-adjust: none.
+  stubZoomedComputedStyle({ zoom: 1.3, fontSize: "20.8px", lineHeight: "31.2px" });
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const inputRef = createRef<HTMLTextAreaElement>();
+  await act(async () => {
+    root.render(createElement(MentionTextarea, { inputRef, peers: [], value: "hello", onChange: () => {} }));
+  });
+  const input = inputRef.current!;
+  const mirror = document.querySelector<HTMLElement>(".mention-editor-mirror")!;
+  expect([mirror.style.fontSize, mirror.style.lineHeight]).toEqual(["16px", "24px"]);
+  const mirrorStyle = getComputedStyle(mirror);
+  expect([mirrorStyle.getPropertyValue("font-size"), mirrorStyle.getPropertyValue("line-height")]).toEqual(["20.8px", "31.2px"]);
+
+  const setProperty = vi.spyOn(mirror.style, "setProperty");
+  await act(async () => {
+    input.dispatchEvent(new Event("scroll"));
+  });
+  const rewritten = setProperty.mock.calls.map(([property]) => property);
+  expect(rewritten).not.toContain("font-size");
+  expect(rewritten).not.toContain("line-height");
+  setProperty.mockRestore();
+  await act(async () => root.unmount());
+});
+
+it("copies non-numeric lengths like normal line-height onto the mirror without NaN", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  stubZoomedComputedStyle({ zoom: 1.3, fontSize: "20.8px", lineHeight: "normal" });
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const inputRef = createRef<HTMLTextAreaElement>();
+  await act(async () => {
+    root.render(createElement(MentionTextarea, { inputRef, peers: [], value: "hello", onChange: () => {} }));
+  });
+  const mirror = document.querySelector<HTMLElement>(".mention-editor-mirror")!;
+  expect([mirror.style.fontSize, mirror.style.lineHeight]).toEqual(["16px", "normal"]);
+  await act(async () => root.unmount());
+});
+
+it("re-syncs the field height and mirror size on dusk:text-scale, and stops listening on unmount", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const metrics = { zoom: 1.3, fontSize: "20.8px", lineHeight: "31.2px" };
+  const computedSpy = stubZoomedComputedStyle(metrics);
+  const scrollHeight = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(500);
+  const removeListener = vi.spyOn(window, "removeEventListener");
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const inputRef = createRef<HTMLTextAreaElement>();
+  await act(async () => {
+    root.render(createElement(MentionTextarea, { inputRef, peers: [], value: "hello", onChange: () => {} }));
+  });
+  const input = inputRef.current!;
+  const mirror = document.querySelector<HTMLElement>(".mention-editor-mirror")!;
+  expect(input.style.height).toBe("187.2px");
+  expect([mirror.style.fontSize, mirror.style.lineHeight]).toEqual(["16px", "24px"]);
+
+  metrics.zoom = 1.5;
+  metrics.fontSize = "27px";
+  metrics.lineHeight = "40.5px";
+  await act(async () => {
+    window.dispatchEvent(new Event("dusk:text-scale"));
+  });
+  expect(input.style.height).toBe("243px");
+  expect([mirror.style.fontSize, mirror.style.lineHeight]).toEqual(["18px", "27px"]);
+  const mirrorStyle = getComputedStyle(mirror);
+  expect([mirrorStyle.getPropertyValue("font-size"), mirrorStyle.getPropertyValue("line-height")]).toEqual(["27px", "40.5px"]);
+
+  await act(async () => root.unmount());
+  expect(inputRef.current).toBeNull();
+  expect(removeListener).toHaveBeenCalledWith("dusk:text-scale", expect.any(Function));
+  computedSpy.mockClear();
+  await act(async () => {
+    window.dispatchEvent(new Event("dusk:text-scale"));
+  });
+  expect(computedSpy).not.toHaveBeenCalled();
+  removeListener.mockRestore();
+  scrollHeight.mockRestore();
+});
