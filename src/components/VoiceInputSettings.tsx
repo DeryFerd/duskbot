@@ -14,6 +14,7 @@ import { providerRunsOn, resolveEngine, systemEngineWhere, type KeyState, type R
 import { saveVoiceKey, useVoiceKeys } from "@/lib/voice-input/keys";
 import { listenOnce } from "@/lib/voice-input/listen-once";
 import { setVoicePrefs, useVoicePrefs, type VoicePrefs } from "@/lib/voice-input/prefs";
+import { isHearModel } from "@/lib/voice-input/local-hearing";
 import { voiceBridgeFor } from "@/lib/voice-input/select";
 import { useStore, type InstanceInfo } from "@/state/store";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -21,6 +22,7 @@ import { NoteRow, SwitchRow } from "./ListRows";
 import { OpenSystemSettings } from "./OpenSystemSettings";
 import { SettingRow, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
 import { SettingsSelect } from "./SettingsSelect";
+import { hearModelLabel, VoiceLocalModelRow } from "./VoiceLocalModelRow";
 
 type Engine = VoicePrefs["engine"];
 
@@ -303,6 +305,11 @@ function ServiceFields({ provider, prefs, keys, changingKey, onKeyDone }: {
   const [findProblem, setFindProblem] = useState<string | null>(null);
   const setModel = (model: string) => setVoicePrefs((current) => ({ models: { ...current.models, [provider]: model } }));
 
+  if (provider === "local") {
+    const chosen = prefs.models.local || info.models[0]!;
+    return isHearModel(chosen) ? <VoiceLocalModelRow model={chosen} language={prefs.language} /> : null;
+  }
+
   if (provider === "whisper-cpp") {
     const find = window.duskDesktop?.voiceInput?.findWhisperCpp;
     const runFind = async () => {
@@ -506,7 +513,7 @@ export function VoiceInputSettings() {
   const [changingKey, setChangingKey] = useState<VoiceProvider | null>(null);
   const changing = changingKey !== null && changingKey === service;
   // a service's model is a choice of the engine, so it sits beside it once the service is ready to use
-  const models = service !== "openai-compatible" && keyed && info && info.models.length > 1 ? info.models : null;
+  const models = service !== "openai-compatible" && (keyed || service === "local") && info && info.models.length > 1 ? info.models : null;
   const languages = prefs.language && !(VOICE_LANGUAGES as readonly string[]).includes(prefs.language) ? [prefs.language, ...VOICE_LANGUAGES] : VOICE_LANGUAGES;
   const engineHint = keyed && !changing && info
     ? (
@@ -538,7 +545,7 @@ export function VoiceInputSettings() {
                     data-settings-select="voice-model"
                     aria-label={t("settings.voice.model")}
                     value={prefs.models[service] || models[0]!}
-                    options={models.map((model) => ({ value: model, label: model }))}
+                    options={models.map((model) => ({ value: model, label: service === "local" ? hearModelLabel(model) : model }))}
                     onChange={(event) => setVoicePrefs((current) => ({ models: { ...current.models, [service]: event.target.value } }))}
                   />
                 )}
