@@ -76,7 +76,7 @@ export function magicLinkEmail(cfg: EmailConfig, { link }: { link: string }): Re
     blocks: [
       { t: "h1", text: "here's your sign-in link" },
       { t: "button", label: "continue to dusk bot", href: link },
-      { t: "p", text: "it signs you in (or makes your account), and the app signs itself in too. it works for 10 minutes." },
+      { t: "p", text: "it signs you in (or makes your account), then asks you to approve the app. only approve if you just asked from dusk bot yourself. it works for 10 minutes." },
       { t: "p", small: true, text: "didn't ask for this? you can ignore it. nobody gets in without the link." },
     ],
     reason: "you got this because someone typed this address into dusk bot.",
