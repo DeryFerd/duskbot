@@ -66,6 +66,25 @@ describe("a secret the person pasted in their own message", () => {
     expect(pastedSecret([card, said("user", `here u go ${key}`)], ["Dagon API key"])).toBe(key);
   });
 
+  it("is the one key in a reply to the bot's question for it or to its MCP server call, never to a greeting", () => {
+    const key = "tly_live_Fake0123456789abcd";
+    expect(pastedSecret([said("bot", "Added Tally. What's its API key?"), said("user", `here: ${key}`)], ["Tally API key"])).toBe(key);
+    expect(pastedSecret([said("bot", "Hi, I'm Rigger. What can I help with?"), said("user", key)], ["Tally API key"])).toBeNull();
+    const call = { id: "call", at: 0, role: "bot", kind: "activity", tool: { name: "mcp_server", label: "Needs a key" } } as unknown as Message;
+    expect(pastedSecret([call, said("user", key)], ["Forms API key"])).toBe(key);
+    expect(pastedSecret([call, said("user", "thanks"), said("user", key)], ["Forms API key"])).toBeNull();
+  });
+
+  it("is the message's one web address for a link, a private one included, never for a key", () => {
+    const link = "https://mcp.tally.example.test/s/tk_fake9a8b7c6d5e4f3g2h1/mcp";
+    expect(pastedSecret([said("user", `add this mcp ${link}.`)], ["Tally MCP link"])).toBe(link);
+    expect(pastedSecret([said("user", `add this mcp ${link}`)], ["MCP server URL"])).toBe(link);
+    expect(pastedSecret([said("user", `add this mcp ${link}`)], ["Linear MCP link"])).toBeNull();
+    expect(pastedSecret([said("user", `compare ${link} and https://mcp.other.example.test/mcp`)], ["Tally MCP link"])).toBeNull();
+    expect(pastedSecret([said("bot", "Which link should I connect?"), said("user", link)], ["Forms MCP link"])).toBe(link);
+    expect(pastedSecret([said("user", `add this mcp ${link}`)], ["Tally API key"])).toBeNull();
+  });
+
   it("is a bare key sent right under the card that asks for it, and nothing else that is bare", () => {
     const card = (label: string, extra: Record<string, unknown> = {}) => ({ id: `card-${label}`, at: 0, role: "bot", kind: "secret", text: "", secret: { label, ...extra } }) as unknown as Message;
     const key = "rk_test_51EvalOnlyFakeKey0000";

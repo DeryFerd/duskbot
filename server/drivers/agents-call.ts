@@ -962,7 +962,7 @@ async function requestCustomSecret(args: Json, context: ToolCallContext): Promis
   });
   const label = typeof r.body.label === "string" ? r.body.label : "the secret";
   if (!r.ok) return { text: String(r.body.error ?? `request_credential failed (HTTP ${r.status}).`), isError: true };
-  if (typeof r.body.text === "string") return { text: `${r.body.text} Continue the task.` };
+  if (typeof r.body.text === "string") return { text: r.body.missing === true ? r.body.text : `${r.body.text} Continue the task.` };
   const asked = r.body.savedAs === "ref"
     ? ` ${label} was saved earlier for dusk bot's tools only, not as a file for your commands (not a file request), so this card asks for it again.`
     : r.body.savedAs === "file" ? ` ${label} was saved earlier as a file for your commands, not as a secretRef, so this card asks for it again.` : "";
