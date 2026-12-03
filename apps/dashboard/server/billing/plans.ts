@@ -88,6 +88,9 @@ export const BILLING_CONFIG: BillingConfig = {
   products: dodoProducts(process.env),
 };
 
+/** days an operator may reopen an ended cloud for at no charge, and the admin panel's default */
+export const REOPEN_MAX_DAYS = 14, REOPEN_DEFAULT_DAYS = 3;
+
 /** the managed backend (InstaBox) runs every machine in AWS us-west-2 and has no region choice */
 export const MANAGED_REGION: Region = { id: "us-west-2", label: "Oregon", country: "US" };
 

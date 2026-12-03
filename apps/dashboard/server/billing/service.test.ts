@@ -896,7 +896,7 @@ describe("free trial", () => {
   };
   it("a trial the provider cancels at once on a cancel keeps running to the trial's end, then ends with the usual grace", async () => {
     const { sub } = await buy(desktopOnly());
-    const trialEnd = sub.trialEndsAt!, providerId = sub.providerSubscriptionId!;
+    const trialEnd = sub.trialEndsAt!;
     const patch = provider.cancelAtPeriodEnd;
     provider.cancelAtPeriodEnd = async (id, cancel) => { await patch(id, cancel); const event = cancelledAtOnce(id); service.handleWebhook(event.headers, event.body); };
     time += day;

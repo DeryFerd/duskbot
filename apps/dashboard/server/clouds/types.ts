@@ -139,6 +139,8 @@ export interface StoredCloud {
   revivedAt?: number;
   /** dropped from a plan that is paid to this time: runs until then, then ends */
   endsAt?: number;
+  /** an operator reopened this ended cloud at no charge to this time (its `endsAt`): counted as paid for until then */
+  reopenedUntil?: number;
   /** suspended for abuse: stays stopped until an operator resumes it */
   suspended: string | null;
   /** set while the plan is cancelled or ended; the server is destroyed after it */
@@ -207,6 +209,9 @@ export interface CloudsService {
   cancelDestroy(cloudId: string): void;
   /** the plan ended: stopped at `from` (now when it is not later), destroyed at `destroyAt` */
   end(cloudId: string, destroyAt: number, from?: number): void;
+  /** the operator's reopen of an ended cloud whose data is still kept: running and paid for until `until`, then ended
+   *  again as a plan's end does, destroyed at `destroyAt`; false when it can't (not ended, deleted or being deleted, suspended) */
+  reopen?(cloudId: string, until: number, destroyAt: number): boolean;
   /** a checkout that never completed */
   abandon(cloudId: string): void;
   /** an ended cloud whose data is still kept, so a new plan of this placement (and backend) brings it back */
