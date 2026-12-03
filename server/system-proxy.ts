@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Agent, EnvHttpProxyAgent, ProxyAgent, Socks5ProxyAgent, setGlobalDispatcher, type Dispatcher } from "undici";
+import type { Dispatcher } from "undici";
 import { isIP } from "node:net";
 import { addressClass } from "../electron/egress-addresses.mjs";
 
@@ -63,12 +63,13 @@ export const envProxySet = (env: NodeJS.ProcessEnv) => PROXY_ENV.some((name) => 
  * environment wins, otherwise each origin goes where Chromium's resolver says (cached for `ttlMs`). Engines, MCP
  * servers and the bot box are separate processes and keep their own env.
  */
-export function systemProxyDispatcher({ resolve, env = process.env, ttlMs = 60_000, now = Date.now }: {
+export async function systemProxyDispatcher({ resolve, env = process.env, ttlMs = 60_000, now = Date.now }: {
   resolve: (url: string) => Promise<string | null>;
   env?: NodeJS.ProcessEnv;
   ttlMs?: number;
   now?: () => number;
-}): Dispatcher {
+}): Promise<Dispatcher> {
+  const { Agent, EnvHttpProxyAgent, ProxyAgent, Socks5ProxyAgent } = await import("undici");
   const direct = new Agent();
   const fromEnv = envProxySet(env) ? new EnvHttpProxyAgent({
     httpProxy: env.http_proxy || env.HTTP_PROXY || "",
@@ -107,14 +108,15 @@ export function systemProxyDispatcher({ resolve, env = process.env, ttlMs = 60_0
 
 type ParentPort = { on(event: "message", listener: (event: { data?: unknown }) => void): void; postMessage(message: object): void };
 
-export function installSystemProxy(port: ParentPort, env: NodeJS.ProcessEnv = process.env): void {
+export async function installSystemProxy(port: ParentPort, env: NodeJS.ProcessEnv = process.env): Promise<void> {
   const resolver = createProxyResolver((message) => {
     try { port.postMessage(message); return true; } catch { return false; }
   });
   port.on("message", ({ data }) => { resolver.receive(data); });
-  setGlobalDispatcher(systemProxyDispatcher({ resolve: resolver.resolve, env }));
+  const { setGlobalDispatcher } = await import("undici");
+  setGlobalDispatcher(await systemProxyDispatcher({ resolve: resolver.resolve, env }));
 }
 
 // Only Electron's utility process supplies parentPort (the desktop app's harness); plain Node leaves it absent.
 const parentPort = (process as NodeJS.Process & { parentPort?: ParentPort }).parentPort;
-if (parentPort) installSystemProxy(parentPort);
+if (parentPort) void installSystemProxy(parentPort).catch((error) => console.warn(`system proxy: ${(error as Error).message}`));

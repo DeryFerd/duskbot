@@ -66,7 +66,7 @@
     },
     {
       "file": "server/post-to-room.test.ts",
-      "test": "limits counted per turn on a bearer that outlives the turn > stops a turn at its third room post, and the next turn may post again",
+      "test": "limits counted per turn on a bearer that outlives the turn > stops a turn at its eighth room post by default, takes the configured cap, and the next turn may post again",
       "owner": "siddharth",
       "reason": "Failed once in the 0.2.33 release CI (run 45993068105, ubuntu shard 5 or parallel-threads, a different test each attempt); passes locally on a quiet machine.",
       "since": "2026-11-27"
