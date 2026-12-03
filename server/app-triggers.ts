@@ -402,10 +402,10 @@ export class AppTriggerManager {
     if (this.options.botState(entry.trigger.botId) === "missing") throw new AppTriggerError("The assigned bot no longer exists.", 410);
     const trigger: StoredTrigger = { ...structuredClone(entry.trigger), remote: { state: "pending" }, updatedAt: this.now() };
     await this.exclusive(async () => {
-      try { await this.bind(trigger); await this.applyEnabled(trigger.remote.triggerId); }
-      catch (error) { this.markRemoteFailure(trigger, error); }
       this.deleted = this.deleted.filter((candidate) => candidate !== entry);
       this.triggers.unshift(trigger);
+      try { await this.bind(trigger); await this.applyEnabled(trigger.remote.triggerId); }
+      catch (error) { this.markRemoteFailure(trigger, error); }
       this.save();
     });
     this.emitTrigger(trigger);
