@@ -19,7 +19,13 @@ import type { AntigravityRuntime } from "./antigravity-runtime.ts";
 import { acpVariantOption, surveyModelVariants } from "./acp/config-options.ts";
 import { StderrTail, exitDetail } from "./acp/exit-report.ts";
 import { parseAntigravityAuthorizationUrl } from "./antigravity-oauth.ts";
-import { antigravityTokenState, ensureAntigravitySignIn, forgetAntigravitySignIn, withAntigravitySignInGate } from "./antigravity-signin.ts";
+import {
+  antigravityCliRunsSettled,
+  antigravityTokenState,
+  ensureAntigravitySignIn,
+  forgetAntigravitySignIn,
+  withAntigravitySignInGate,
+} from "./antigravity-signin.ts";
 import {
   VERIFICATION_TEMP_KEY,
   antigravityTempDir,
@@ -162,7 +168,9 @@ export function antigravityProfileDirectory(instanceId: string, baseDir = DATA_D
 /** A removed account's Google sign-in goes with its profile, so no refresh token outlives the account. Best effort:
  * the account is already gone from the config, and Windows refuses while a retiring process still holds a file. */
 export async function removeAntigravityProfile(instanceId: string, baseDir = DATA_DIR): Promise<void> {
-  await rm(antigravityProfileDirectory(instanceId, baseDir), { recursive: true, force: true, maxRetries: 4, retryDelay: 250 })
+  const directory = antigravityProfileDirectory(instanceId, baseDir);
+  await antigravityCliRunsSettled(join(directory, ANTIGRAVITY_APP_DATA_DIR, ANTIGRAVITY_CLI_TOKEN_FILE));
+  await rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 })
     .catch((error) => {
       console.warn(`antigravity: could not remove a removed account's profile: ${error instanceof Error ? error.message : String(error)}`);
     });
