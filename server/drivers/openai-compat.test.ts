@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordEvents } from "../testing/events.ts";
 import { buildTurnContext } from "../turn-context.ts";
 import { instanceConfigs } from "../config.ts";
-import { onThisNetwork, OpenAICompatDriver } from "./openai-compat.ts";
+import { compatSeesImages, onThisNetwork, OpenAICompatDriver } from "./openai-compat.ts";
 import { flushNativeLogs } from "./native.ts";
 
 describe("OpenAICompatDriver", () => {
@@ -22,6 +22,21 @@ describe("OpenAICompatDriver", () => {
     else process.env.OPENAI_COMPAT_API_KEY = savedKey;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("sends pictures only to a model that can see them: local models by a vision name, hosted ones unless named text-only", () => {
+    expect(compatSeesImages("llama3.1:8b", true)).toBe(false);
+    expect(compatSeesImages("qwen2.5-coder:7b", true)).toBe(false);
+    expect(compatSeesImages("deepseek-r1:14b", true)).toBe(false);
+    expect(compatSeesImages("llava:13b", true)).toBe(true);
+    expect(compatSeesImages("qwen2.5vl:7b", true)).toBe(true);
+    expect(compatSeesImages("gemma3:12b", true)).toBe(true);
+    expect(compatSeesImages("minicpm-v", true)).toBe(true);
+    expect(compatSeesImages("openai/gpt-4o", false)).toBe(true);
+    expect(compatSeesImages("deepseek/deepseek-chat", false)).toBe(false);
+    expect(compatSeesImages("deepseek-reasoner", false)).toBe(false);
+    expect(compatSeesImages("openai/gpt-oss-120b", false)).toBe(false);
+    expect(compatSeesImages("some-new-hosted-model", false)).toBe(true);
   });
 
   it("registers with the openai-compat kind and a display name", () => {

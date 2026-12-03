@@ -40,6 +40,16 @@ export function onThisNetwork(url: string): boolean {
   return /^f[cd][0-9a-f]{2}:/i.test(host);
 }
 
+const VISION_NAME = /vision|(?:^|[^a-z])vl|llava|bakllava|pixtral|moondream|minicpm-v|gemma-?3|llama-?4|llama3\.2-vision|qwen.*vl|internvl|gpt-4o|gpt-4\.1|gpt-[5-9]|claude|gemini|grok-4|kimi-k2\.5|mistral-(?:small|medium)/i;
+const TEXT_ONLY_NAME = /deepseek|gpt-oss|coder|codestral|-r1\b|reasoner|qwq|embed|whisper/i;
+
+/** Pictures go only to a model that can see them: a model on this machine or network by a vision name, since most local
+ * models take only text, and a hosted one unless its name says it is text-only. */
+export function compatSeesImages(model: string, local: boolean): boolean {
+  if (VISION_NAME.test(model)) return true;
+  return !local && !TEXT_ONLY_NAME.test(model);
+}
+
 /** Security: a provider key travels in an Authorization header on every turn, so it only crosses plain http to this
  * machine or this network; every other address has to be https. */
 export function requireHttpsOrThisNetwork(url: string, label: string): void {
@@ -367,6 +377,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       apiUrl: config.url,
       tools: config.tools,
       computerUse: true,
+      imageInput: (model) => compatSeesImages(model, onThisNetwork(config.url)),
       nudgeAnnouncedAction: true,
       models: () => catalog,
       refreshModels: fetchModels,
