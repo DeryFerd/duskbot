@@ -13,6 +13,8 @@ export interface BotConversation {
   current: boolean;
   unread: boolean;
   busy: boolean;
+  /** A Team Cloud's shared main chat, which keeps its name. */
+  shared?: true;
 }
 
 const isListed = (task: Task, bot: Pick<Bot, "threadId">) =>
@@ -33,6 +35,7 @@ export function botConversations(bot: Pick<Bot, "threadId" | "mainThreadId" | "t
       current: task.threadId === bot.threadId,
       unread: Boolean(task.unread) && task.threadId !== bot.threadId,
       busy: Boolean(task.busy),
+      ...(task.sharedChat ? { shared: true as const } : {}),
     }))
     .sort((a, b) => Number(b.main) - Number(a.main) || b.at - a.at);
 }

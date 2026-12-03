@@ -3051,6 +3051,8 @@
   "chat.conversations.main": "Main chat",
   "chat.conversations.switch": "Conversations, {name}",
   "chat.conversations.delete": "Delete conversation",
+  "chat.conversations.rename": "Rename conversation",
+  "chat.conversations.archive": "Archive conversation",
   "chat.conversations.deleteConfirm": "Delete conversation?",
   "task.matching": "{count} matching threads",
   "task.list": "Threads",

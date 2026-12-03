@@ -64,6 +64,8 @@ export function ConversationsCard({ bot }: { bot: Bot }) {
           conversations={listed}
           onOpen={open}
           onSetMain={bot.yourAccess === "view" ? undefined : (threadId) => setMainConversation(dispatch, bot.id, threadId)}
+          onRename={bot.yourAccess === "view" ? undefined : (threadId, title) => dispatch({ type: "renameTask", botId: bot.id, threadId, title })}
+          onArchive={bot.yourAccess === "view" ? undefined : (threadId) => dispatch({ type: "updateTask", botId: bot.id, threadId, patch: { archivedAt: Date.now() } })}
           onDelete={bot.yourAccess === "view" ? undefined : (conversation) => void confirmConversationDelete(conversation).then((confirmed) => {
             if (confirmed) dispatch({ type: "deleteTask", botId: bot.id, threadId: conversation.threadId });
           })}

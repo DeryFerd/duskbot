@@ -215,6 +215,40 @@ describe("deleting a conversation", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "deleteTask", botId: "pepper", threadId: "fresh" });
   });
 
+  it("renames and archives a routine run's open conversation from the bot panel's rows, like any other, never the main chat", () => {
+    show(createElement(ConversationsCard, { bot: bot("run", two) }));
+    expect([...host.querySelectorAll("[data-conversation]")].map((row) => row.getAttribute("data-conversation"))).toContain("run");
+    click(host.querySelector("[data-conversation=run] [data-conversation-more]"));
+    expect([...rowMenu()!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Rename conversation", "Archive conversation", "Delete conversation"]);
+    click(rowMenu()!.querySelector("[data-conversation-rename-item]"));
+    const field = host.querySelector<HTMLInputElement>("[data-conversation=run] [data-conversation-rename]")!;
+    expect(field.value).toBe("Morning run");
+    type(field, "  Monday orders  ");
+    flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "renameTask", botId: "pepper", threadId: "run", title: "Monday orders" });
+    expect(host.querySelector("[data-conversation-rename]")).toBeNull();
+
+    click(host.querySelector("[data-conversation=run] [data-conversation-more]"));
+    click(rowMenu()!.querySelector("[data-conversation-archive]"));
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateTask", botId: "pepper", threadId: "run", patch: { archivedAt: expect.any(Number) } });
+
+    click(host.querySelector("[data-conversation=main] [data-conversation-more]"));
+    expect([...document.body.querySelector("[data-conversation-row-menu][aria-label=\"Actions for Main chat\"]")!.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Delete conversation"]);
+  });
+
+  it("keeps a rename unsent when the person presses Escape or leaves the name as it was", () => {
+    show(createElement(ConversationsCard, { bot: bot("main", two) }));
+    click(host.querySelector("[data-conversation=older] [data-conversation-more]"));
+    click(rowMenu()!.querySelector("[data-conversation-rename-item]"));
+    const field = host.querySelector<HTMLInputElement>("[data-conversation-rename]")!;
+    type(field, "Something else");
+    flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    click(host.querySelector("[data-conversation=older] [data-conversation-more]"));
+    click(rowMenu()!.querySelector("[data-conversation-rename-item]"));
+    flushSync(() => host.querySelector<HTMLInputElement>("[data-conversation-rename]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "renameTask" }));
+  });
+
   it("goes back to the plain single-chat header and no panel list once one conversation is left, archived ones aside", () => {
     const leftOver = [...one, task("gone", "Old one", 3, { side: true, archivedAt: 1 }), task("run", "Morning run", 0, { routineRunId: "r" })];
     show(pill(bot("main", leftOver)));
