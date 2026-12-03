@@ -98,8 +98,9 @@ The final startup JSON includes the server `url`, `previewUrl`, `pepperId`,
    A user follow-up sent in a completed execution makes it an ordinary visible
    thread; marking the older run seen must not hide that conversation again.
    While a run's conversation is open, the bot panel's **Conversations** lists
-   it with the usual ⋯ menu: **Rename thread** and **Archive** work as on any
-   chat, and an archived run sits under **Archived (N)**. Delete the routine
+   it; its ⋯ offers **Rename conversation**, **Archive conversation** and
+   **Delete conversation**, as every row but the main chat does (the main chat
+   keeps Delete only). An archived run leaves the list once another is open. Delete the routine
    with a run open: the run stays readable with **Back to results**, and its
    banner drops **Open routine** instead of opening a routine that is gone.
 10. An opened routine names where its results go: **The bot's main thread**
