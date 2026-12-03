@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { phoneApp, storeApp } from "@/lib/store-app";
-import { macPermissionsBridge } from "@/lib/mac-permissions";
 
 
 import { cloudMoveStage, openCloudMove, runsOnHost, type CloudMoveStage, type RunsOnHost } from "@/lib/cloud-move";
@@ -312,15 +311,13 @@ export function ComputerTab({ bot, derived, cloudFor }: {
   const showBrowser = !ownScreen || helpBrowser || browserTakeover;
   const browserOnly = !showBrowser && !addComputer && shown?.noComputer === true;
   const browserAfter = local ? cloudOffer : toCloud && <CloudDesktopCta bots={cloudBots} stage={stage} label={cloudLabel} />;
-  // a bot set to use this Mac asks for the Mac's permissions it lacks when the person starts its browser, never before
-  const askFirst = local && current === "local" ? macPermissionsBridge() : null;
 
   return (
     <div data-panel-tabpanel="computer">
       {!showBrowser && !browserOnly && !local && current !== "off" && bot.browser !== false && builtInBrowserEnabled(state.config)
         && <div className="mb-3 empty:hidden"><LocalBrowserSection bot={bot} onlyWhileOpen /></div>}
-      {showBrowser ? <LocalBrowserSection bot={bot} askFirst={askFirst} after={browserAfter} onBrowserClosed={ownScreen ? () => setBrowserTakeover(false) : undefined} /> : <>
-        {browserOnly && <LocalBrowserSection bot={bot} askFirst={askFirst} after={browserAfter} />}
+      {showBrowser ? <LocalBrowserSection bot={bot} after={browserAfter} onBrowserClosed={ownScreen ? () => setBrowserTakeover(false) : undefined} /> : <>
+        {browserOnly && <LocalBrowserSection bot={bot} after={browserAfter} />}
         {/* stays mounted with nothing drawn while browser-only, so a computer the bot gets later shows here */}
         <div ref={setScreenBox}>
           <Suspense fallback={<AsleepScreen bot={bot} off={current === "off"} />}>

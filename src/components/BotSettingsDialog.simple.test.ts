@@ -155,6 +155,7 @@ const { VOICE_LANGUAGES, VOICE_SPEEDS } = await import("./bot-panel/voice-prefs"
 const { LocalComputerAutoWarning } = await import("./LocalComputerAutoWarning");
 const { BotRoutines } = await import("./routines/BotRoutines");
 const { SignedInSites } = await import("./SignedInSites");
+const { LocalBrowserSection } = await import("./bot-panel/LocalBrowser");
 
 afterAll(() => vi.unstubAllGlobals());
 
@@ -769,9 +770,8 @@ describe("the Computer tab", () => {
 
   it("on a server shows a browser bot its browser there, not a screen with nothing on it, and keeps the move to dusk cloud", () => {
     const rendered = computer(makeBot({ computer: "browser" }));
-    const section = rendered.nodes.find((node) => "askFirst" in node.props);
+    const section = rendered.nodes.find((node) => node.type === LocalBrowserSection);
     expect(section?.props.bot).toMatchObject({ id: "scout" });
-    expect(section?.props.askFirst, "the server's browser asks for no Mac permissions").toBeNull();
     expect(rendered.nodes.some((node) => node.props.inline === true)).toBe(false);
     expect(rendered.html).not.toContain('data-panel-screen-of=""');
     const after = capture(() => section!.props.after as Node);
@@ -784,7 +784,7 @@ describe("the Computer tab", () => {
     expect(panel?.props.addComputer, "only dusk cloud offers to add one").toBe(false);
     (panel!.props.onReport as (report: unknown) => void)({ stage: "asleep", detail: null, noComputer: true });
     const rendered = computer(makeBot());
-    const section = rendered.nodes.find((node) => "askFirst" in node.props);
+    const section = rendered.nodes.find((node) => node.type === LocalBrowserSection);
     expect(section?.props.bot).toMatchObject({ id: "scout" });
     expect(rendered.nodes.some((node) => node.props.onlyWhileOpen === true)).toBe(false);
     expect(rendered.nodes.find((node) => node.props.inline === true), "kept mounted for a computer it gets later").toBeDefined();
@@ -800,7 +800,7 @@ describe("the Computer tab", () => {
     const rendered = computer(makeBot());
     expect(rendered.nodes.find((node) => node.props.inline === true)?.props.addComputer).toBe(true);
     expect(rendered.html).toContain("Scout&#x27;s cloud computer");
-    expect(rendered.nodes.some((node) => "askFirst" in node.props)).toBe(false);
+    expect(rendered.nodes.some((node) => node.type === LocalBrowserSection)).toBe(false);
   });
 
   it("on this computer drops the screen choice and preview, and offers dusk cloud through checkout", () => {
@@ -829,7 +829,7 @@ describe("the Computer tab", () => {
     vi.stubGlobal("document", { documentElement: { dataset: { mobileApp: "android" } } });
     try {
       const rendered = computer(cloudBot());
-      const section = rendered.nodes.find((node) => "askFirst" in node.props);
+      const section = rendered.nodes.find((node) => node.type === LocalBrowserSection);
       expect(section?.props.bot).toMatchObject({ id: "scout" });
       expect(section?.props.after).toBe(false);
       expect(rendered.html).not.toContain('data-panel-card="dusk-cloud"');
@@ -936,9 +936,15 @@ describe("the Computer tab with a dusk cloud already", () => {
       expect(rendered.html, gone).not.toContain(gone);
     }
     expect(after?.type).toBe(CloudCtaCard);
-    // the Start browser pill asks for this Mac's permissions first, only for a bot set to use this Mac
-    expect(section?.props.askFirst).toBe(macPermissions);
-    expect(tab(makeBot()).section?.props.askFirst).toBeNull();
+    expect(section?.type).toBe(LocalBrowserSection);
+  });
+
+  it("starts a This Mac bot's browser by hand without asking for Screen Recording or Accessibility, which only using this Mac's screen needs", () => {
+    for (const bot of [makeBot({ computer: "local" }), makeBot()]) {
+      const { section } = tab(bot);
+      expect(section?.type).toBe(LocalBrowserSection);
+      expect(section?.props, "no Mac permission gate on Start browser").not.toHaveProperty("askFirst");
+    }
   });
 
   it("offers the switch to the cloud for a bot still on This Mac, in the offer's words, never that it is there", () => {
