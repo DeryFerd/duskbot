@@ -131,9 +131,8 @@ export function installSwipeReply(chat: HTMLElement, glass?: GlassBridge): () =>
     const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
     if (mode === null) {
       const decided = decideReplyDrag(dx, dy);
-      if (decided === "reply") begin();
-      else mode = decided;
-      if (mode !== "reply") return;
+      if (decided !== "reply") { mode = decided; return; }
+      begin();
     }
     if (event.cancelable) event.preventDefault();
     offset = replyOffset(dx, start.threshold);
