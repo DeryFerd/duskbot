@@ -55,7 +55,7 @@ public class DeviceVoicePlugin extends Plugin {
         }));
     }
 
-    /** The most natural installed voice for a language: on the phone, not needing the network, highest quality. */
+    /** The most natural installed voice for a language: on the phone, not needing the network, in the wanted region (another region's voice speaks with its accent), highest quality. */
     static Voice pick(TextToSpeech tts, Locale wanted) {
         Voice best = null;
         int bestScore = Integer.MIN_VALUE;
@@ -64,7 +64,7 @@ public class DeviceVoicePlugin extends Plugin {
                 if (!voice.getLocale().getLanguage().equals(wanted.getLanguage())) continue;
                 if (voice.getFeatures() != null && voice.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
                 int score = voice.getQuality() + (voice.isNetworkConnectionRequired() ? -1000 : 0)
-                    + (voice.getLocale().getCountry().equals(wanted.getCountry()) ? 50 : 0);
+                    + (voice.getLocale().getCountry().equals(wanted.getCountry()) ? 600 : 0);
                 if (score > bestScore) { best = voice; bestScore = score; }
             }
         } catch (RuntimeException ignored) {

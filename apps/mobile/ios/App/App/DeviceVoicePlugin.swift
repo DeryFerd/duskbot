@@ -27,8 +27,9 @@ public class DeviceVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizer
         return made
     }
 
-    /// The most natural installed voice for a language: Premium, then Enhanced, then the default one, never a novelty
-    /// or Personal Voice. A tag without a region prefers the phone's own region.
+    /// The most natural installed voice for a language in its region (a pt-PT voice reads Brazilian Portuguese with a
+    /// Lisbon accent), then Premium, then Enhanced, then the default one, never a novelty or Personal Voice. A tag without a
+    /// region prefers the phone's own region.
     static func voice(for identifier: String?) -> AVSpeechSynthesisVoice? {
         let wanted = Locale(identifier: (identifier?.isEmpty == false ? identifier! : AVSpeechSynthesisVoice.currentLanguageCode()))
         guard let language = wanted.language.languageCode?.identifier else { return nil }
@@ -39,7 +40,7 @@ public class DeviceVoicePlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizer
         }
         func score(_ voice: AVSpeechSynthesisVoice) -> Int {
             let quality = voice.quality == .premium ? 30 : voice.quality == .enhanced ? 20 : 0
-            let sameRegion = Locale(identifier: voice.language).region?.identifier == region ? 5 : 0
+            let sameRegion = Locale(identifier: voice.language).region?.identifier == region ? 100 : 0
             return quality + sameRegion
         }
         return voices.max { score($0) < score($1) } ?? AVSpeechSynthesisVoice(language: wanted.identifier.replacingOccurrences(of: "_", with: "-"))

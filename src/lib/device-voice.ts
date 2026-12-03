@@ -62,13 +62,18 @@ export function bestSystemVoice(voices: readonly SpeechSynthesisVoice[], languag
   const wanted = language.replace("_", "-").toLowerCase();
   const base = wanted.split("-")[0]!;
   const langOf = (voice: SpeechSynthesisVoice) => voice.lang.replace("_", "-").toLowerCase();
+  const regionOf = (tag: string) => tag.split("-").find((part, index) => index > 0 && /^[a-z]{2}$|^\d{3}$/.test(part)) ?? "";
+  const device = (globalThis.navigator?.language ?? "").replace("_", "-").toLowerCase();
+  // a voice from another region of the language speaks it with that region's accent (pt-PT for a Brazilian), whatever its
+  // quality, unless it is the voice the person chose for their computer
+  const region = regionOf(wanted) || (device.split("-")[0] === base ? regionOf(device) : "");
   const usable = voices.filter((voice) => !NOVELTY.test(voice.name));
   const matching = usable.filter((voice) => langOf(voice).startsWith(base));
   const pool = matching.length ? matching : usable.filter((voice) => voice.lang.toLowerCase().startsWith("en"));
   const score = (voice: SpeechSynthesisVoice) =>
     (/premium/i.test(voice.name) ? 40 : 0) + (/natural/i.test(voice.name) ? 35 : 0) + (/enhanced/i.test(voice.name) ? 30 : 0)
     + (/siri/i.test(voice.name) ? 20 : 0) + (/^google/i.test(voice.name) ? 10 : 0)
-    + (voice.default ? 8 : 0) + (langOf(voice) === wanted ? 5 : 0) + (voice.localService ? 2 : 0);
+    + (voice.default ? 8 : 0) + ((region && regionOf(langOf(voice)) === region) || voice.default ? 1000 : 0) + (voice.localService ? 2 : 0);
   return [...pool].sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 

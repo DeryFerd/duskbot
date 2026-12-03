@@ -89,6 +89,22 @@ describe("the most natural voice", () => {
     expect(bestSystemVoice(voices, "pt-br")?.name).toBe("Luciana");
     expect(bestSystemVoice(voices, "pt-PT")?.name).toBe("Joana");
   });
+
+  it("speaks Brazilian Portuguese with a Brazilian voice even when a Portuguese one is Enhanced or Premium", () => {
+    const voices = [voice("Joana (Enhanced)", "pt-PT"), voice("Catarina (Premium)", "pt-PT"), voice("Luciana", "pt-BR")];
+    expect(bestSystemVoice(voices, "pt-BR")?.name).toBe("Luciana");
+    expect(bestSystemVoice(voices, "pt-PT")?.name).toBe("Catarina (Premium)");
+    expect(bestSystemVoice([voice("Google portugues do Brasil", "pt-BR", { localService: false }), voice("Joana (Enhanced)", "pt-PT")], "pt-BR")?.name).toBe("Google portugues do Brasil");
+  });
+
+  it("takes the region from the device when the language comes without one", () => {
+    const language = vi.spyOn(navigator, "language", "get").mockReturnValue("pt-BR");
+    try {
+      expect(bestSystemVoice([voice("Joana (Enhanced)", "pt-PT"), voice("Luciana", "pt-BR")], "pt")?.name).toBe("Luciana");
+    } finally {
+      language.mockRestore();
+    }
+  });
 });
 
 describe("a browser's own voice", () => {

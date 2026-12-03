@@ -147,6 +147,8 @@ describe("the computer's voice when the window's server has none", () => {
       { voiceURI: "d", name: "Daniel", lang: "en-GB", localService: true, default: false },
     ] as SpeechSynthesisVoice[];
     expect(bestSystemVoice(plain, "en-GB")?.name).toBe("Rishi");
-    expect(bestSystemVoice([...plain, installed[1]!], "en-GB")?.name).toBe("Ava (Premium)");
+    // a better voice from another region still reads with its accent, so it never beats the person's own or the region's
+    expect(bestSystemVoice([...plain, installed[1]!], "en-GB")?.name).toBe("Rishi");
+    expect(bestSystemVoice([plain[1]!, installed[1]!], "en-GB")?.name).toBe("Daniel");
   });
 });
