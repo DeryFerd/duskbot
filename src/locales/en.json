@@ -2660,6 +2660,7 @@
   "composer.dictation.stop": "Stop dictation",
   "composer.dictation.stopHint": "Stop dictation (esc)",
   "composer.dictation.discard": "Discard dictation",
+  "composer.resizeAria": "Resize message box",
   "composer.dictation.hint": "Dictate",
   "composer.voice.hint": "Talk to type ({key})",
   "composer.voice.stopHint": "Done ({key})",

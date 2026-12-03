@@ -2619,6 +2619,7 @@
   "composer.dictation.stop": "Diktieren stoppen",
   "composer.dictation.stopHint": "Diktieren stoppen (Esc)",
   "composer.dictation.discard": "Diktat verwerfen",
+  "composer.resizeAria": "Größe des Nachrichtenfelds ändern",
   "composer.dictation.hint": "Diktieren",
   "composer.voice.hint": "Sprechen statt tippen ({key})",
   "composer.voice.stopHint": "Fertig ({key})",

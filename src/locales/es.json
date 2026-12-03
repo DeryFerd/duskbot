@@ -2591,6 +2591,7 @@
   "composer.dictation.stop": "Detener el dictado",
   "composer.dictation.stopHint": "Detener el dictado (Esc)",
   "composer.dictation.discard": "Descartar el dictado",
+  "composer.resizeAria": "Cambiar el tamaño del cuadro de mensaje",
   "composer.dictation.hint": "Dictar",
   "composer.voice.hint": "Habla para escribir ({key})",
   "composer.voice.stopHint": "Listo ({key})",

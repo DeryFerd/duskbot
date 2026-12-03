@@ -835,6 +835,7 @@
   "composer.dictation.stop": "Arrêter la dictée",
   "composer.dictation.stopHint": "Arrêter la dictée (Échap)",
   "composer.dictation.discard": "Annuler la dictée",
+  "composer.resizeAria": "Redimensionner la zone de message",
   "composer.dictation.hint": "Dicter",
   "composer.failed.notSent": "Non envoyé : « {text} »",
   "composer.failed.attachment": "Pièce jointe",

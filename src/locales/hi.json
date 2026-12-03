@@ -835,6 +835,7 @@
   "composer.dictation.stop": "श्रुतलेख रोकें",
   "composer.dictation.stopHint": "श्रुतलेख रोकें (Esc)",
   "composer.dictation.discard": "श्रुतलेख हटाएं",
+  "composer.resizeAria": "संदेश बॉक्स का आकार बदलें",
   "composer.dictation.hint": "बोलकर लिखें",
   "composer.failed.notSent": "नहीं भेजा गया: “{text}”",
   "composer.failed.attachment": "अटैचमेंट",

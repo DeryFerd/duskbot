@@ -1506,6 +1506,7 @@
   "composer.dictation.stop": "Dừng đọc chính tả",
   "composer.dictation.stopHint": "Dừng đọc chính tả (Esc)",
   "composer.dictation.discard": "Bỏ đọc chính tả",
+  "composer.resizeAria": "Đổi kích thước ô tin nhắn",
   "composer.dictation.hint": "Đọc chính tả",
   "composer.failed.notSent": "Chưa gửi: “{text}”",
   "composer.failed.attachment": "Tệp đính kèm",

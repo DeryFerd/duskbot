@@ -1789,6 +1789,7 @@
   "composer.dictation.stop": "Parar o ditado",
   "composer.dictation.stopHint": "Parar o ditado (Esc)",
   "composer.dictation.discard": "Descartar o ditado",
+  "composer.resizeAria": "Redimensionar a caixa de mensagem",
   "composer.dictation.hint": "Ditar",
   "composer.failed.notSent": "Não enviada: “{text}”",
   "composer.failed.attachment": "Anexo",

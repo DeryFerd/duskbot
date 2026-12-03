@@ -1824,6 +1824,7 @@
   "composer.dictation.stop": "Zatrzymaj dyktowanie",
   "composer.dictation.stopHint": "Zatrzymaj dyktowanie (Esc)",
   "composer.dictation.discard": "Odrzuć dyktowanie",
+  "composer.resizeAria": "Zmień rozmiar pola wiadomości",
   "composer.dictation.hint": "Dyktuj",
   "composer.failed.notSent": "Nie wysłano: „{text}”",
   "composer.failed.attachment": "Załącznik",

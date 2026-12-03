@@ -1786,6 +1786,7 @@
   "composer.dictation.stop": "Interrompi la dettatura",
   "composer.dictation.stopHint": "Interrompi la dettatura (Esc)",
   "composer.dictation.discard": "Scarta la dettatura",
+  "composer.resizeAria": "Ridimensiona la casella del messaggio",
   "composer.dictation.hint": "Detta",
   "composer.failed.notSent": "Non inviato: “{text}”",
   "composer.failed.attachment": "Allegato",

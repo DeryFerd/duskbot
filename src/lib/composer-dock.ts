@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 /** Must equal Tailwind `gap-3` on the transcript stack. */
 export const TRANSCRIPT_GAP = "0.75rem";
@@ -86,4 +86,75 @@ export function useComposerDockPad(ref: RefObject<HTMLElement | null>, scroller?
   }, [ref]);
   const measured = height > 0 ? height : FALLBACK_COMPOSER_PX;
   return { pad: follows ? followedEndPad(measured) : transcriptEndPad(measured), height: measured };
+}
+
+/** The shortest a drag of the composer's top edge leaves the message field: one line. At or below it the field sizes to
+ * its text again. */
+export const FIELD_MIN = 24;
+export const FIELD_STEP = 16;
+export const FIELD_KEY = "dusk-composer-height";
+
+function storedField(): number | null {
+  try {
+    const stored = Number(globalThis.localStorage?.getItem(FIELD_KEY));
+    if (Number.isFinite(stored) && stored > FIELD_MIN) return Math.round(stored);
+  } catch {
+  }
+  return null;
+}
+
+/** The height the message field was dragged to; null while it sizes to its text. */
+let field: number | null = storedField();
+const fieldListeners = new Set<() => void>();
+const subscribeField = (listener: () => void) => { fieldListeners.add(listener); return () => { fieldListeners.delete(listener); }; };
+const fieldSnapshot = () => field;
+
+export function useComposerFieldHeight(): number | null {
+  return useSyncExternalStore(subscribeField, fieldSnapshot, fieldSnapshot);
+}
+
+/** The tallest the field may be dragged: the composer, field and all, takes at most half the chat's height. */
+export function fieldHeightMax(chatHeight: number, chrome: number): number {
+  return Math.max(FIELD_MIN, Math.floor(chatHeight / 2 - Math.max(0, chrome)));
+}
+
+/** `next` kept under `max`; at or under FIELD_MIN the field goes back to sizing to its text (null). */
+export function clampFieldHeight(next: number | null, max: number): number | null {
+  if (next === null || !Number.isFinite(next) || next <= FIELD_MIN) return null;
+  return Math.round(Math.min(Math.max(FIELD_MIN, max), next));
+}
+
+/** Sets the field's height (null: back to its text), kept for the next start once `keep` is set. */
+export function setComposerFieldHeight(next: number | null, max: number, keep = false): number | null {
+  const value = clampFieldHeight(next, max);
+  if (value !== field) {
+    field = value;
+    for (const listener of fieldListeners) listener();
+  }
+  if (keep) {
+    try {
+      if (value === null) globalThis.localStorage?.removeItem(FIELD_KEY);
+      else globalThis.localStorage?.setItem(FIELD_KEY, String(value));
+    } catch {
+    }
+  }
+  return value;
+}
+
+/** The field's height after a key on the resize edge: up grows it, down shrinks it, Home lets it size to its text and
+ * End takes it to `max`. Undefined for any other key. */
+export function fieldHeightForKey(key: string, current: number, max: number): number | null | undefined {
+  if (key === "ArrowUp") return current + FIELD_STEP;
+  if (key === "ArrowDown") return current - FIELD_STEP;
+  if (key === "Home") return null;
+  if (key === "End") return max;
+  return undefined;
+}
+
+/** The field's inline size: the dragged height, never past half the window once that has been made smaller; text past a
+ * short dragged height still grows the field to its usual cap. */
+export function fieldHeightStyle(height: number | null): { minHeight: string; maxHeight: string } | undefined {
+  if (height === null) return undefined;
+  const capped = `min(${height}px, calc(50dvh - 72px))`;
+  return { minHeight: capped, maxHeight: `max(9rem, ${capped})` };
 }
