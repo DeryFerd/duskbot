@@ -83,6 +83,8 @@ describe("opencode (ACP)", () => {
     expect(opencodeProvider("my-company-gateway/secret-model")).toBeNull();
     expect(modelFamily("opencode/zen")).toBe("opencode/zen");
     expect(modelFamily("opencode/my-company")).toBe("other");
+    expect(modelFamily("gemini-4-hydrogen")).toBe("gemini-4-hydrogen");
+    expect(modelFamily("gemini-4-neon-high")).toBe("gemini-4-neon");
     const turn = (model: string) => turnRecord({ driverKind: "opencodeGo", status: "error", reason: "x", model, toolNames: [], trigger: { kind: "owner" }, room: false, startedAt: NOW - 10, endedAt: NOW }, "desktop", NOW)!;
     expect(turn("opencode/big-pickle").model).toBe("opencode/zen");
     expect(turn("openrouter/acme/unlisted-model").model).toBe("opencode/openrouter");

@@ -50,6 +50,7 @@ import {
   ANTIGRAVITY_SLASH_COMMANDS,
   AntigravityDriver,
   antigravityAccountIneligible,
+  antigravityFallbackModel,
   STATIC_ANTIGRAVITY_MODELS,
   antigravityPermissionMode,
   neutralizeAntigravitySlashCommands,
@@ -89,21 +90,29 @@ afterEach(async () => {
 });
 
 describe("official Antigravity catalog", () => {
-  it("uses current Gemini 3.8 variants as the offline fallback", () => {
+  // Google retired Gemini 3.8 Flash on 2026-11-30; a free personal account's `agy models` lists only Gemini 4 Hydrogen.
+  it("defaults to Gemini 4 Hydrogen, the model free and paid accounts both offer", () => {
     expect(STATIC_ANTIGRAVITY_MODELS).toEqual({
-      default: "gemini-3.8-flash",
+      default: "gemini-4-hydrogen",
       options: [
         {
-          id: "gemini-3.8-flash",
-          label: "Gemini 3.8 Flash",
+          id: "gemini-4-hydrogen",
+          label: "Gemini 4 Hydrogen",
           variants: [
             { id: "low", label: "Low" },
             { id: "medium", label: "Medium" },
             { id: "high", label: "High" },
+            { id: "xhigh", label: "XHigh" },
           ],
         },
       ],
     });
+  });
+
+  it("runs a bot whose saved model is gone on Gemini 4 Hydrogen when the account offers it", () => {
+    const sessionConfig = { configOptions: [{ id: "model", category: "model", type: "select", currentValue: "gemini-3.7-flash",
+      options: [{ value: "gemini-3.7-flash", name: "Gemini 3.7 Flash" }, { value: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }] }] };
+    expect(antigravityFallbackModel(sessionConfig, STATIC_ANTIGRAVITY_MODELS.default)).toBe("gemini-4-hydrogen");
   });
 
   it("reads the authenticated account catalog from ACP config options", () => {
@@ -1427,7 +1436,7 @@ describe("Antigravity driver over shared ACP", () => {
       config: { cli: fake.executable, fullAuto: false },
     });
     recorder = recordEvents(instance.adapter);
-    for (const [index, model] of [STATIC_ANTIGRAVITY_MODELS.default, "gemini-3.8-flash-medium"].entries()) {
+    for (const [index, model] of ["gemini-3.8-flash", "gemini-3.8-flash-medium"].entries()) {
       const { turnId } = await instance.adapter.sendTurn({ threadId: `thread-retired-${index}`, text: "hello", approvalMode: "ask", model, cwd: fake.directory });
       const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
       const events = recorder.events.filter((event) => event.turnId === turnId);

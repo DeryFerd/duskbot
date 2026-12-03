@@ -34,16 +34,19 @@ import { resolveAntigravityReleaseAsset } from "./antigravity-release.ts";
 import { VERIFICATION_TEMP_KEY, scheduleAntigravityTempSweep } from "./antigravity-temp.ts";
 import { augmentedPath } from "../env-path.ts";
 
+/** Google retired Gemini 3.8 Flash from Antigravity on 2026-11-30; Gemini 4 Hydrogen is the one model both a free
+ * personal account (`agy models` 1.5.x lists only it) and a paid one offer. */
 export const STATIC_ANTIGRAVITY_MODELS: ModelCatalog = {
-  default: "gemini-3.8-flash",
+  default: "gemini-4-hydrogen",
   options: [
     {
-      id: "gemini-3.8-flash",
-      label: "Gemini 3.8 Flash",
+      id: "gemini-4-hydrogen",
+      label: "Gemini 4 Hydrogen",
       variants: [
         { id: "low", label: "Low" },
         { id: "medium", label: "Medium" },
         { id: "high", label: "High" },
+        { id: "xhigh", label: "XHigh" },
       ],
     },
   ],
