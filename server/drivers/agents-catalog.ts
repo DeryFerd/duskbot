@@ -682,9 +682,9 @@ const TOOL_DEFINITIONS = [
       type: "object",
       additionalProperties: false,
       properties: {
-        action: { type: "string", enum: ["create", "update", "pause", "resume", "run_now", "email", "note", "fail"] },
+        action: { type: "string", enum: ["create", "update", "pause", "resume", "run_now", "email", "note", "fail", "again"] },
         note: { type: "string", maxLength: 4000, description: "action=note: notes for this automation's next run." },
-        reason: { type: "string", maxLength: 200, description: "action=fail: one line saying why this run could not do its job. Only inside a run of an automation." },
+        reason: { type: "string", maxLength: 200, description: "action=fail: one line saying why this run could not do its job. Only inside a run of an automation." }, in_minutes: { type: "integer", minimum: 1, maximum: 1440, description: "action=again, only inside a run of an automation: run it once more in this many minutes (capped a day)." },
         trigger_id: { type: "string", description: "Not for create: the id from trigger_info." },
         when: {
           type: "string",

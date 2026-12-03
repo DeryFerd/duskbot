@@ -256,3 +256,29 @@ saved destination snapshots, captioned report lines, copied approval cards,
 deleted-thread fallback, and continued user conversations staying visible. Native decoding and
 thread-list tests retain hidden execution records for direct navigation and
 approvals while omitting them from ordinary iOS/Android thread pickers.
+
+## A run sets its routine to run again
+
+Inside a run of an automation that has a schedule or its own address, the bot can
+call `trigger action=again in_minutes=N` (1 to 1440) to run that same automation
+once more later, for example to check back on a deploy instead of waiting. The
+new run is a queued scheduled run that starts at that time, with the routine's
+instructions as they are then; it does not see the run that set it, so the bot
+keeps what to check in a note (`action=note`). Asking twice from one run keeps
+the first. It never pushes the routine's own schedule aside: a regular occurrence
+before it still runs, and the queued run waits while another run of the routine
+works. Pausing the routine cancels it like any queued run.
+
+Limits: a chain of such runs stops after three in a row (the third cannot set a
+fourth), and one routine may set itself again at most 6 times in 24 hours.
+`features.routineWakeAgain` in config.json (0 to 24, `PATCH /api/config`) sets
+that daily number; 0 switches it off. A test run, a paused routine, a room goal
+and a turn outside a routine run are refused.
+
+```sh
+pnpm exec vitest run server/routine-again.test.ts server/routines.test.ts -t "again"
+```
+
+The `routine_done` usage signal counts each run once, when it finishes; a run
+that finished before the server started is not counted again when it is saved
+later (`server/routine-done-signal.test.ts`).

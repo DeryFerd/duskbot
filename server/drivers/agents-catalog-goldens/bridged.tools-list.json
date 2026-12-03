@@ -696,7 +696,8 @@
               "run_now",
               "email",
               "note",
-              "fail"
+              "fail",
+              "again"
             ]
           },
           "note": {
@@ -706,6 +707,11 @@
           "reason": {
             "type": "string",
             "description": "action=fail: one line saying why this run could not do its job. Only inside a run of an automation."
+          },
+          "in_minutes": {
+            "type": "integer",
+            "maximum": 1440,
+            "description": "action=again, only inside a run of an automation: run it once more in this many minutes (capped a day)."
           },
           "trigger_id": {
             "type": "string",

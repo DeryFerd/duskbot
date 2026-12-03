@@ -305,6 +305,8 @@ export interface RoutineRun {
   checkKey?: string;
   /** How many routine or bot steps down a chain this run is (RoutineChain); missing means it started one. */
   chainHops?: number;
+  /** Set by trigger action=again: the run that set this one to run, and how many such runs in a row it is. */
+  againOf?: string; againHops?: number;
   createdAt: number;
   seenAt?: number;
 }

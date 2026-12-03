@@ -454,6 +454,11 @@ export async function callTriggerTool(name: string, args: Json, context: ToolCal
     const { ok, body } = await context.client.apiResponse(REQUEST_ROUTE, { method: "POST", body: JSON.stringify({ action: "fail", reason: args.reason }) });
     return ok ? { text: String(body.text ?? "Marked.") } : { text: String(body.error ?? "The run was not marked as failed."), isError: true };
   }
+  if (name === "trigger" && args.action === "again") {
+    if (typeof args.in_minutes !== "number") return { text: "trigger action=again needs in_minutes: how many minutes from now this automation runs once more.", isError: true };
+    const { ok, body } = await context.client.apiResponse(REQUEST_ROUTE, { method: "POST", body: JSON.stringify({ action: "again", in_minutes: args.in_minutes }) });
+    return ok ? { text: String(body.text ?? "Set.") } : { text: String(body.error ?? "This automation was not set to run again."), isError: true };
+  }
   if (name === "trigger" && args.action === "create") {
     if (args.trigger_id !== undefined && args.trigger_id !== null) return { text: "trigger_id is for a trigger that exists; leave it out to create one.", isError: true };
     return createTrigger(args, forBotId, context);

@@ -4397,3 +4397,59 @@ describe("the scheduler wakes only when work is due", () => {
     }
   });
 });
+
+describe("a run sets its routine to run again (trigger action=again)", () => {
+  const start = Date.parse("2026-09-13T08:00:00Z");
+  const hourly = () => ({ name: "Watch the deploy", prompt: "Check the deploy", botId: "maus-1", schedule: { type: "interval" as const, everyMinutes: 60, anchorAt: start + 60_000 } });
+  const finish = (h: ReturnType<typeof harness>, threadId: string) => h.manager.handleRuntimeEvent({ eventId: `done-${threadId}`, provider: "fake", threadId, createdAt: new Date().toISOString(), type: "turn.completed", ok: true });
+  const running = (h: ReturnType<typeof harness>) => h.manager.listRuns().find((run) => run.status === "running")!;
+
+  it("starts one more run at the time asked, keeps the next scheduled run, and holds a chain at three", async () => {
+    const h = harness(start);
+    const routine = h.manager.create(hourly());
+    h.setNow(start + 60_000); await h.manager.tick();
+    const first = running(h);
+    const set = h.manager.scheduleAgain(first.id, routine.id, start + 60_000 + 90 * 60_000, 6);
+    expect(set).toMatchObject({ kind: "set", run: { status: "queued", againOf: first.id, againHops: 1, retryAt: start + 60_000 + 90 * 60_000 } });
+    expect(h.manager.scheduleAgain(first.id, routine.id, start + 999_000, 6)).toMatchObject({ kind: "already" });
+    finish(h, first.threadId!);
+    h.setNow(start + 61 * 60_000); await h.manager.tick();
+    expect(h.started).toHaveLength(2);
+    expect(h.manager.listRoutines()[0].skippedRuns).toBeUndefined();
+    finish(h, running(h).threadId!);
+    h.setNow(start + 91 * 60_000); await h.manager.tick();
+    expect(h.started).toHaveLength(3);
+    let current = running(h);
+    expect(current).toMatchObject({ againOf: first.id, againHops: 1 });
+    for (const hops of [2, 3]) {
+      expect(h.manager.scheduleAgain(current.id, routine.id, h.options.now!() + 60_000, 6)).toMatchObject({ kind: "set", run: { againHops: hops } });
+      finish(h, current.threadId!);
+      h.setNow(h.options.now!() + 60_000); await h.manager.tick();
+      current = running(h);
+    }
+    expect(current.againHops).toBe(3);
+    expect(h.manager.scheduleAgain(current.id, routine.id, h.options.now!() + 60_000, 6)).toMatchObject({ kind: "refused", status: 429 });
+  });
+
+  it("stops at the daily limit, and refuses when switched off, paused, in a test or outside a run", async () => {
+    const h = harness(start);
+    const routine = h.manager.create({ ...hourly(), schedule: { type: "daily", time: "23:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, enabled: false });
+    h.manager.runNow(routine.id); await h.manager.tick();
+    expect(h.manager.scheduleAgain(running(h).id, routine.id, start + 60_000, 2)).toMatchObject({ kind: "refused", status: 409 });
+    h.manager.update(routine.id, { enabled: true });
+    const run = running(h);
+    expect(h.manager.scheduleAgain(run.id, routine.id, start + 60_000, 0)).toMatchObject({ kind: "refused", status: 403 });
+    expect(h.manager.scheduleAgain("no-such-run", routine.id, start + 60_000, 2)).toMatchObject({ kind: "refused", status: 403 });
+    expect(h.manager.scheduleAgain(run.id, routine.id, start + 60_000, 2)).toMatchObject({ kind: "set" });
+    finish(h, run.threadId!);
+    h.setNow(start + 60_000); await h.manager.tick();
+    const second = running(h);
+    expect(h.manager.scheduleAgain(second.id, routine.id, start + 120_000, 2)).toMatchObject({ kind: "set" });
+    finish(h, second.threadId!);
+    h.setNow(start + 120_000); await h.manager.tick();
+    expect(h.manager.scheduleAgain(running(h).id, routine.id, start + 180_000, 2)).toMatchObject({ kind: "refused", status: 429 });
+    finish(h, running(h).threadId!);
+    const test = h.manager.runNow(routine.id, undefined, true)!; await h.manager.tick();
+    expect(h.manager.scheduleAgain(test.id, routine.id, start + 180_000, 6)).toMatchObject({ kind: "refused", status: 409 });
+  });
+});
