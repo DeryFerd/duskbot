@@ -99,18 +99,20 @@ afterAll(() => {
 });
 
 describe("a chat opened with unread messages", () => {
-  it("starts at the New line when the unread part is taller than the chat", async () => {
+  it("starts at the New line, clear of the top bar, when the unread part is taller than the chat", async () => {
     lineAt = 500;
+    scroller().style.setProperty("--glass-top", "60px");
+    scroller().style.scrollPaddingTop = "60px";
     await apply({ type: "select", id: "pepper" });
     expect(divider()).not.toBeNull();
-    expect(scroller().scrollTop).toBe(488);
+    expect(scroller().scrollTop).toBe(428);
     await vi.advanceTimersByTimeAsync(0);
-    expect(scroller().scrollTop).toBe(488);
+    expect(scroller().scrollTop).toBe(428);
   });
 
   it("keeps its place when more arrives while the person reads", async () => {
     await apply({ type: "messageAdded", threadId: "pepper-thread", message: line("b6", "bot", 6, "b5") });
-    expect(scroller().scrollTop).toBe(488);
+    expect(scroller().scrollTop).toBe(428);
   });
 
   it("opens at the newest message when every unread one fits on screen", async () => {

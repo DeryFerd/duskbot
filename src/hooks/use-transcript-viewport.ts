@@ -362,7 +362,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     const line = el.querySelector<HTMLElement>("[data-unread-divider]");
     if (!line) return;
     openedAtUnread.current = { key: "", at: unreadId };
-    const top = line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - UNREAD_LINE_GAP;
+    // the glass top bar draws over the list; its height is the scroller's scroll-padding-top
+    const bar = Number.parseFloat(getComputedStyle(el).scrollPaddingTop) || 0;
+    const top = line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - bar - UNREAD_LINE_GAP;
     if (top >= el.scrollHeight - el.clientHeight - BOTTOM_FOLLOW_THRESHOLD) return;
     openedAtUnread.current = { key: transcriptKey, at: unreadId };
     setBottomFollow(false);
