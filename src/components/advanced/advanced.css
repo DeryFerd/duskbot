@@ -371,22 +371,3 @@
   font-variant-numeric: tabular-nums;
 }
 .adv-reply-details > span + span::before { content: "\00b7"; margin-inline-end: 6px; }
-.adv-reply-sources { display: flex; width: min(42rem, 100%); flex-direction: column; margin-top: -8px; }
-.adv-reply-sources-head {
-  display: inline-flex;
-  width: fit-content;
-  min-height: 28px;
-  align-items: center;
-  gap: 8px;
-  margin-inline: -8px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  color: var(--color-ink-tertiary);
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-.adv-reply-sources-head:hover { background: color-mix(in srgb, var(--color-ink) 4.5%, transparent); color: var(--color-ink-secondary); }
-.adv-reply-sources-head:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
-@media (pointer: coarse) { .adv-reply-sources-head { min-height: 44px; } }
-.adv-reply-sources .adv-sources { margin-top: 2px; border-radius: 12px; background: var(--color-inset); }

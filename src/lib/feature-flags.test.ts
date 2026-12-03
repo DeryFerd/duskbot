@@ -82,24 +82,22 @@ describe("experimental feature flags", () => {
     expect(showToolCallsEnabled({ features: { advancedMode: true } })).toBe(true);
   });
 
-  it("starts every Advanced piece in normal mode, sources on, and lets each one differ from the top switch", () => {
+  it("starts every Advanced piece off in normal mode and lets each one differ from the top switch", () => {
     for (const key of ["advancedSteps", "advancedContext", "advancedCompactions", "advancedStopStep", "advancedStopInComposer", "advancedTrace", "acpPlanLines",
       "advancedModelName", "advancedTurnUsage", "advancedTurnTiming"] as const) {
       expect(advancedFeature(null, key)).toBe(false);
     }
-    expect(advancedFeature(null, "replySources")).toBe(true);
     expect(composerStopEnabled({ features: { advancedMode: true } })).toBe(true);
     expect(advancedFeature({ features: { advancedMode: true } }, "acpPlanLines")).toBe(false);
     expect(advancedFeature({ features: { advancedMode: true, advancedTrace: false } }, "advancedTrace")).toBe(false);
-    expect(advancedFeature({ features: { replySources: false } }, "replySources")).toBe(false);
     expect(advancedFeature({ features: { advancedContext: true } }, "advancedContext")).toBe(false);
     expect(advancedFeature({ features: { advancedContext: true, advancedSteps: true } }, "advancedContext")).toBe(true);
   });
 
   it("saves the top switch with its whole set, back to normal mode when off", () => {
     const on = advancedModePatch(true), off = advancedModePatch(false);
-    expect(on).toMatchObject({ advancedMode: true, advancedSteps: true, advancedTrace: true, replySources: true, advancedStopInComposer: true, advancedModelName: true, advancedTurnUsage: true, advancedTurnTiming: true });
-    expect(off).toMatchObject({ advancedMode: false, advancedSteps: false, advancedTrace: false, replySources: true, advancedStopInComposer: false });
+    expect(on).toMatchObject({ advancedMode: true, advancedSteps: true, advancedTrace: true, advancedStopInComposer: true, advancedModelName: true, advancedTurnUsage: true, advancedTurnTiming: true });
+    expect(off).toMatchObject({ advancedMode: false, advancedSteps: false, advancedTrace: false, advancedStopInComposer: false });
     expect("acpPlanLines" in on).toBe(false);
     expect(ADVANCED_FEATURE_KEYS.every((key) => key in on)).toBe(true);
   });

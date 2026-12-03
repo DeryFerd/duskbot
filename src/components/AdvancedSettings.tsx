@@ -18,7 +18,6 @@ const ROWS: Record<AdvancedFeatureKey, { icon: SettingGlyphName; title: LocaleKe
   advancedSteps: { icon: "laptop", title: "settings.advancedTab.steps", hint: "settings.advancedTab.steps.hint" },
   advancedContext: { icon: "chart", title: "settings.advancedTab.context", hint: "settings.advancedTab.context.hint" },
   advancedCompactions: { icon: "stack", title: "settings.advancedTab.compactions", hint: "settings.advancedTab.compactions.hint" },
-  replySources: { icon: "globe", title: "settings.advancedTab.sources", hint: "settings.advancedTab.sources.hint" },
   advancedModelName: { icon: "sparkle", title: "settings.advancedTab.model", hint: "settings.advancedTab.model.hint" },
   advancedTurnUsage: { icon: "droplet", title: "settings.advancedTab.usage", hint: "settings.advancedTab.usage.hint" },
   advancedTurnTiming: { icon: "clock", title: "settings.advancedTab.timing", hint: "settings.advancedTab.timing.hint" },

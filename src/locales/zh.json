@@ -7743,8 +7743,6 @@
   "settings.advancedTab.context.hint": "工作中的机器人占用了多少 token。",
   "settings.advancedTab.compactions": "上下文摘要",
   "settings.advancedTab.compactions.hint": "每次为腾出空间而总结聊天时显示一行。",
-  "settings.advancedTab.sources": "回复下方显示来源",
-  "settings.advancedTab.sources.hint": "机器人为回复而阅读的页面。",
   "settings.advancedTab.model": "回复中显示模型",
   "settings.advancedTab.model.hint": "撰写每条回复的模型。",
   "settings.advancedTab.usage": "token 和费用",
