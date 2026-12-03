@@ -3,6 +3,7 @@
 // service scrubs every field again.
 import { scrubText, stackFrames } from "./error-report.mjs";
 import { exitCodeText } from "./process-exit.mjs";
+import { ownUtility } from "./utility-names.mjs";
 
 const MAX_PER_HOUR = 10;
 const REQUEST_MS = 10_000;
@@ -54,7 +55,7 @@ export function createAccountErrors({ origin, enabled, platform, release, versio
     capture,
     /** the main process's own fatal errors and its pages' and helpers' crashes */
     /** `owned(details)`: a child whose own code reports its exits, with their cause, so it is not reported twice */
-    watch(app, proc = process, { ending = () => false, owned = () => false, platform = process.platform } = {}) {
+    watch(app, proc = process, { ending = () => false, owned = ownUtility, platform = process.platform } = {}) {
       const gone = (what, details) => new Error(`${what} ${details.reason} (exit ${exitCodeText(details.exitCode, platform)})${ending() ? " while quitting" : ""}`);
       proc.on("uncaughtExceptionMonitor", error => capture(error));
       app.on("render-process-gone", (_event, _contents, details) => { if (CRASHES.has(details?.reason)) capture(gone("page process", details)); });

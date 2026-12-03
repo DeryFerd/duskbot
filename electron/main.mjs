@@ -103,7 +103,7 @@ import { acquireDataDirLease } from "./data-dir-lease.mjs";
 import { offerMoveToApplications } from "./move-to-applications.mjs";
 import { switchLocalEnvironment } from "./environment-switch.mjs";
 import { createManagedDesktopClient, createManagedDesktopRelay, createManagedDesktopStore } from "./managed-desktop.mjs";
-import { analyticsAllowed, createProductEvents } from "./product-events.mjs"; import { crashProps, createExperienceRelay, exitWord, updateFailStage } from "./experience-relay.mjs"; import { UTILITY_NAMES } from "./utility-names.mjs"; import { createUsageNotes } from "./usage-notes.mjs"; import { createStderrTail, exitCodeText } from "./process-exit.mjs"; import { companionExit } from "./companion-exit.mjs";
+import { analyticsAllowed, createProductEvents } from "./product-events.mjs"; import { crashProps, createExperienceRelay, exitWord, updateFailStage } from "./experience-relay.mjs"; import { UTILITY_NAMES } from "./utility-names.mjs"; import { createUsageNotes } from "./usage-notes.mjs"; import { createStderrTail, stoppedText } from "./process-exit.mjs"; import { companionExit } from "./companion-exit.mjs";
 import { createAccountErrors } from "./account-errors.mjs";
 import { CHECKOUT_SOURCES, cloudMenuSublabel, cloudTarget, createCloudAccountClient, createCloudAccountStore } from "./cloud-account.mjs"; import { isAppLink } from "./cloud-signin.mjs";
 import { ACCOUNT_PAGES, installCloudPlanIpc } from "./cloud-plan-ipc.mjs";
@@ -455,7 +455,7 @@ const serverSupervisor = createServerSupervisor({
       });
     }
   },
-  onStopped() { slog("server process stopped by itself (exit 0); starting it again"); }, onCrash() { const exit = lastServerExit, props = crashProps("server", "crashed", { ending: appEnding(), exitCode: exit?.code }); if (props) productEvents.action("crash", props); if (!appEnding()) accountErrors.capture(new Error(`server process stopped (exit ${exitCodeText(exit?.code)})${exit?.problem ? `: ${exit.problem}` : ""}`)); },
+  onStopped() { slog("server process stopped by itself (exit 0); starting it again"); }, onCrash() { const exit = lastServerExit, props = crashProps("server", "crashed", { ending: appEnding(), exitCode: exit?.code }); if (props) productEvents.action("crash", props); if (!appEnding()) accountErrors.capture(new Error(stoppedText("server process stopped", exit ?? {}))); },
   onUnavailable() {
     serverReady = false;
     serverProc = null;
@@ -568,7 +568,7 @@ ipcMain.handle("product-events:clear", localOrHome("product-events:clear", () =>
 ipcMain.handle("product-events:last", localOrHome("product-events:last", (_event, batch) => productEvents.last(batch)));
 const accountErrors = createAccountErrors({ fetch: accountFetch, origin: cloudTarget(process.env).origin, platform: process.platform, release: process.getSystemVersion?.(), version: app.getVersion(),
   enabled: () => app.isPackaged && process.env.DUSK_ERROR_REPORTS !== "0" && (desktopPrefs?.errorReports() ?? false) });
-accountErrors.watch(app, process, { ending: () => appEnding(), owned: (details) => details?.type === "Utility" && details?.name === UTILITY_NAMES.companion });
+accountErrors.watch(app, process, { ending: () => appEnding() });
 ipcMain.handle("error-reports:send", localOrHome("error-reports:send", (_event, report) => accountErrors.send(report)));
 
 const companionWake = createCompanionWakeHold({ blocker: powerSaveBlocker, isOnBattery: () => app.isReady() && powerMonitor.isOnBatteryPower(), log: (line) => slog(line) });
@@ -1329,9 +1329,9 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     syncDesktopMutationToken(proc);
     syncPhoneSecretKey(proc); syncSavedSecretsKey(proc); grantLocalComputer(proc, (child) => serverSupervisor.isCurrent(child));
   });
-  let exited = false;
+  let exited = null;
   proc.once("exit", (code) => {
-    exited = true; lastServerExit = { code, problem: stderrTail.problem() };
+    exited = { code, problem: stderrTail.problem() }; lastServerExit = exited;
     trustedApprovalMode.rejectProcess(proc);
     managedDesktopRelay.rejectProcess(proc);
     resolveServerExit();
@@ -1342,7 +1342,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     port,
     pid: () => proc.pid,
     bootTimeoutMs: SERVER_BOOT_TIMEOUT_MS,
-    isExited: () => exited || desktopShutdownStarted,
+    isExited: () => Boolean(exited) || desktopShutdownStarted,
     isListening: listening.heard,
     listeningGraceMs: SERVER_LISTENING_GRACE_MS,
     isStarting: listening.spoke,
@@ -1350,6 +1350,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   });
   if (identity.outcome === "ready" && serverSupervisor.isCurrent(proc)) return { proc };
   slog(bootFailureMessage(port, identity));
+  if (exited && exited.code !== 0 && !appEnding()) accountErrors.capture(new Error(stoppedText("server process stopped while starting", exited)));
   // a loaded Windows PC may take longer than a quit's wait to end the child; giving up here would end every attempt
   const stopped = await stopUtilityServer(proc, UTILITY_SERVER_BOOT_STOP_TIMEOUT_MS);
   if (!stopped) {
