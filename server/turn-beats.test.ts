@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeEvent } from "./contracts.ts";
 import { toolStep } from "./step-summary.ts";
 import {
-  ACK_IDLE_MS, RETRY_BUSY_MS, beatPrompt, beatsNote, cleanBeat, createTurnBeats, looksLikeWork, MILESTONE_QUIET_MS, PLAN_MIN_MS, PLAN_WRITE_MS, type BeatKind,
+  ACK_IDLE_MS, ACK_SILENT_MS, RETRY_BUSY_MS, beatPrompt, beatsNote, cleanBeat, createTurnBeats, looksLikeWork, MILESTONE_QUIET_MS, PLAN_MIN_MS, PLAN_WRITE_MS, type BeatKind,
 } from "./turn-beats.ts";
 
 const THREAD = "th1";
@@ -199,12 +199,49 @@ describe("turn beats", () => {
     expect(posts).toEqual([]);
   });
 
-  it("never acks a silent turn that runs no tool, so no ack is left with nothing after it", async () => {
+  it("acks a work ask within a few seconds even when the engine streams no thinking, tool or text", async () => {
+    const { beats, posts, send } = setup();
+    beats.start({ botId: "b", threadId: THREAD, text: "pls add this in dusk https://mcpservers.org/servers/inkwell-finance/dagon-mcp", attachments: 0, unattended: false });
+    send(event({ type: "turn.started" }));
+    await vi.advanceTimersByTimeAsync(4_500);
+    expect(posts).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000 - 4_500);
+    expect(posts.map((p) => p.kind)).toEqual(["ack"]);
+    expect(ACK_SILENT_MS).toBeLessThanOrEqual(6_000);
+  });
+
+  it("counts thinking the engine reports without text (Claude's thinking_tokens, Codex reasoning) as thinking", async () => {
+    const { beats, posts, send } = setup();
+    beats.start({ botId: "b", threadId: THREAD, text: "Write a launch plan for the spring candle line", attachments: 0, unattended: false });
+    send(event({ type: "turn.started" }));
+    send(event({ type: "item.updated", itemType: "reasoning", tokens: 120 }));
+    await vi.advanceTimersByTimeAsync(ACK_IDLE_MS + 100);
+    expect(posts.map((p) => p.kind)).toEqual(["ack"]);
+  });
+
+  it("still sends no ack before a fast plain answer from a silent engine", async () => {
     const { beats, posts, send } = setup();
     beats.start({ botId: "b", threadId: THREAD, text: "Write three posts for X announcing dark mode", attachments: 0, unattended: false });
     send(event({ type: "turn.started" }));
-    await vi.advanceTimersByTimeAsync(ACK_IDLE_MS * 3);
+    await vi.advanceTimersByTimeAsync(ACK_SILENT_MS - 500);
+    send(event({ type: "content.delta", streamKind: "assistant_text", delta: "1. Dark mode is here" }));
+    await vi.advanceTimersByTimeAsync(ACK_SILENT_MS * 2);
+    send(said("1. Dark mode is here."));
+    send(event({ type: "turn.completed", ok: true }));
     expect(posts).toEqual([]);
+  });
+
+  it("says what they will get by fifteen seconds and sends a milestone after a minute of quiet work", async () => {
+    const { beats, posts, send } = setup({ replies: { milestone: "Three slides drafted; now writing the market sizing one." }, writerMs: 1_000 });
+    beats.start({ botId: "b", threadId: THREAD, text: "Build a 6-slide deck on the Bangalore pet market", attachments: 0, unattended: false });
+    send(event({ type: "turn.started" }));
+    send(toolStart("WebSearch", { query: "pet market" }, "s1"));
+    await vi.advanceTimersByTimeAsync(15_500);
+    expect(posts.map((p) => p.kind)).toEqual(["ack", "plan"]);
+    send(toolStart("Write", { file_path: "/w/slide1.md" }, "w1"));
+    send(toolStart("Write", { file_path: "/w/slide2.md" }, "w2"));
+    await vi.advanceTimersByTimeAsync(60_000 + 1_500);
+    expect(posts.map((p) => p.kind)).toEqual(["ack", "plan", "milestone"]);
   });
 
   it("holds the ack for a bot set up to ask before it uses tools until a tool runs", async () => {
@@ -350,16 +387,16 @@ describe("turn beats on a slow writer", () => {
     }
   });
 
-  it("writes the second message early enough for a slow writer to have it out by half a minute", async () => {
-    const { beats, posts, logs, send } = setup({ writerMs: 9_000 });
+  it("writes the second message early enough for a slow writer to have it out by PLAN_MIN_MS", async () => {
+    const { beats, posts, logs, send } = setup({ writerMs: 5_000 });
     beats.start({ botId: "b", threadId: THREAD, text: "Research the best budget mechanical keyboards in India", attachments: 0, unattended: false });
     send(event({ type: "turn.started" }));
     send(toolStart("WebSearch", { query: "budget mechanical keyboards India" }, "s1"));
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(5_500);
     expect(posts.map((p) => p.kind)).toEqual(["ack"]);
     send(toolDone("s1"));
     send(toolStart("WebFetch", { url: "https://www.rtings.com/keyboard" }, "f1"));
-    await vi.advanceTimersByTimeAsync(PLAN_MIN_MS - 10_000 + 500);
+    await vi.advanceTimersByTimeAsync(PLAN_MIN_MS - 5_500 + 500);
     expect(posts.map((p) => p.kind)).toEqual(["ack", "plan"]);
     send(said("My pick is the Keychron K2."));
     send(event({ type: "turn.completed", ok: true }));

@@ -1,5 +1,5 @@
 // The rhythm of a working turn, kept by the harness rather than left to the engine: a short ack a few seconds after the
-// person asks for real work, then, on a job past half a minute, a second message saying what they will get, and on a long job a milestone
+// person asks for real work, then, on a job past fifteen seconds, a second message saying what they will get, and on a long job a milestone
 // when nothing has been said for a while. A small fast model writes each one in the bot's voice from what the person asked
 // and the steps run so far; the engine's own turn runs on untouched. Each beat is dropped the moment the engine has said
 // the same kind of thing itself, or is writing its result. Never for routines, teammates, cards or other turns nobody
@@ -20,19 +20,22 @@ export const ACK_MIN_MS = 1_500;
  * once the engine shows it is thinking (or at once, for an engine that shows none): an ack nothing follows is a promise
  * the turn did not keep. */
 export const ACK_IDLE_MS = 4_000;
+/** A work ask whose engine has shown nothing at all (no thinking, no tool, no text) still gets its ack by here: a model that
+ * thinks without streaming it would otherwise leave the person on a bare status line until its first tool. */
+export const ACK_SILENT_MS = 6_000;
 /** The pause before a beat's writer is asked once more after a rate limit or a busy model. */
 export const RETRY_BUSY_MS = 700;
 const BUSY = /\b(?:429|50[234])\b|rate.?limit|too many requests|overloaded|auth_unavailable/i;
 /** The second message is written from here, once a tool has run, and goes out from PLAN_MIN_MS: only a job that runs
- * past half a minute gets one, so a quick task reads as an ack and its result. A writer that took longer than that gap
+ * past fifteen seconds gets one, so a quick task reads as an ack and its result. A writer that took longer than that gap
  * last time (Claude's one-off call starts a whole CLI) is asked sooner, never before PLAN_EARLIEST_WRITE_MS. */
-export const PLAN_WRITE_MS = 26_000;
-export const PLAN_MIN_MS = 30_000;
-export const PLAN_EARLIEST_WRITE_MS = 15_000;
+export const PLAN_WRITE_MS = 11_000;
+export const PLAN_MIN_MS = 15_000;
+export const PLAN_EARLIEST_WRITE_MS = 6_000;
 const WRITE_MARGIN_MS = 2_000;
 /** A milestone after this long without any message from the bot, while tools keep running. */
-export const MILESTONE_QUIET_MS = 150_000;
-export const MAX_MILESTONES = 3;
+export const MILESTONE_QUIET_MS = 60_000;
+export const MAX_MILESTONES = 5;
 /** Room for a writer that starts a process per call (Claude's CLI on a busy Windows PC); a late line still has to pass
  * every check before it goes out. */
 const WRITE_TIMEOUT_MS = 20_000;
@@ -306,6 +309,10 @@ export function createTurnBeats(deps: TurnBeatsDeps) {
     }
   };
 
+  /** When an ack for work that has run no tool yet may go out. */
+  const ackDue = (watch: Watch, elapsed: number) =>
+    (elapsed >= ACK_IDLE_MS && (watch.thinking || deps.showsThinking?.(watch.threadId) === false)) || (watch.work && elapsed >= ACK_SILENT_MS);
+
   /** The engine is writing a message right now, maybe its result. */
   const composing = (watch: Watch) => watch.streaming;
 
@@ -326,7 +333,7 @@ export function createTurnBeats(deps: TurnBeatsDeps) {
     if (ack.phase === "ready") {
       // a question for a detail is wrong once the turn is working without it
       if (engineSpoke || (ack.asks && watch.tools > 0)) ack.phase = "dropped";
-      else if (elapsed >= ACK_MIN_MS && (watch.tools > 0 || (elapsed >= ACK_IDLE_MS && !watch.asksFirst && (watch.thinking || deps.showsThinking?.(watch.threadId) === false)))) post(watch, "ack", ack);
+      else if (elapsed >= ACK_MIN_MS && (watch.tools > 0 || (!watch.asksFirst && ackDue(watch, elapsed)))) post(watch, "ack", ack);
     }
     if (ack.phase === "writing" || (ack.phase === "idle" && !engineSpoke && !watch.tools)) return;
 
@@ -382,6 +389,10 @@ export function createTurnBeats(deps: TurnBeatsDeps) {
       }
       if (event.turnId && watch.turnId && event.turnId !== watch.turnId) return;
       switch (event.type) {
+        case "item.updated":
+          // Claude CLI's hidden thinking (thinking_tokens) and Codex's reasoning items arrive only as this, with no text
+          if (event.itemType === "reasoning") watch.thinking = true;
+          break;
         case "item.started":
           if (event.itemType === "reasoning") watch.thinking = true;
           if (event.itemType !== "tool") return;
