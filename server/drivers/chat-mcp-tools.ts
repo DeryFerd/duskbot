@@ -44,7 +44,7 @@ export interface ChatToolResult { text: string; ok: boolean; images?: ChatImageP
 export interface ChatToolCallView { title: string; input: Record<string, unknown>; ask: boolean; grant?: string }
 /** A dispatched operation may already have taken effect: never retry it through a new round. */
 export class ChatToolSessionError extends Error { override name = "ChatToolSessionError"; }
-/** A turn's tools could not be set up; `code` is the usage-signal detail ("computer_mount", "tool_scope_invalid"). */
+/** A turn's tools could not be set up; `code` is the usage-signal detail ("tool_scope_invalid"). */
 export class ChatToolMountError extends Error {
   override name = "ChatToolMountError";
   readonly code: string;
@@ -397,7 +397,7 @@ export function trimmedToolsNotice(trimmed: readonly TrimmedChatMcpServer[]): st
 
 const BUILT_IN_NAMES: Readonly<Record<string, string>> = {
   browser: "its browser", composio: "your connected apps", [OWN_APPS_SERVER]: "your own apps", [HOST_SHELL_SERVER]: "this computer's command line",
-  data: "Data", email: "Email", device: "your phone's apps",
+  data: "Data", email: "Email", device: "your phone's apps", computer: "its computer",
 };
 
 /** What the person hears about a turn's MCP servers before the model runs, one line each. */
@@ -661,16 +661,12 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       console.warn(`chat-mcp: skipping MCP server "${server}" for this turn: ${reason}`);
       await started.get(server)?.close();
     };
-    // a turn on a computer never runs without its computer's tools; any other built-in that fails is left out, as a
-    // configured server is, so one broken server never fails the whole turn
-    const computerFailed = (error: unknown) => new ChatToolMountError(error instanceof Error ? error.message : "The computer's tools could not start", "computer_mount");
     const offered: Array<{ origin: ToolOrigin; tools: unknown[] }> = [];
     const configured: Array<{ origin: ToolOrigin; tools: CheckedTool[] }> = [];
     for (const [index, mount] of mounts.entries()) {
       if (signal.aborted || closed) throw aborted();
       if (index < builtIns) {
         if (mount.status === "fulfilled") offered.push(mount.value);
-        else if (servers[index]![1] === integrations?.localComputer) throw computerFailed(mount.reason);
         else await skip(servers[index]![0], mount.reason, true);
         continue;
       }
@@ -689,7 +685,6 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       const tools = capToolList(listed, shares.get(String(index)));
       try { register(origin, checkedTools(tools)); }
       catch (error) {
-        if (origin.computer) throw computerFailed(error);
         await skip(origin.server, error, true);
         continue;
       }

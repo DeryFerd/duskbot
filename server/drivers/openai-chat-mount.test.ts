@@ -48,11 +48,15 @@ describe("mounting an API-model turn's tools", () => {
     } finally { warn.mockRestore(); }
   }, 30_000);
 
-  it("fails with the computer's own code when the computer cannot start", async () => {
-    const run = await turn({ integrations: { localComputer: exits } });
-    expect(run.asked).toBe(0);
-    expect(run.errors[0]).toMatchObject({ errorCode: "computer_mount" });
-    expect(failureOf(run.errors[0]!.message, { code: run.errors[0]!.errorCode })).toEqual({ reason: "tool", detail: "computer_mount" });
+  it("answers without its computer when the computer cannot start, and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const run = await turn({ integrations: { localComputer: exits } });
+      expect(run.errors).toEqual([]);
+      expect(run.completed).toMatchObject({ ok: true });
+      expect(run.asked).toBe(1);
+      expect(run.notices).toEqual(["Couldn't start its computer this time, so the bot went on without it."]);
+    } finally { warn.mockRestore(); }
   }, 30_000);
 
   it("names a tool selection it cannot read, rather than calling it a mount failure", async () => {
