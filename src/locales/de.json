@@ -231,6 +231,7 @@
   "server.freeModel.noReply": "Gerade hat kein kostenloses Ersatzmodell geantwortet, deshalb hat diese Nachricht keine Antwort bekommen. Sende sie in einer Minute noch einmal, oder verbinde deine eigene KI, etwa Claude oder ChatGPT, für Antworten, auf die du dich verlassen kannst.",
   "server.model.goneMoved": "{model} ist nicht mehr verfügbar, daher nutzt {bot} jetzt {next}.",
   "server.model.goneMovedUnnamed": "Das Modell von {bot} ist nicht mehr verfügbar, daher nutzt {bot} jetzt {next}.",
+  "server.model.accountGoneMoved": "Das {provider}-Konto von {bot} wurde entfernt, daher nutzt {bot} jetzt {next}.",
   "server.hermes.modelGone": "Hermes kann {model} nicht mehr ausführen, deshalb nutzt dieser Chat jetzt {running}. Wähle ein anderes Modell, damit dieser Hinweis verschwindet.",
   "server.hermes.modelGoneStays": "Hermes kann {model} nicht mehr ausführen, deshalb bleibt dieser Chat bei {running}. Wähle ein anderes Modell, damit dieser Hinweis verschwindet.",
   "server.hermes.modelGoneDefault": "Hermes kann {model} nicht mehr ausführen, deshalb nutzt dieser Chat das Standardmodell von Hermes. Wähle ein anderes Modell, damit dieser Hinweis verschwindet.",

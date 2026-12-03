@@ -1,6 +1,7 @@
 import { approvalModeFor, modelSwitchNeedsAsk } from "../../shared/approval-mode.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
-import { goneModelBackup } from "../automatic-recovery.ts";
+import { addedAccount } from "../../shared/engine-accounts.ts";
+import { goneModelBackup, otherAccountOf } from "../automatic-recovery.ts";
 import type { DefaultSelectionContext, SelectableInstance } from "../default-model-selection.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
@@ -25,7 +26,8 @@ export interface GoneModelDeps {
 }
 
 /** A bot whose AI is gone from here (removed, renamed, its gateway gone) moves to its backup before the send goes out,
- * and says so once in this chat with Pick a model beside it. With no usable backup nothing moves and the send is
+ * and says so once in this chat with Pick a model beside it. A removed account moves to another account of the same
+ * provider first, keeping the model and its settings. With no usable backup nothing moves and the send is
  * refused as before, with its Pick a model card. */
 export function createGoneModel(deps: GoneModelDeps) {
   const { store, registry } = deps;
@@ -37,19 +39,25 @@ export function createGoneModel(deps: GoneModelDeps) {
     const own = store.taskByThread(botId, threadId)?.modelSelection;
     if (own && own.instanceId !== from.instanceId && registry.get(own.instanceId)) return;
     const thread = store.projectBotForTask(botId, threadId);
-    const pick = goneModelBackup(bot, engines(), from, {
-      recovery: deps.recovery(), context: deps.context, held: deps.held,
-      needsAsk: (to) => [bot, ...(thread ? [thread] : [])].some((target) => modelSwitchNeedsAsk(approvalModeFor(target), undefined, to.driverKind)),
-    });
+    const options = { context: deps.context, held: deps.held,
+      needsAsk: (to: { driverKind: string }) => [bot, ...(thread ? [thread] : [])].some((target) => modelSwitchNeedsAsk(approvalModeFor(target), undefined, to.driverKind)) };
+    const account = addedAccount(from.instanceId), all = engines();
+    const sibling = account ? otherAccountOf(all, from, options) : null;
+    const pick = sibling ?? goneModelBackup(bot, all, from, { ...options, recovery: deps.recovery() });
     if (!pick) return;
-    const next = deps.withEffort(pick);
+    const next: ModelSelection = sibling
+      ? { ...from, ...sibling, ...(sibling.model === from.model ? {} : { variant: undefined }) }
+      : deps.withEffort(pick);
+    if (next.variant === undefined) delete next.variant;
     store.applyModelDefault(botId, next);
     const onIt = store.tasks(botId).filter((task) => task.modelSelection?.instanceId === from.instanceId).map((task) => task.threadId);
     if (onIt.length) store.followBotModel(botId, onIt);
-    console.log(`[model] bot ${botId}: provider instance "${from.instanceId}" is gone, moved to its backup ${next.instanceId} / ${next.model}`);
+    console.log(`[model] bot ${botId}: provider instance "${from.instanceId}" is gone, moved to ${sibling ? "another account of its provider" : "its backup"} ${next.instanceId} / ${next.model}`);
     const language = conversationLanguage(threadId);
     store.appendMessage(threadId, { role: "bot", kind: "activity", tool: {
-      name: `notice: ${from.model
+      name: `notice: ${sibling && account
+        ? serverLine(language, "server.model.accountGoneMoved", { bot: bot.name, provider: account.provider, next: deps.modelName(next) })
+        : from.model
         ? serverLine(language, "server.model.goneMoved", { model: from.model, bot: bot.name, next: deps.modelName(next) })
         : serverLine(language, "server.model.goneMovedUnnamed", { bot: bot.name, next: deps.modelName(next) })}`,
       ok: true, pickModel: true,

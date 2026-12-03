@@ -38,3 +38,38 @@ describe("a bot whose model is gone from here", () => {
     }
   });
 });
+
+describe("a bot whose added account was removed", () => {
+  function accounts(options: { mainSignedIn?: boolean } = {}) {
+    const bot = { id: "b1", name: "Pepper", modelSelection: { instanceId: "claude-0b5c", model: "opus", effort: "high" }, approvalMode: "ask" };
+    const rows: any[] = [], moved: any[] = [];
+    const engine = (instanceId: string, driverKind: string, models: string[]) => ({ instanceId, driverKind, displayName: instanceId, enabled: true,
+      models: { default: models[0], options: models.map((id) => ({ id, label: id })) }, adapter: { capabilities: {} } });
+    const list = [engine("codex", "codex", ["gpt-x"]), engine("claude", "claudeAgent", ["sonnet", "opus"]), engine("claude-77aa", "claudeAgent", ["sonnet", "opus"])];
+    const gone = createGoneModel({
+      store: {
+        bot: () => bot, taskByThread: () => ({ threadId: "t1" }), projectBotForTask: () => bot, tasks: () => [],
+        applyModelDefault: (_id: string, selection: unknown) => { moved.push(selection); bot.modelSelection = selection as never; return null; },
+        followBotModel: () => [], appendMessage: (_thread: string, row: unknown) => { rows.push(row); return row; },
+      } as never,
+      registry: { get: (id: string) => list.find((each) => each.instanceId === id), instances: () => list, access: () => undefined,
+        knownSnapshot: (id: string) => ({ state: "available", authenticated: id === "claude" ? options.mainSignedIn !== false : true }) } as never,
+      selectable: (engines) => [...engines], context: {}, recovery: () => undefined, held: () => false, settling: () => false,
+      withEffort: (pick) => pick, modelName: (selection) => `${selection.instanceId} · ${selection.model}`,
+    });
+    return { gone, rows, moved };
+  }
+
+  it("goes on with the same model and effort on the app's own account of that provider, and says the account was removed", () => {
+    const { gone, rows, moved } = accounts();
+    gone.move("b1", "t1");
+    expect(moved).toEqual([{ instanceId: "claude", model: "opus", effort: "high" }]);
+    expect(rows[0].tool.name).toBe("notice: Pepper's Claude account was removed, so Pepper now uses claude · opus.");
+  });
+
+  it("takes another signed-in account of the provider when the app's own one is signed out", () => {
+    const { gone, moved } = accounts({ mainSignedIn: false });
+    gone.move("b1", "t1");
+    expect(moved).toEqual([{ instanceId: "claude-77aa", model: "opus", effort: "high" }]);
+  });
+});
