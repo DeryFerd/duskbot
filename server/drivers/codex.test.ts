@@ -20,8 +20,9 @@ import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { CodexDriver, codexNativeIncomingLogMessage, codexUpdateCommand } from "./codex.ts";
 import { codexCliOverrides } from "./codex-process.ts";
 import * as codexProcess from "./codex-process.ts";
-import { CODEX_SIGN_IN_EXPIRED, codexLimitFacts, codexNotSignedIn, codexSignInRefused, codexUserError } from "./codex-errors.ts";
+import { CODEX_SIGN_IN_EXPIRED, codexLimitFacts, codexNotSignedIn, codexUsageCode, codexSignInRefused, codexUserError } from "./codex-errors.ts";
 import { CODEX_USAGE_LIMIT_REACHED } from "../../shared/codex-usage-limit.ts";
+import { failureOf } from "../../shared/usage-signals.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { TEAM_TOOLS_FAILED } from "./team-tools.ts";
 import { unsupportedCallsNotice } from "./codex-unsupported-calls.ts";
@@ -63,6 +64,12 @@ describe("CodexDriver.decodeConfig", () => {
     expect(codexUserError(refusal, "plan")).toBe("This model isn't available on your ChatGPT plan, so it's now hidden from this account's model list. Pick another model.");
     expect(codexUserError(refusal, "own")).toBe("This ChatGPT account can't use this model in Codex, so it's now hidden from Codex's model list. Your next message will use Codex's default model.");
     expect(codexUserError(refusal, "other")).toBe(refusal);
+    // our sentences drop Codex's words, so the usage record reads them from Codex's own
+    const readAs = (raw: string, route: "plan" | "own") => failureOf(codexUserError(raw, route), { code: codexUsageCode(raw, codexUserError(raw, route), "other"), stopReason: "rpc_error" });
+    expect(readAs(refusal, "plan")).toEqual({ reason: "model_not_found", detail: "other" });
+    expect(readAs(refusal, "own")).toEqual({ reason: "model_not_found", detail: "other" });
+    expect(readAs("provider_not_configured", "plan")).toEqual({ reason: "model_not_found", detail: "provider_not_configured:other" });
+    expect(codexUsageCode("stream disconnected", "stream disconnected", "other")).toBe("other");
     expect(() => CodexDriver.decodeConfig({ authMode: "chatgpt-plan", managed: {} })).toThrow("cannot be combined");
   });
   it("defaults to the codex binary with fullAuto off", () => {
@@ -3693,6 +3700,9 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(refused.errors).toHaveLength(1);
       expect((refused.errors[0] as { message: string }).message).toMatch(/^This ChatGPT account can't use this model in Codex/);
       expect(refused.errors[0]).not.toHaveProperty("setup");
+      // the usage record reads why from Codex's words, which our sentence no longer carries
+      const shown = refused.errors[0] as { message: string; errorCode?: string };
+      expect(failureOf(shown.message, { code: shown.errorCode, stopReason: (refused.done as { stopReason?: string }).stopReason }).reason).toBe("model_not_found");
     });
 
     // the model the turn was first sent on; a refused one then carries on, unseen, on Codex's default model
