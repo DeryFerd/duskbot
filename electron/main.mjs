@@ -1349,8 +1349,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     startingGraceMs: SERVER_STARTING_GRACE_MS,
   });
   if (identity.outcome === "ready" && serverSupervisor.isCurrent(proc)) return { proc };
-  slog(bootFailureMessage(port, identity));
-  if (exited && exited.code !== 0 && !appEnding()) accountErrors.capture(new Error(stoppedText("server process stopped while starting", exited)));
+  slog(bootFailureMessage(port, identity)); if (exited && exited.code !== 0 && !appEnding()) accountErrors.capture(new Error(stoppedText("server process stopped while starting", exited)));
   // a loaded Windows PC may take longer than a quit's wait to end the child; giving up here would end every attempt
   const stopped = await stopUtilityServer(proc, UTILITY_SERVER_BOOT_STOP_TIMEOUT_MS);
   if (!stopped) {
