@@ -1,5 +1,5 @@
 // Import first: it reads a Cloud home's secrets off the launcher's pipe before any module can start a process.
-import "./engine-guard.ts"; import { applyCloudAiSignIns, signedInDrivers } from "./cloud-ai-signins.ts";
+import "./engine-guard.ts"; import "./system-proxy.ts"; import { applyCloudAiSignIns, signedInDrivers } from "./cloud-ai-signins.ts";
 import { aliasLegacyCookies, aliasLegacyHeaders, fromLegacyPath } from "../electron/legacy-names.mjs";
 import { BOOT_CLOUD_SECRETS } from "./cloud-secrets-boot.ts";
 import { wslPortShareWarning } from "./wsl-port-share.ts";
