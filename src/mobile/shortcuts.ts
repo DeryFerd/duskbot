@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { askForCall } from "@/lib/call";
 import { offerComposerFiles } from "@/lib/composer-offers";
 import { appendComposerDraft } from "@/lib/drafts";
+import { t } from "@/lib/i18n";
+import { systemDialogs } from "@/lib/system-dialog";
 import type { Action, AppState } from "@/state/store";
 import type { MobileConnectionRecord } from "../../shared/mobile-link";
 import type { MobilePlatform } from "./platform";
@@ -38,6 +40,7 @@ function shareAction(raw: Record<string, unknown>): ShortcutAction | null {
   if (!words && !pictures.length) return null;
   const at = typeof place === "string" && place && place.length <= 300 ? place : undefined;
   const bot = typeof botId === "string" && ID.test(botId) ? botId : undefined;
+  if ((place !== undefined || botId !== undefined) && (!at || !bot)) return null;
   return { kind: "share", ...(at && bot ? { place: at, botId: bot } : {}), text: words, images: pictures };
 }
 
@@ -129,8 +132,15 @@ export function useShortcuts({ platform, state, dispatch, place, connections, lo
       if (elsewhere) { hold(action); void switchTo(elsewhere.id); }
       return;
     }
-    const bot = now.bots.find((one) => one.id === action.botId) ?? (action.kind === "share" ? shareBot(now.bots) : undefined);
-    if (!bot) return;
+    const bot = now.bots.find((one) => one.id === action.botId);
+    if (!bot) {
+      if (action.kind === "share") {
+        const message = t("mobile.share.botUnavailable");
+        dispatch({ type: "error", message });
+        void systemDialogs()?.alert({ title: message, confirmLabel: t("common.ok"), singleAction: true, tone: "neutral" });
+      }
+      return;
+    }
     openChat(bot.id);
     if (action.kind === "share") placeShare(bot, action);
     else if (action.kind === "send") dispatch({ type: "send", botId: bot.id, text: action.text, threadId: bot.threadId });

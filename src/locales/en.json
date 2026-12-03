@@ -8464,6 +8464,7 @@
   "mobile.select.hint": "Touch and hold to select, then drag the handles",
   "mobile.select.copyAll": "Copy all",
   "mobile.message.share": "Share",
+  "mobile.share.botUnavailable": "That bot is no longer available. Share again after opening the right bot.",
   "mobile.link.open": "Open link",
   "mobile.link.copy": "Copy link",
   "mobile.link.share": "Share link",
