@@ -13,6 +13,7 @@ import { backup, DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
 import { Worker } from "node:worker_threads";
 import { writeFileAtomic } from "./atomic.ts";
+import { cleanUp, clearPreparation, removeTree } from "./workspace-backup-cleanup.ts";
 import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../shared/workspace-backup-client.ts";
 import { INSTRUCTION_FILE, restorePaths, validRelative } from "./workspace-backup-paths.ts";
 import { ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, liveDataEnginePath, managedTaskSkillLink, portableWorkspaceConfig, redownloadedModelPath, redownloadedOrgLibraryPath, restoredWorkspaceConfig } from "./workspace-backup-policy.ts";
@@ -297,7 +298,7 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
     return result;
   } finally {
     await worker?.terminate();
-    if (!completed && entryExists(join(dataDir, ".backups", jobId))) removeWorkspaceBackupJob(dataDir, jobId);
+    if (!completed && entryExists(join(dataDir, ".backups", jobId))) cleanUp(join(dataDir, ".backups", jobId), () => removeWorkspaceBackupJob(dataDir, jobId));
   }
 }
 
@@ -443,10 +444,10 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     await pipeline(tar.c({ cwd: snapshot, portable: true, strict: true }, ["manifest.json", "data"]), cipher, createWriteStream(path, { flags: "a", mode: 0o600 }));
     const fd = openSync(path, "a");
     try { writeSync(fd, cipher.getAuthTag()); fsyncSync(fd); } finally { closeSync(fd); }
-    rmSync(snapshot, { recursive: true, force: true });
+    cleanUp(snapshot);
     return { id: job.id, path, summary };
   } catch (error) {
-    rmSync(job.directory, { recursive: true, force: true });
+    cleanUp(job.directory);
     throw error;
   } finally { key.fill(0); }
 }
@@ -629,11 +630,11 @@ export async function stageWorkspaceBackup(dataDir: string, archivePath: string,
         if (versions[0][i] < versions[1][i]) break;
       }
     }
-    rmSync(plaintext);
+    cleanUp(plaintext);
     writeJson(join(job.directory, "ready.json"), { id: job.id, summary: manifest.summary });
     return { id: job.id, summary: manifest.summary };
   } catch (error) {
-    rmSync(job.directory, { recursive: true, force: true });
+    cleanUp(job.directory);
     throw error;
   }
 }
@@ -720,7 +721,7 @@ function prepareRestore(dataDir: string, id: string, manifest: Manifest): string
   assertLocalAuthOutsideSnapshot(dataDir);
   const job = jobPath(dataDir, id);
   const prepared = join(job, "apply", "data");
-  if (existsSync(join(job, "apply"))) rmSync(join(job, "apply"), { recursive: true, force: true });
+  clearPreparation(job);
   folder(prepared);
   const installed = manifest.entries.filter((entry) => !ephemeralWorkspaceTokenPath(entry.path) && !redownloadedModelPath(entry.path));
   for (const entry of installed.filter((entry) => entry.type === "directory")) folder(join(prepared, entry.path));
@@ -987,7 +988,7 @@ export function removeWorkspaceBackupJob(dataDir: string, id: string): void {
   if (existsSync(join(root, `safety-${id}`))) throw new Error("This backup has a recovery copy and cannot be removed.");
   if (!entryExists(path)) return;
   if (!lstatSync(path).isDirectory() || lstatSync(path).isSymbolicLink()) throw new Error("Unsafe workspace backup cleanup target.");
-  rmSync(path, { recursive: true, force: true });
+  removeTree(path);
 }
 
 export function omittedFromWorkspaceBackup(path: string): boolean {
