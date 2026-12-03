@@ -184,6 +184,8 @@ export interface TurnSoFar {
   unread?: string | null;
   /** What the turn's successful changing calls could have done (claim-check.ts `callEvidence`). */
   evidence?: ReadonlySet<string>;
+  /** The person only asked where things stand, so the reply may recap what earlier turns did. */
+  recap?: boolean;
 }
 
 /** The gate a reply that ends the turn should take, with the note to send back, or null to let it end. */
@@ -192,7 +194,7 @@ export function stopGateFor(turn: TurnSoFar): { gate: StopGate; note: string } |
   if (!turn.applied.has("follow_up") && turn.canSchedule && !turn.scheduled && promisesFollowUp(turn.reply)) {
     return { gate: "follow_up", note: stopGateNote("follow_up") };
   }
-  const unbacked = !turn.applied.has("unbacked_claim") && turn.evidence ? unbackedDeeds(claimedDeeds(turn.reply), turn.evidence) : [];
+  const unbacked = !turn.applied.has("unbacked_claim") && !turn.recap && turn.evidence ? unbackedDeeds(claimedDeeds(turn.reply), turn.evidence) : [];
   if (unbacked.length) return { gate: "unbacked_claim", note: unbackedClaimNote(unbacked) };
   const items = !turn.applied.has("checklist") && turn.effectful > 0 ? openChecklist(turn.reply) : null;
   if (items) return { gate: "checklist", note: stopGateNote("checklist", { items }) };
@@ -212,6 +214,8 @@ export class TurnGates {
   private unconfirmed: string | null = null;
   private unread: string | null = null;
   private readonly evidence = new Set<string>();
+  /** The turn answers a status question: a recap of earlier turns' work is not an unbacked claim. */
+  recap = false;
 
   /** `carried`: steps a turn cut off by a limit already ran, which this turn carries on from. */
   constructor(carried: ReadonlyArray<{ tool_calls?: ReadonlyArray<{ function?: { name?: string; arguments?: string } }> }> = []) {
@@ -244,7 +248,7 @@ export class TurnGates {
 
   /** The note to send back for a reply that would end the turn, or null; a note given counts as applied. */
   gate(reply: string): string | null {
-    const found = stopGateFor({ reply, applied: this.applied, canSchedule: this.canSchedule, scheduled: this.scheduled, effectful: this.effectful, unconfirmed: this.unconfirmed, unread: this.unread, evidence: this.evidence });
+    const found = stopGateFor({ reply, applied: this.applied, canSchedule: this.canSchedule, scheduled: this.scheduled, effectful: this.effectful, unconfirmed: this.unconfirmed, unread: this.unread, evidence: this.evidence, recap: this.recap });
     if (found) this.applied.add(found.gate);
     return found?.note ?? null;
   }
