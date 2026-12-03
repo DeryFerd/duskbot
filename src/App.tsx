@@ -79,7 +79,7 @@ import { useBrowserPanelReveal } from "@/hooks/use-browser-panel-reveal";
 import { AppEmptyMain } from "@/components/AppEmptyMain";
 import { BootCover } from "@/components/BootCover";
 import { t } from "@/lib/i18n";
-import { loadingLine, useLoadGaveUp } from "@/lib/app-loading";
+import { loadingLine, useLoadGaveUp, useWakingLine } from "@/lib/app-loading";
 import { useAiSwitchKeeper } from "@/lib/ai-switch";
 import { SESSION_ENDED_REASON, useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
@@ -170,6 +170,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   cloudAddOpened.current ||= Boolean(state.cloudAdd);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const unreachable = useLoadGaveUp(state.loadFailed === true);
+  const wakingLine = useWakingLine(state.loadWaking === true);
   const loading = loadingLine({ connected: state.connected, hydrated: state.hydrated === true, developer: import.meta.env.DEV, unreachable });
   const group = state.groups.find((g) => g.id === state.selectedId);
   const bot = group ? undefined : (state.bots.find((b) => b.id === state.selectedId) ?? state.bots[0]);
@@ -386,7 +387,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       </div>
       <AnimatePresence>{state.appSettingsOpen && <SettingsModal key="settings" />}</AnimatePresence>
       {cloudAddOpened.current && <CloudAddDialog />}
-      <BootCover busy={loading.busy && !bot && !group && !firstRun && !noEngines} hold={welcomeIncoming} first={loading.text === "app.loading.updating" ? t(loading.text) : undefined} />
+      <BootCover busy={loading.busy && !bot && !group && !firstRun && !noEngines} hold={welcomeIncoming} first={loading.text === "app.loading.updating" ? t(loading.text) : undefined} say={wakingLine && t(wakingLine)} />
       <CloudHowTo />
       <CloudSetup viewer={viewer} welcomeShown={welcomeOnScreen} />
       <WelcomeKeeper viewer={viewer} />

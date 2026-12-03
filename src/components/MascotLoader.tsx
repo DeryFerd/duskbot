@@ -66,7 +66,7 @@ function tile(crew: LoadingCrew, eyes: LoaderEyes, look: number, body: string): 
  * once `leaving`, after which `onGone` runs. A wait shorter than a moment never shows it. `waking`: the computer is
  * still starting, so the mascot naps first and wakes up. `naps` false keeps it awake however long the wait runs.
  */
-export function MascotLoader({ leaving = false, onExit, onGone, waking = false, naps = true, resumed = false, size = 80, first, className, lineClassName }: {
+export function MascotLoader({ leaving = false, onExit, onGone, waking = false, naps = true, resumed = false, size = 80, first, say, className, lineClassName }: {
   leaving?: boolean;
   /** the hop away starts: what comes next can arrive under it */
   onExit?: () => void;
@@ -79,6 +79,8 @@ export function MascotLoader({ leaving = false, onExit, onGone, waking = false, 
   size?: number;
   /** a line said before any of the playful ones, while it is still true */
   first?: string;
+  /** a line said instead of the playful ones for as long as it is given; it may wrap to a second line */
+  say?: string;
   className?: string;
   lineClassName?: string;
 }) {
@@ -218,7 +220,7 @@ export function MascotLoader({ leaving = false, onExit, onGone, waking = false, 
     return () => cancelAnimationFrame(frame);
   }, [unit, look]);
 
-  const line = first && now.line === "loading.line.loading" ? first : t(now.line);
+  const line = say ?? (first && now.line === "loading.line.loading" ? first : t(now.line));
   const exiting = phase === "exit" || phase === "fade";
   const box = unit * 16;
 
@@ -228,11 +230,11 @@ export function MascotLoader({ leaving = false, onExit, onGone, waking = false, 
       <span role="status" className="sr-only">{t("loading.status")}</span>
       <canvas ref={canvas} aria-hidden className="pointer-events-none absolute text-ink-tertiary"
         style={{ left: -PAD_X * unit, top: -PAD_TOP * unit, width: (16 + PAD_X * 2) * unit, height: (PAD_TOP + 16 + PAD_BOTTOM) * unit, imageRendering: "pixelated" }} />
-      <span aria-hidden style={{ opacity: exiting ? 0 : 1, transition: "opacity 120ms ease-out" }} className={cn("absolute left-1/2 top-full mt-7 grid h-[22px] w-[260px] -translate-x-1/2 place-items-center text-[16px] font-medium leading-[22px] text-ink-secondary", lineClassName)}>
+      <span aria-hidden style={{ opacity: exiting ? 0 : 1, transition: "opacity 120ms ease-out" }} className={cn("absolute left-1/2 top-full mt-7 grid -translate-x-1/2 place-items-center text-[16px] font-medium leading-[22px] text-ink-secondary", say ? "w-[min(300px,calc(100vw-48px))]" : "h-[22px] w-[260px]", lineClassName)}>
         <AnimatePresence initial={false}>
           <motion.span
             key={line}
-            className="col-start-1 row-start-1 whitespace-nowrap"
+            className={cn("col-start-1 row-start-1", say ? "text-center text-balance" : "whitespace-nowrap")}
             initial={reduced ? { opacity: 0 } : { opacity: 0, transform: "translateY(8px)", filter: "blur(4px)" }}
             animate={{ opacity: 1, transform: "translateY(0px)", filter: "blur(0px)" }}
             exit={reduced ? { opacity: 0 } : { opacity: 0, transform: "translateY(-6px)", filter: "blur(4px)" }}

@@ -3119,7 +3119,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Hydrate only after the stream's hello; queue frames during the REST snapshot and apply them on top.
     let hydrated = false;
     let hydrationPromise: Promise<boolean> | null = null;
-    let loadRetry: ReturnType<typeof setTimeout> | undefined, loadAttempts = 0, wakingSince = 0;
+    let loadRetry: ReturnType<typeof setTimeout> | undefined, loadAttempts = 0, wakingSince = 0, wakeGaveUp = false;
     let rehydrateRequested = false;
     const pendingFrames: ServerFrame[] = [];
     let handleFrame: (frame: ServerFrame) => void;
@@ -3138,19 +3138,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!alive) return false;
         if (!loaded) {
           // a dusk cloud waking up answers nothing useful for a while: keep asking every moment, not as a failure
-          if (cloudWakingLoad(chatError) && Date.now() - (wakingSince ||= Date.now()) < WAKING_LOAD_MS) {
+          if (!wakeGaveUp && cloudWakingLoad(chatError, wakingSince > 0) && Date.now() - (wakingSince ||= Date.now()) < WAKING_LOAD_MS) {
             rawDispatch({ type: "loadWaking" });
             clearTimeout(loadRetry);
             loadRetry = setTimeout(() => { if (!hydrated) void hydrate(); }, 1_500);
             return false;
           }
-          wakingSince = 0;
+          wakeGaveUp ||= wakingSince > 0; wakingSince = 0;
           rawDispatch({ type: "loadFailed" });
           clearTimeout(loadRetry);
           loadRetry = setTimeout(() => { if (!hydrated) void hydrate(); }, Math.min(30_000, 2_000 * 2 ** Math.min(loadAttempts++, 4)));
           return false;
         }
-        loadAttempts = 0; wakingSince = 0;
+        loadAttempts = 0; wakingSince = 0; wakeGaveUp = false;
         hydrated = true;
         for (const frame of pendingFrames.splice(0)) handleFrame(frame);
         return true;
@@ -3355,7 +3355,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         else pendingFrames.push(withoutScreenPixels(frame as ServerFrame));
       },
     }); };
-    retryHydrate = () => { if (!hydrated) { clearTimeout(loadRetry); void hydrate(); } };
+    retryHydrate = () => { if (!hydrated) { clearTimeout(loadRetry); wakeGaveUp = false; void hydrate(); } };
     rereadSnapshot = () => { if (!hydrationPromise) void hydrate(); };
     void readOnCurrentRoute((signal) => readFirstChat<ChatSnapshot>(selectedChat(), <T,>(path: string) => readSnapshot<T>(path, signal)), lifecycle.signal).then((first) => {
       if (!alive) return;

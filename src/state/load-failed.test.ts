@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { retryLoad, StoreProvider, useStore, type AppState, type BotAnnouncement } from "./store";
+import { WAKING_LOAD_MS } from "./waking-load";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,4 +81,69 @@ it("keeps asking every moment while the person's cloud wakes, without saying the
   expect(state.hydrated).toBe(true);
   expect(state.loadWaking).toBeUndefined();
   expect(state.bots.map((one) => one.name)).toEqual(["Fixture"]);
+});
+
+async function mountWaking(answer: (path: string) => Response) {
+  vi.stubGlobal("EventSource", FixtureEventSource);
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.startsWith("/api/bots?")) return answer(path);
+    if (path === "/api/instances") return json({ instances: [] });
+    return json({});
+  }));
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const seen = { failed: false, waking: false };
+  let state!: AppState;
+  function Probe() { state = useStore().state; if (state.loadFailed) seen.failed = true; if (state.loadWaking) seen.waking = true; return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => root!.render(createElement(StoreProvider, null, createElement(Probe))));
+  await act(async () => { FixtureEventSource.opened[0]!.send({ kind: "hello", resumed: false, cursor: "fixture:0" }); });
+  return { seen, state: () => state };
+}
+const waited = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+it("waits out a cloud that takes 3 minutes to wake without ever saying the load failed, then shows the chats", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  const awakeAt = Date.now() + 180_000;
+  const app = await mountWaking(() => Date.now() < awakeAt ? json({ error: "waking" }, 503) : json({ bots: [bot], groups: [] }));
+  for (let at = 0; at < 178_000; at += 2_000) { await waited(2_000); expect(app.state().loadWaking).toBe(true); }
+  await waited(6_000);
+  expect(app.state().hydrated).toBe(true);
+  expect(app.state().loadWaking).toBeUndefined();
+  expect(app.seen.failed).toBe(false);
+  expect(app.state().bots.map((one) => one.name)).toEqual(["Fixture"]);
+});
+
+it("stays waking when an answer times out in the middle of a wake", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  let calls = 0;
+  const app = await mountWaking(() => {
+    calls++;
+    if (calls === 2) throw new DOMException("timed out", "TimeoutError");
+    return calls < 4 ? json({ error: "waking" }, 503) : json({ bots: [bot], groups: [] });
+  });
+  await waited(10_000);
+  expect(app.seen.failed).toBe(false);
+  expect(app.state().hydrated).toBe(true);
+});
+
+it("says the load failed once a cloud has been waking for WAKING_LOAD_MS", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  const app = await mountWaking(() => json({ error: "waking" }, 503));
+  for (let at = 0; at < WAKING_LOAD_MS - 5_000; at += 5_000) await waited(5_000);
+  expect(app.seen.failed).toBe(false);
+  expect(app.state().loadWaking).toBe(true);
+  for (let at = 0; at < 30_000; at += 2_000) await waited(2_000);
+  expect(app.state().loadFailed).toBe(true);
+  // the failure stays while the reads go on behind it; asking again waits on the wake again
+  for (let at = 0; at < 60_000; at += 2_000) { await waited(2_000); expect(app.state().loadFailed).toBe(true); }
+  await act(async () => { retryLoad(); await vi.advanceTimersByTimeAsync(100); });
+  expect(app.state().loadWaking).toBe(true);
+  expect(app.state().loadFailed).toBeUndefined();
+});
+
+it("says the load failed at once for a cloud the edge will not wake", async () => {
+  const app = await mountWaking(() => new Response("Unavailable", { status: 503 }));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  expect(app.state().loadFailed).toBe(true);
+  expect(app.seen.waking).toBe(false);
 });

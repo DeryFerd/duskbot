@@ -17,6 +17,7 @@ import { botRowDropClass, useSidebarBotDrag } from "@/components/SidebarBotDrag"
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { stateForBot } from "@/lib/mascot";
+import { useWakingLine } from "@/lib/app-loading";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { threadRefUrl } from "@/lib/thread-refs";
@@ -75,6 +76,7 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
   const connection = useContext(ActiveConnection);
   const platform = usePlatform();
   const offline = useOffline();
+  const wakingLine = useWakingLine(state.loadWaking === true);
   const live = useLiveConnection();
   const you = useGroupYou();
   const phone = useMobileAccount()?.account ?? null;
@@ -239,6 +241,7 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
                 <button type="button" onClick={() => setReordering(false)} className="mobile-press flex h-9 shrink-0 items-center rounded-full bg-ink px-4 text-[15px] font-medium text-app">{t("common.done")}</button>
               </div>
             )}
+            {wakingLine && shown && <p role="status" data-home-waking="" className="px-6 pb-3 pt-1 text-center text-[13px] leading-[18px] text-balance text-ink-secondary">{t(wakingLine)}</p>}
             {state.loadFailed && <EmptyState tone="error" art="signpost" className={shown ? "pb-4 pt-2" : "pt-16"} title={t("mobile.home.loadFailedTitle")} body={t(offline ? "mobile.home.loadFailedOffline" : "mobile.home.loadFailedBody")}
               action={{ label: t("mobile.home.retry"), icon: <RotateCcw size={17} aria-hidden />, onClick: retryLoad }} />}
             {!shown || !listIn ? null : pinned.length + entries.length === 0 ? (
@@ -310,7 +313,7 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
 
       {!loaderGone && !state.loadFailed && (
         <div data-home-loader="" className="pointer-events-none absolute inset-0 z-[4] flex items-center justify-center">
-          <MascotLoader naps={false} resumed={loaderResumed} leaving={shown} waking={state.loadWaking === true} onExit={() => setListIn(true)} onGone={() => setLoaderGone(true)} />
+          <MascotLoader naps={false} resumed={loaderResumed} leaving={shown} waking={state.loadWaking === true} say={wakingLine && t(wakingLine)} onExit={() => setListIn(true)} onGone={() => setLoaderGone(true)} />
         </div>
       )}
       <div aria-hidden className={cn("mobile-edge pointer-events-none absolute inset-x-0 top-0 z-[5] bg-gradient-to-b", systemBar ? "h-[calc(var(--m-safe-top)+16px)]" : "h-[calc(var(--m-safe-top)+72px)]", "from-app from-60% to-transparent transition-opacity duration-150", scrolled ? "opacity-100" : "opacity-0")} />
