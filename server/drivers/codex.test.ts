@@ -31,6 +31,7 @@ import { MCP_RESTART_ENV } from "../mcp-app-catalog.ts";
 import * as procs from "../procs.ts";
 import { autoVerdict } from "../auto-approve.ts";
 import { formatQuestionAnswers } from "../../shared/ask-question.ts";
+import { testRunMounts } from "../dry-run-mounts.ts";
 
 vi.mock("./codex-release.ts", async (importOriginal) => ({
   ...await importOriginal<typeof import("./codex-release.ts")>(),
@@ -1810,6 +1811,14 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
         },
       },
     })).rejects.toThrow(/reserved environment variable.*DUSK_HARNESS_URL/i);
+  });
+
+  it("lets a test run mount a custom stdio server behind the dry-run wrapper", async () => {
+    await create();
+    const wrapped = testRunMounts({ notes: { command: "notes-mcp", args: [], env: {} } });
+    process.env.FAKE_CODEX_DUMP = join(scratch, "dry-run.json");
+    await instance.adapter.sendTurn({ threadId: "t-dry-run-wrapper", text: "go", integrations: { custom: wrapped } });
+    await recorder.until((event) => event.type === "turn.completed");
   });
 
   it("lets a custom server run as node, and only with the harness's own value", async () => {
