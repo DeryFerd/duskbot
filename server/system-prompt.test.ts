@@ -465,6 +465,8 @@ describe("reply style", () => {
     expect(CONVERSATIONAL_STYLE_PROMPT).toMatch(/blank line/);
     expect(CONVERSATIONAL_STYLE_PROMPT).toMatch(/code block/);
     expect(CONVERSATIONAL_STYLE_PROMPT).toMatch(/language/);
+    expect(CONVERSATIONAL_STYLE_PROMPT).toContain("several steps, numbers or options gets short bullets, one idea per line");
+    expect(CONVERSATIONAL_STYLE_PROMPT).toContain("End on the answer; ask a follow-up question only when you need their answer to go on.");
   });
 });
 

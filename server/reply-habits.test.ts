@@ -149,3 +149,13 @@ it("leads an angry person with the fix, never a sorry or a confession it cannot 
     expect(replyHabitsPrompt(quick)).toContain("Own a mistake you can see you made in a few words (\"That's on me.\")");
   }
 });
+
+it("turns a longer answer into a point, then short lines in plain words, whichever app updates are on", () => {
+  for (const quick of [false, true]) {
+    const habits = replyHabitsPrompt(quick);
+    expect(habits).toContain("A longer answer (several parts, steps, numbers or options): the point in one plain sentence, then short bullets or a numbered list, one idea per line");
+    expect(habits).toContain("no coined terms or metaphors they did not use");
+    expect(habits).toContain("A short or yes/no one gets a sentence or two");
+  }
+  expect(CHARACTER_PROMPT).toContain("Longer answers, lists, drafts and schedules are exempt");
+});
