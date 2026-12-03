@@ -129,6 +129,17 @@ describe("failed charges", () => {
     expect(after).toMatchObject({ mrr: before.mrr, customers: before.customers, arpu: before.arpu, atRisk: { mrr: 3000, customers: 1 } });
     expect(before.atRisk).toEqual({ mrr: 0, customers: 0 });
   });
+  it("leave this month's point on the mrr chart too, so it matches the headline, and never read as churn while retried", () => {
+    const base = fixture();
+    const failed = sub("failed", "acct_failed", 3000, { createdAt: at(5, 1), currentPeriodStart: at(5, 1), status: "payment_problem" });
+    const paid = invoice("failed", "acct_failed", at(5, 1), 3000);
+    const report = subscriptionReport({ ...base, subscriptions: [...base.subscriptions, failed], invoices: [...base.invoices, paid] });
+    const june = report.months.at(-1)!, may = report.months.at(-2)!;
+    expect({ mrr: june.mrr, customers: june.customers }).toEqual({ mrr: report.headline.mrr, customers: report.headline.customers });
+    expect(may.mrr).toBe(subscriptionReport(base).months.at(-2)!.mrr + 3000);
+    expect(june.churned).toBe(subscriptionReport(base).months.at(-1)!.churned);
+    expect(june.new + june.expansion + june.reactivation + june.contraction + june.churned).toBe(june.netNew);
+  });
 });
 
 describe("App Review's demo plan", () => {

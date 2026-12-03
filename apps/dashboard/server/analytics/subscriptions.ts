@@ -160,15 +160,17 @@ export function movementOf(before: number, after: number, seenBefore: boolean) {
   return after > before ? { kind: "expansion" as const, cents: after - before } : { kind: "contraction" as const, cents: after - before };
 }
 
-export function monthsOf(lives: readonly Life[], pays: readonly Pay[], refunds: readonly Refund[], now: number, count = MONTHS): MonthRow[] {
+/** `failingNow`: subscriptions whose charge is failing now leave the current month's closing mrr and customers, as they leave the headline;
+ *  the month's movements still count them, so a retried charge never reads as churn */
+export function monthsOf(lives: readonly Life[], pays: readonly Pay[], refunds: readonly Refund[], now: number, count = MONTHS, failingNow: (life: Life) => boolean = () => false): MonthRow[] {
   const firstStart = new Map<string, number>();
   for (const life of lives) if (!life.comp && (!firstStart.has(life.accountId) || firstStart.get(life.accountId)! > life.start)) firstStart.set(life.accountId, life.start);
   const current = monthStart(now);
   const rows: MonthRow[] = [];
   for (let i = count - 1; i >= 0; i--) {
     const start = addMonths(current, -i), end = Math.min(addMonths(start, 1), now + 1);
-    const a = accountMrr(lives, start - 1), b = accountMrr(lives, end - 1);
-    const row: MonthRow = { start, label: monthLabel(start), startMrr: sum(a), mrr: sum(b), startCustomers: a.size, customers: b.size,
+    const a = accountMrr(lives, start - 1), b = accountMrr(lives, end - 1), closing = end > now ? accountMrr(lives.filter(life => !failingNow(life)), end - 1) : b;
+    const row: MonthRow = { start, label: monthLabel(start), startMrr: sum(a), mrr: sum(closing), startCustomers: a.size, customers: closing.size,
       new: 0, expansion: 0, reactivation: 0, contraction: 0, churned: 0, netNew: 0, newCustomers: 0, reactivatedCustomers: 0, churnedCustomers: 0,
       customerChurn: null, grossRevenueChurn: null, netRevenueChurn: null, nrr: null, grr: null, arpu: null, ltv: null, gross: 0, refunds: 0, net: 0, afterTax: 0 };
     for (const account of new Set([...a.keys(), ...b.keys()])) {
@@ -179,7 +181,7 @@ export function monthsOf(lives: readonly Life[], pays: readonly Pay[], refunds: 
       if (move.kind === "reactivation") row.reactivatedCustomers++;
       if (move.kind === "churned") row.churnedCustomers++;
     }
-    row.netNew = row.mrr - row.startMrr;
+    row.netNew = sum(b) - row.startMrr;
     const lost = -(row.churned + row.contraction);
     row.customerChurn = ratio(row.churnedCustomers, row.startCustomers);
     row.grossRevenueChurn = ratio(lost, row.startMrr);
@@ -290,9 +292,9 @@ export interface RiskRow { accountId: string; email: string | null; plan: string
 export function subscriptionReport(input: SubscriptionsInput) {
   const { now } = input;
   const pays = paysOf(input), refunds = refundsOf(input, pays), lives = livesOf(input, pays, now);
-  const months = monthsOf(lives, pays, refunds, now);
-  const thisMonth = months.at(-1)!, lastMonth = months.at(-2)!;
   const failing = (life: Life) => life.sub.status === "payment_problem";
+  const months = monthsOf(lives, pays, refunds, now, MONTHS, failing);
+  const thisMonth = months.at(-1)!, lastMonth = months.at(-2)!;
   const mrrNow = accountMrr(lives.filter(life => !failing(life)), now), atRiskNow = accountMrr(lives.filter(failing), now);
   const mrr = sum(mrrNow), customers = mrrNow.size;
   const complete = months.slice(-4, -1);
