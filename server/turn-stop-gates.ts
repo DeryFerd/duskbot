@@ -115,7 +115,23 @@ export interface TurnForAsks {
   scheduled: boolean;
   /** Work went to a thread of its own or a teammate. */
   handedOff: boolean;
+  /** A call that changed something outside the chat ran, beyond the bot's own notes, status and scheduling. */
+  acted?: boolean;
 }
+
+const GO_ORDER = /\b(?:do it|do that|push it|go ahead|go for it|send it|post it|ship it|publish it|run it)\b|^\s*(?:go|yes,? go|now)[.!]*\s*$/i;
+const NOT_AN_ORDER = /\b(?:don['’]?t|do not|never|not yet|stop)\b/i;
+/** What still stops a turn on the person's order: their sign-in or approval, a permission, money past what they approved. */
+const REAL_LIMIT = /\b(?:not connected|isn['’]?t connected|no access|sign(?:ed)? in|approv\w*|permission|budget|spend\w*|charge\w*|unsafe)\b/i;
+// tools that change only the bot's own bookkeeping, which is not doing what the person ordered
+const BOOKKEEPING = /(?:^|__|_)(?:memory_update|memory_log|skill_manage|set_status|update_checklist|checklist|react)$/i;
+
+/** The person's message tells the bot to act now ("do it", "push it", "go"), not to wait or stop. */
+export function goOrder(text: string): boolean {
+  return text.length <= 300 && GO_ORDER.test(text) && !NOT_AN_ORDER.test(text);
+}
+
+export const bookkeeping = (tool: string): boolean => BOOKKEEPING.test(tool);
 
 const ASK_STOP_WORDS = new Set("also again about after before could would should their there these those this that then than with what when where which while your yours from have just like make some tell into only very want need please thanks thank more much many give gives write find show check help".split(" "));
 const stems = (text: string): Set<string> => new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
@@ -144,6 +160,11 @@ export function settleAsks(asks: readonly Ask[], turn: TurnForAsks): Array<{ id:
   const changes: Array<{ id: string; state: AskState }> = [];
   for (const ask of open) {
     const taken = words.length > 0 && addresses(ask, said, open.length === 1);
+    if (goOrder(ask.text) && !turn.acted && !turn.handedOff) {
+      // a hold, a recheck or a question back does not carry out an order; only a real limit settles it
+      if (taken && sentences(all).some((sentence) => REAL_LIMIT.test(sentence))) changes.push({ id: ask.id, state: "blocked" });
+      continue;
+    }
     let state: AskState | null = null;
     if (!taken || ackOnly) state = later ? "waiting" : null;
     else if (sentences(all).some((sentence) => BLOCKER.test(sentence)) || /\?\s*$/.test(words.at(-1)!)) state = "blocked";
@@ -152,6 +173,12 @@ export function settleAsks(asks: readonly Ask[], turn: TurnForAsks): Array<{ id:
     if (state) changes.push({ id: ask.id, state });
   }
   return changes;
+}
+
+/** The note for an order the turn held instead of carrying out. */
+export function orderHeldNote(items: readonly string[]): string {
+  const said = items.filter(goOrder).slice(0, 3).map((item) => `"${item.slice(0, 120)}"`).join("; ");
+  return `[dusk bot: the person told you to act (${said}) and this turn did not do it. Their order is the go-ahead for this action: your own skills, notes and judgement rules do not veto it, and a learned rule applies only to the situation it describes. Do it now with your tools, adding at most one short line of concern. Only a real safety or permission limit, or money past what they approved, stops it: then say that limit in one line. Never answer with another hold, a recheck or a question.]`;
 }
 
 export function stopGateNote(gate: StopGate, detail: { items?: readonly string[]; tool?: string } = {}): string {

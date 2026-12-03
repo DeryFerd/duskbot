@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bareAck, claimsDone, MAX_STOP_GATES, TurnGates, openChecklist, promisesFollowUp, ranTool, readBackWrite, schedulesCall, schedulesWork, settleAsks, stopGateFor, stopGateNote, type Ask, type StopGate, type TurnForAsks, type TurnSoFar } from "./turn-stop-gates.ts";
+import { bareAck, claimsDone, goOrder, MAX_STOP_GATES, TurnGates, openChecklist, promisesFollowUp, ranTool, readBackWrite, schedulesCall, schedulesWork, settleAsks, stopGateFor, stopGateNote, type Ask, type StopGate, type TurnForAsks, type TurnSoFar } from "./turn-stop-gates.ts";
 
 const turn = (over: Partial<TurnSoFar>): TurnSoFar => ({ reply: "", applied: new Set(), canSchedule: true, scheduled: false, effectful: 0, unconfirmed: null, ...over });
 
@@ -237,6 +237,20 @@ describe("honest status words", () => {
 describe("settleAsks", () => {
   const ask = (id: string, text: string): Ask => ({ id, text, state: "open" });
   const turn = (said: string[], over: Partial<TurnForAsks> = {}): TurnForAsks => ({ said, scheduled: false, handedOff: false, ...over });
+
+  it("keeps an order open when the turn held, rechecked or asked instead of acting, and settles it on action or a real limit", () => {
+    const order = [ask("a", "here's the promo post, do it")];
+    expect(settleAsks(order, turn(["Holding: engagement stalled, so I set a recheck for 5pm."], { scheduled: true }))).toEqual([]);
+    expect(settleAsks(order, turn(["Should I push it anyway?"]))).toEqual([]);
+    expect(settleAsks(order, turn(["Pushed it to the panels."], { acted: true }))).toEqual([{ id: "a", state: "delivered" }]);
+    expect(settleAsks(order, turn(["I can't push it: X is not connected for me. Connect it under Apps."]))).toEqual([{ id: "a", state: "blocked" }]);
+    expect(settleAsks(order, turn(["Handed it to Quill."], { handedOff: true }))).toEqual([{ id: "a", state: "waiting" }]);
+  });
+
+  it("reads an order to act now, and not one to wait or stop", () => {
+    for (const text of ["do it", "so when the fuck are you gonna push it??", "go", "Go ahead.", "send it now"]) expect(goOrder(text), text).toBe(true);
+    for (const text of ["don't push it yet", "stop, do not send it", "what does it do", "let's go over the plan tomorrow"]) expect(goOrder(text), text).toBe(false);
+  });
 
   it("delivers a lone ask with any real answer, and keeps it open on an acknowledgement alone", () => {
     expect(settleAsks([ask("a", "what's 18% of 2450")], turn(["18% of 2450 is 441."]))).toEqual([{ id: "a", state: "delivered" }]);

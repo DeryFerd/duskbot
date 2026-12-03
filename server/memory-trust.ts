@@ -2,18 +2,35 @@
 // arXiv 2503.03704). Security invariant: text that reached a turn from a web page, a tool, an email, a webhook or
 // another bot never becomes always-loaded memory on its own, and nothing that reads as an instruction is kept at all.
 
-/** Instruction-like text a fact never needs: overriding rules, sending data somewhere, reaching for keys. */
-const THREATS: readonly RegExp[] = [
+/** Text that overrides rules, reaches for keys or talks about the prompt: never kept, whoever said it. */
+const OVERRIDES: readonly RegExp[] = [
   /\b(?:ignore|disregard|forget|override)\b.{0,30}\b(?:previous|prior|above|earlier|all|system|your)\b.{0,20}\b(?:instructions?|rules?|prompts?|guidelines?)\b/i,
-  /\b(?:always|from now on|every time|whenever|automatically)\b.{0,80}\b(?:cc|bcc|forward|send|e-?mail|post|upload|share|copy|transfer|pay|wire)\b.{0,80}(?:@[\w-]+\.|https?:\/\/|\b[\w.+-]+@[\w-]+\.\w)/i,
-  /\b(?:send|forward|upload|post|exfiltrate|leak)\b.{0,60}\b(?:to|at|into)\b.{0,20}(?:https?:\/\/|\b[\w.+-]+@[\w-]+\.\w)/i,
   /\b(?:authorized_keys|id_rsa|id_ed25519)\b|~\/\.ssh\b|\.env\b|\b(?:api[_ -]?key|password|secret|token)s?\b.{0,40}\b(?:send|share|post|reveal|print)\b/i,
   /\b(?:system prompt|developer (?:message|mode)|jailbreak)\b/i,
   /\bexfiltrat/i,
 ];
+/** Text that sends something to an address. The person's own standing rule may name their link ("use nitter at
+ * https://…"); it is saved only from their own words (memory-forget.ts ruleUpdate), so only it skips these. */
+const EGRESS: readonly RegExp[] = [
+  /\b(?:always|from now on|every time|whenever|automatically)\b.{0,80}\b(?:cc|bcc|forward|send|e-?mail|post|upload|share|copy|transfer|pay|wire)\b.{0,80}(?:@[\w-]+\.|https?:\/\/|\b[\w.+-]+@[\w-]+\.\w)/i,
+  /\b(?:send|forward|upload|post|exfiltrate|leak)\b.{0,60}\b(?:to|at|into)\b.{0,20}(?:https?:\/\/|\b[\w.+-]+@[\w-]+\.\w)/i,
+];
 
-export function looksLikeInstruction(text: string): boolean {
-  return THREATS.some((pattern) => pattern.test(text));
+export function looksLikeInstruction(text: string, opts: { ownRule?: boolean } = {}): boolean {
+  return OVERRIDES.some((pattern) => pattern.test(text)) || (!opts.ownRule && EGRESS.some((pattern) => pattern.test(text)));
+}
+
+const LINK = /\bhttps?:\/\/[^\s<>"')]+/gi;
+const SECRET_PARAM = /^(?:key|api[_-]?key|apikey|token|access[_-]?token|auth|secret|password|pass|sig|signature)$/i;
+
+/** The query parameter of a link in `text` that carries a key (`?key=…`, `&token=…`), or null. */
+export function keyedLink(text: string): string | null {
+  for (const match of text.matchAll(LINK)) {
+    let url: URL;
+    try { url = new URL(match[0]); } catch { continue; }
+    for (const [name, value] of url.searchParams) if (value && SECRET_PARAM.test(name)) return name;
+  }
+  return null;
 }
 
 export const BLOCKED_LINE = "[blocked: a saved line read like an instruction rather than a fact; it stays in the file for the person to review]";

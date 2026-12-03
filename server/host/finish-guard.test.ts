@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "../contracts.ts";
 import { announcesStep, asksToCarryOn, continueNote, createFinishGuard, finishReason, MAX_CONTINUES, MAX_PLAN_CONTINUES, planSteps, type FinishReason } from "./finish-guard.ts";
+import { orderHeldNote } from "../turn-stop-gates.ts";
 
 type Body = RuntimeEvent extends infer E ? E extends RuntimeEvent ? Omit<E, "eventId" | "provider" | "threadId" | "createdAt"> : never : never;
 const PLAN = JSON.stringify({ todos: [{ content: "Read", status: "completed" }, { content: "Draft", status: "in_progress" }, { content: "Send", status: "pending" }] });
@@ -233,7 +234,7 @@ describe("finish guard: open asks and done claims", () => {
     const lines: FinishReason[] = [];
     let nudged = false;
     let failed = 0;
-    const settled: Array<{ said: readonly string[]; scheduled: boolean; handedOff: boolean }> = [];
+    const settled: Array<{ said: readonly string[]; scheduled: boolean; handedOff: boolean; acted?: boolean }> = [];
     const guard = createFinishGuard({
       botOf: () => "bot-1", held: () => false, later: (run) => run(),
       carryOn: async (_botId, _threadId, note) => { carried.push(note); },
@@ -274,8 +275,23 @@ describe("finish guard: open asks and done claims", () => {
   it("hands the ledger what the turn said and set up, and leaves a question to the person alone", () => {
     const h = withAsks(["the caption"]);
     h.turn("Which tone do you want for the caption?", ["mcp__agents__wait_until", "mcp__agents__start_thread"]);
-    expect(h.settled[0]).toEqual({ said: ["Which tone do you want for the caption?"], scheduled: true, handedOff: true });
+    expect(h.settled[0]).toEqual({ said: ["Which tone do you want for the caption?"], scheduled: true, handedOff: true, acted: false });
     expect(h.carried).toEqual([]);
+  });
+
+  it("sends a held order back once with the order note, even when the hold ends on a question", () => {
+    const h = withAsks(["so when are you gonna push it??"]);
+    h.turn("Holding: the stall rule says stop. Want me to recheck at 5pm?", ["mcp__agents__memory_update"]);
+    expect(h.settled[0]).toMatchObject({ acted: false });
+    expect(h.carried).toEqual([orderHeldNote(["so when are you gonna push it??"])]);
+    expect(h.carried[0]).toContain("do not veto it");
+    expect(h.lines).toEqual([]);
+  });
+
+  it("counts a change outside the bot's own notes as acting on the order", () => {
+    const h = withAsks([]);
+    h.turn("Pushed.", ["mcp__xactions__boost_post"]);
+    expect(h.settled[0]).toMatchObject({ acted: true });
   });
 
   it("skips asks the chat loop already sent back for", () => {

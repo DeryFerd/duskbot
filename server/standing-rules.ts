@@ -2,12 +2,14 @@
 // apply to, in chats, routine runs and handed-over work alike: a preference only present far up in the prompt stops
 // being applied after a few turns (PrefEval, arXiv 2502.09597).
 import { parseGeneral } from "./general-memory.ts";
-import { isExpired, parseMemoryEntries } from "./memory-entries.ts";
+import { isExpired, parseMemoryEntries, RULE_PREFIX, standingRule } from "./memory-entries.ts";
 import { recallTerms } from "./message-db.ts";
 import { looksLikeInstruction } from "./memory-trust.ts";
 
 export const STANDING_RULES_MAX = 3;
 const RULE_CHARS = 200;
+/** A rule saved with memory_update rule holds the person's words, up to its own cap (memory-forget.ts PREFERENCE_CHARS). */
+const SAVED_RULE_CHARS = 300;
 const RULE = /\b(?:always|never|don['’]?t|doesn['’]?t|do not|does not|no longer|must|avoid|only ever|prefers?|wants? (?:it|them|replies|drafts|emails|messages)?\s*(?:short|signed|in|to be|without))\b/i;
 
 /** The standing rules among the person's About me lines and the bot's memory, newest last. */
@@ -15,11 +17,13 @@ export function standingRules(sources: { aboutMe: string; memory: string }, toda
   const about = parseGeneral(sources.aboutMe).filter((entry) => !(entry.learned && looksLikeInstruction(entry.fact))).map((entry) => entry.fact);
   const notes = parseMemoryEntries(sources.memory).filter((entry) => !entry.struck && !isExpired(entry, today)).map((entry) => entry.body);
   const seen = new Set<string>();
-  return [...about, ...notes].map((text) => text.replace(/\s+/g, " ").trim()).filter((text) => {
+  return [...about, ...notes].flatMap((raw) => {
+    const saved = standingRule(raw);
+    const text = (saved ? raw.slice(RULE_PREFIX.length) : raw).replace(/\s+/g, " ").trim();
     const key = text.toLowerCase();
-    if (!text || text.length > RULE_CHARS || seen.has(key) || !RULE.test(text)) return false;
+    if (!text || text.length > (saved ? SAVED_RULE_CHARS : RULE_CHARS) || seen.has(key) || (!saved && !RULE.test(text))) return [];
     seen.add(key);
-    return true;
+    return [text];
   });
 }
 

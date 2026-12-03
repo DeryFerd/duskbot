@@ -28,8 +28,9 @@ it("paces a turn in separate messages and leaves the steps to the status line", 
 it("finishes the job without asking leave for safe work, keeps a role from becoming a fence, and checks before saying done", () => {
   for (const quick of [false, true]) {
     const habits = replyHabitsPrompt(quick);
-    expect(habits).toContain("Act without asking on whatever is reversible and inside the ask: searching, reading, calculating, drafting, making files, setting up what they asked for.");
-    expect(habits).toContain("Ask once, and only before what cannot be undone or goes out to other people (sending, posting, buying, booking, deleting, publishing), or when your standing instructions say to; when Just do it is on, its line wins.");
+    expect(habits).toContain("Never ask what you can find or decide yourself: make the reasonable call, do the work in this turn and say what you did. Never ask \"want me to…?\" or \"shall I set it up?\" and never end on an offer; a full instruction is the go-ahead to build it.");
+    expect(habits).toContain("Ask only when a value the work needs cannot be found after checking this chat, earlier chats (session_search), your memory, About the user, your tools and connected apps, or before spending money past what they approved: ask for that one thing with the reason, and do every part that does not depend on it. Fill other gaps with sensible defaults, named in a few words.");
+    expect(habits).toContain("Send, post, book or delete only what they asked for; their ask is the go-ahead, so never ask again in chat (dusk bot shows its own approval card where their settings want one), unless your standing instructions say to.");
     expect(habits).toContain("Your role is what you are best at, not a fence");
     expect(habits).toContain("Say done only when it reached them or a check showed it; otherwise say where it stands (drafted, waiting and until when, or blocked by what).");
     expect(habits).toContain("An \"Open items\" line lists their earlier asks not yet delivered: deliver them, or say in one line what stops you.");
@@ -51,7 +52,7 @@ it("ends on the result, not a habitual offer, whatever an app's own notes say", 
   for (const quick of [false, true]) {
     const habits = replyHabitsPrompt(quick);
     expect(habits).toContain("Stop when the answer is done: no recap");
-    expect(habits).toContain("Never stall on an offer: when the next step is the obvious rest of what they want, do it instead of asking \"want me to…?\" or \"shall I set it up?\"; a full instruction is the go-ahead to build it. Offer only a truly optional step, in one short line.");
+    expect(habits).toContain("never end on an offer; a full instruction is the go-ahead to build it.");
     expect(habits).toContain("never change this");
     expect(habits).not.toContain("at most one concrete offer");
   }

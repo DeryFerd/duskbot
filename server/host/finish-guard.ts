@@ -11,7 +11,7 @@ import { effectfulCall } from "../drivers/openai-chat-habits.ts";
 import { CUT_OFF_NOTE } from "../drivers/openai-chat-final.ts";
 import { CARD_TOOL, callEvidence, claimedDeeds, unbackedClaimNote, unbackedDeeds, type Deed } from "../claim-check.ts";
 import { DELIVERABLE_TOOL, deliverableCheckNote } from "./deliverable-check.ts";
-import { claimsDone, openChecklist, promisesFollowUp, ranTool, readBackWrite, schedulesCall, schedulesWork, stopGateNote, type TurnForAsks } from "../turn-stop-gates.ts";
+import { bookkeeping, claimsDone, goOrder, openChecklist, orderHeldNote, promisesFollowUp, ranTool, readBackWrite, schedulesCall, schedulesWork, stopGateNote, type TurnForAsks } from "../turn-stop-gates.ts";
 
 export const MAX_CONTINUES = 2;
 export const MAX_PLAN_CONTINUES = 6;
@@ -86,6 +86,7 @@ const endsOnQuestion = (text: string) => /\?\s*[)"'”]?\s*$/.test(text.trim());
 export function finishReason(turn: { text: string; tools: number; plan: PlanSteps | null; toolsAfterText?: number; cut?: boolean; scheduled?: boolean; effectful?: number; gated?: readonly string[]; unread?: string | null; asks?: readonly string[]; evidence?: ReadonlySet<string>; card?: boolean }): FinishReason | null {
   if (!turn.text.trim()) return null;
   if (turn.cut) return { kind: "cut" };
+  if (turn.asks?.some(goOrder) && !turn.gated?.includes("open_items")) return { kind: "asks", items: [...turn.asks] };
   // a tool run after the last words (a choice card, a file, the very step it named) answers them
   const lastWords = !turn.toolsAfterText;
   // only once work is underway: a question before any tool ran may be the soul's own "ask before you start"
@@ -111,7 +112,7 @@ export function continueNote(reason: FinishReason): string {
   if (reason.kind === "claim") return unbackedClaimNote(reason.deeds);
   if (reason.kind === "checklist") return stopGateNote("checklist", { items: reason.items });
   if (reason.kind === "unread") return stopGateNote("unconfirmed_write", { tool: reason.tool });
-  if (reason.kind === "asks") return stopGateNote("open_items", { items: reason.items });
+  if (reason.kind === "asks") return reason.items.some(goOrder) ? orderHeldNote(reason.items) : stopGateNote("open_items", { items: reason.items });
   if (reason.kind === "plan") {
     const shown = reason.steps?.slice(0, NOTE_STEPS_MAX) ?? [];
     const list = shown.length ? ` Still open: ${shown.map((step, index) => `${index + 1}. ${step}`).join("; ")}${(reason.steps?.length ?? 0) > shown.length ? "; and more" : ""}.` : "";
@@ -140,7 +141,7 @@ export interface FinishGuardDeps {
   review?: (botId: string, threadId: string, turn: { said: readonly string[]; startedAt: number }) => Promise<string[] | null>;
 }
 
-interface Turn { text: string; said: string[]; tools: number; toolsAfterText: number; plan: PlanSteps | null; carriable: boolean; scheduled: boolean; handedOff: boolean; effectful: number; unread: string | null; made: boolean; card: boolean; startedAt: number;
+interface Turn { text: string; said: string[]; tools: number; toolsAfterText: number; plan: PlanSteps | null; carriable: boolean; scheduled: boolean; handedOff: boolean; effectful: number; acted: number; unread: string | null; made: boolean; card: boolean; startedAt: number;
   calls: Map<string, { title?: string; input?: string; summary?: string }>; evidence: Set<string> }
 
 export function createFinishGuard(deps: FinishGuardDeps) {
@@ -165,7 +166,7 @@ export function createFinishGuard(deps: FinishGuardDeps) {
         const state = carried.get(threadId);
         if (state?.ours) state.ours = false;
         else carried.delete(threadId);
-        turns.set(threadId, { text: "", said: [], tools: 0, toolsAfterText: 0, plan: null, carriable: deps.botOf(threadId) !== null, scheduled: false, handedOff: false, effectful: 0, unread: null, made: false, card: false, startedAt: Date.now(), calls: new Map(), evidence: new Set() });
+        turns.set(threadId, { text: "", said: [], tools: 0, toolsAfterText: 0, plan: null, carriable: deps.botOf(threadId) !== null, scheduled: false, handedOff: false, effectful: 0, acted: 0, unread: null, made: false, card: false, startedAt: Date.now(), calls: new Map(), evidence: new Set() });
         return;
       }
       const turn = turns.get(threadId);
@@ -183,6 +184,7 @@ export function createFinishGuard(deps: FinishGuardDeps) {
         else if (schedulesWork(tool)) turn.unread = null;
         else if (!NATIVE_LOOKUP.test(tool.toLowerCase()) && effectfulCall(tool.toLowerCase(), "{}")) {
           turn.effectful += 1;
+          if (!bookkeeping(tool) && !HANDS_OFF.test(tool)) turn.acted += 1;
           turn.unread = readBackWrite(tool) ? tool : null;
         } else turn.unread = null;
       } else if (event.type === "item.completed" && event.itemType === "tool" && event.itemId) {
@@ -200,7 +202,7 @@ export function createFinishGuard(deps: FinishGuardDeps) {
         // to be done a second time
         if ((event.type === "session.exited" || !event.ok) && turn.carriable) deps.asks?.failed?.(threadId);
         if (event.type !== "turn.completed" || !event.ok || event.stopReason === "cancelled" || event.stopReason === "interrupted") return;
-        const asks = turn.carriable ? deps.asks?.settle(threadId, { said: turn.said, scheduled: turn.scheduled, handedOff: turn.handedOff }) ?? [] : [];
+        const asks = turn.carriable ? deps.asks?.settle(threadId, { said: turn.said, scheduled: turn.scheduled, handedOff: turn.handedOff, acted: turn.acted > 0 }) ?? [] : [];
         const reason = finishReason({ ...turn, asks, cut: CUT_OFF.test(event.stopReason ?? ""), ...(event.claimsChecked ? { evidence: undefined } : {}), ...(event.stopGates ? { gated: event.stopGates } : {}) });
         const botId = reason && turn.carriable ? deps.botOf(threadId) : null;
         const state = carried.get(threadId) ?? { count: 0, plans: 0, ours: false };

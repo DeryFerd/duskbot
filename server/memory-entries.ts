@@ -8,8 +8,16 @@ const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;
 /** A safety or health fact always loads: neither organize nor the size rule moves one out of MEMORY.md. */
 const ALWAYS_CORE = /\b(?:allerg\w*|anaphyla\w*|intoleran\w*|vegetarian|vegan|halal|kosher|gluten|lactose|co?eliac|diabet\w*|asthma\w*|epilep\w*|pregnan\w*|medicat\w*|disabilit\w*|wheelchair|blind|deaf)\b/i;
 
+/** How an entry saved with memory_update action=rule starts: the person's correction or always/never about the work. */
+export const RULE_PREFIX = "Standing rule from the person: ";
+
+export function standingRule(body: string): boolean {
+  return body.startsWith(RULE_PREFIX);
+}
+
+/** Never moved out of MEMORY.md by organize or the size rule: a safety or health fact, or one of the person's rules. */
 export function alwaysCore(body: string): boolean {
-  return ALWAYS_CORE.test(body);
+  return ALWAYS_CORE.test(body) || standingRule(body);
 }
 
 export interface MemoryEntryLine {
