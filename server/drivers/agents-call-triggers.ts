@@ -507,7 +507,24 @@ async function listTriggers(args: Json, forBotId: string | undefined, context: T
   if (r.trigger) return { text: `Trigger (${clock}):\n${JSON.stringify(r.trigger, null, 2)}` };
   const triggers = Array.isArray(r.triggers) ? r.triggers : [];
   if (!triggers.length) return { text: `This bot has no triggers. Current time: ${now}. Timezone: ${timeZone}.${others}` };
-  return { text: `This bot's triggers (${clock}):\n${JSON.stringify(triggers, null, 2)}${others}` };
+  return { text: `This bot's triggers (${clock}):\n${JSON.stringify(triggers, null, 2)}${tidyText(triggers)}${others}` };
+}
+
+/** The bot's automations that need tidying, as a line to act on: they are its own, so it acts without asking. */
+function tidyText(triggers: readonly unknown[]): string {
+  const due = triggers.filter((one): one is Json => jsonRecord(one) && typeof one.tidy === "string");
+  if (!due.length) return "";
+  const list = due.slice(0, 8).map((one) => `"${String(one.name)}" (trigger_id ${String(one.id)}): ${String(one.tidy)}`).join("; ");
+  return `\n\nNeeds tidying: ${list}. These are yours: fix or delete them now with trigger action=update or delete_trigger, without asking, and say what you tidied in one line.`;
+}
+
+/** After a create, what of the bot's automations needs tidying, the new one included when it repeats an older one. */
+async function tidyAfterCreate(result: ToolCallResult, forBotId: string | undefined, context: ToolCallContext): Promise<ToolCallResult> {
+  if (result.isError) return result;
+  const query = new URLSearchParams({ fromBotId: context.botId, fromThreadId: context.threadId, ...(forBotId ? { forBotId } : {}) });
+  const listed = await context.client.api(`${LIST_ROUTE}?${query.toString()}`).catch(() => null);
+  const extra = listed && Array.isArray(listed.triggers) ? tidyText(listed.triggers) : "";
+  return extra ? { ...result, text: result.text + extra } : result;
 }
 
 /** The rest of what runs on its own for this bot, so "what's running for me" is one call: its background jobs and its
@@ -604,7 +621,7 @@ async function createTrigger(args: Json, forBotId: string | undefined, context: 
     if (fields.eventTypes) return { text: "webhook_event_types applies only to when=webhook.", isError: true };
     const { eventTypes: _unused, ...asked } = fields;
     const routine = typeof asked.continuity === "boolean" ? asked : { ...asked, continuity: true };
-    return withRepeatHint(await request({ action: "create", kind: "schedule", routine, ...(forBotId ? { forBotId } : {}) }, context, `Created ${label}`), fields);
+    return tidyAfterCreate(withRepeatHint(await request({ action: "create", kind: "schedule", routine, ...(forBotId ? { forBotId } : {}) }, context, `Created ${label}`), fields), forBotId, context);
   }
   const misplaced = SCHEDULE_ONLY.find((key) => args[key] !== undefined && args[key] !== null);
   if (misplaced) return { text: `A webhook trigger fires when its link is called, so it takes no ${misplaced}.`, isError: true };
