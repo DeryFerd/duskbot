@@ -458,11 +458,11 @@ describe("a model whose provider failed a turn before it did anything", () => {
     expect(instance.heldAtStart(KAI, OPUS)).toBeNull();
   });
 
-  it("is told only in the conversation, and a turn on it that works ends the hold", () => {
+  it("is told nowhere, and a turn on it that works ends the hold", () => {
     const { instance, told, record } = takeover({ chosen: () => [on("codex", "gpt-6")] });
     const until = instance.holdProvider(OPUS);
     expect(instance.carriedOn(KAI, "t1", OPUS, on("codex", "gpt-6"), { scope: "provider", resetsAt: until }))
-      .toEqual([{ name: "recovery: Claude claude-opus-5-5 did not answer, so Codex took over.", ok: true }]);
+      .toEqual([]);
     expect(told).toEqual([]);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ why: "provider", resetsAt: until }));
     instance.worked("kai", OPUS);

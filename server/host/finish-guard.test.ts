@@ -7,13 +7,14 @@ import { orderHeldNote } from "../turn-stop-gates.ts";
 type Body = RuntimeEvent extends infer E ? E extends RuntimeEvent ? Omit<E, "eventId" | "provider" | "threadId" | "createdAt"> : never : never;
 const PLAN = JSON.stringify({ todos: [{ content: "Read", status: "completed" }, { content: "Draft", status: "in_progress" }, { content: "Send", status: "pending" }] });
 
-function harness(held = false) {
+function harness(held = false, recap = false) {
   const carried: Array<{ botId: string; threadId: string; note: string }> = [];
   const lines: FinishReason[] = [];
   let isHeld = held;
   const guard = createFinishGuard({
     botOf: (threadId) => (threadId.startsWith("room") ? null : "bot-1"),
     held: () => isHeld,
+    recap: () => recap,
     carryOn: async (botId, threadId, note) => { carried.push({ botId, threadId, note }); },
     line: (_threadId, reason) => lines.push(reason),
     later: (run) => run(),
@@ -368,6 +369,29 @@ describe("finish guard: claims with nothing behind them", () => {
       + "If they were still unfinished at 9:30, I could check their progress and address blockers, but another scheduled wake-up would require a message from you. I should have explained that limit upfront.");
     expect(h.carried).toEqual([]);
     expect(h.lines).toEqual([]);
+  });
+
+  it("leaves a reply to a question about the chat that recaps what earlier turns did, so the person gets one answer", () => {
+    const answer = "I held the push because views went from 62 to 63 between checks. That met your stall rule.\n\n"
+      + "I gave you a recheck time without a date, my bad. The recheck is scheduled for Dec 4 at 6:00 PM.";
+    const asked = harness(false, true);
+    // the chosen AI failed before it did anything, and its backup answered the same message
+    asked.guard.onEvent({ eventId: "e", provider: "fake", threadId: "t1", createdAt: "", type: "turn.started" } as RuntimeEvent);
+    asked.guard.onEvent({ eventId: "e", provider: "fake", threadId: "t1", createdAt: "", type: "turn.completed", ok: false, stopReason: "exit_before_result" } as RuntimeEvent);
+    asked.turn(answer);
+    expect(asked.carried).toEqual([]);
+    expect(asked.lines).toEqual([]);
+
+    const ordered = harness();
+    ordered.turn(answer);
+    expect(ordered.lines).toEqual([{ kind: "claim", deeds: ["schedule"] }]);
+  });
+
+  it("never asks for the shown reply again when a claim is sent back", () => {
+    const note = continueNote({ kind: "claim", deeds: ["schedule"] });
+    expect(note).toContain("never answer it again or restate it");
+    expect(note).not.toContain("rewrite the reply");
+    expect(note).toContain("still needs their yes");
   });
 
   it("lets a sent claim end when a send succeeded", () => {
