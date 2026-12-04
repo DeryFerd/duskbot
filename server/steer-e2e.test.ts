@@ -416,6 +416,8 @@ posixOnly("mid-turn steering e2e", () => {
         modelSelection: { instanceId: "claudeSteer", model: "claude-fake" },
       });
       const waiting = (await api("POST", `/api/bots/${created.id}/tasks`, { title: "Images" })).body.task.threadId as string;
+      // a new conversation takes the star and the main chat is never at capacity, so the opener stays main
+      await api("PATCH", `/api/bots/${created.id}`, { mainThreadChoice: created.threadId });
       const waitingMessages = async () =>
         (await api("GET", `/api/threads/${waiting}/messages?limit=20`)).body.messages as any[];
       expect((await api("POST", `/api/bots/${created.id}/messages`, { threadId: created.threadId, text: "first image task" })).status)
@@ -845,6 +847,7 @@ posixOnly("mid-turn steering e2e", () => {
     for (let i = 0; i < limit; i++) {
       threads.push((await api("POST", `/api/bots/${created.id}/tasks`, { title: `Slot ${i + 2}` })).body.task.threadId);
     }
+    await api("PATCH", `/api/bots/${created.id}`, { mainThreadChoice: created.threadId });
     const waiting = threads.at(-1)!;
     const busy = async () =>
       (await getBot(created.id)).tasks.filter((task: any) => task.busy).map((task: any) => task.threadId) as string[];

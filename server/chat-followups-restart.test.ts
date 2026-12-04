@@ -105,6 +105,8 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
     const bot = (await api("POST", "/api/bots", { name: "Durable follow-ups" }, 201)).bot;
     const uncertain = (await api("POST", "/api/bots", { name: "Uncertain follow-up" }, 201)).bot;
     const later = (await api("POST", `/api/bots/${uncertain.id}/tasks`, { title: "In-flight receipt" }, 201)).task;
+    // a new conversation takes the star and the main chat is never at capacity, so the first chat stays main
+    await api("PATCH", `/api/bots/${uncertain.id}`, { mainThreadChoice: uncertain.threadId });
     const worker = (await api("POST", "/api/bots", { name: "Channel worker" }, 201)).bot;
     const channel = (await api("POST", "/api/groups", {
       name: "Durable channel", memberIds: [worker.id],
@@ -147,6 +149,7 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
     // it must still retire the already-dispatched queue receipt exactly once.
     const stopped = (await api("POST", "/api/bots", { name: "Stopped follow-up" }, 201)).bot;
     const stoppedTask = (await api("POST", `/api/bots/${stopped.id}/tasks`, { title: "Stop this follow-up" }, 201)).task;
+    await api("PATCH", `/api/bots/${stopped.id}`, { mainThreadChoice: stopped.threadId });
     await api("POST", `/api/bots/${stopped.id}/messages`, { threadId: stopped.threadId, text: "Hold capacity before Stop" }, 202);
     const stoppedBody = { threadId: stoppedTask.threadId, text: "Stop this dispatched follow-up", sendId: "stopped_bot_send_123456" };
     const stoppedReceipt = await api("POST", `/api/bots/${stopped.id}/messages`, stoppedBody, 202);
