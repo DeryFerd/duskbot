@@ -12,6 +12,13 @@ export async function callArtifactTool(name: string, args: Json, context: ToolCa
   return ok ? { text: String(body.text ?? "Done.") } : { text: String(body.error ?? "The artifact could not be saved. Try again shortly."), isError: true };
 }
 
+/** Added to the tools a big piece would otherwise land in, only when the artifact tools are mounted. */
+export const ARTIFACT_POINTERS: Readonly<Record<string, string>> = {
+  create_document: " A multi-page plan, report or handbook to share or keep goes in create_artifact instead.",
+  show_html: " A calculator, tool or dashboard the person will reuse or share goes in create_artifact instead; show_html is for a one-off look.",
+};
+export const DATA_SHOW_ARTIFACT_POINTER = " A chart or dashboard the person will keep, share or come back to goes in create_artifact instead; data_show is for a quick look.";
+
 const ARTIFACT_ID = { type: "string", pattern: "^a[a-z0-9]{21}$" };
 const TITLE = { type: "string", maxLength: ARTIFACT_LIMITS.titleChars };
 const CONTENT = { type: "string", description: "Doc: Markdown. App: one HTML file or JSX (default export)." };
