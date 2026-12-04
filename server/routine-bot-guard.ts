@@ -164,17 +164,17 @@ function sameSteps(a: string, b: string): boolean {
 export interface OnceSibling { id: string; name: string; prompt: string; botId: string; enabled: boolean; schedule: { type: string; at?: number }; nextRunAt: number | null; sourceThreadId?: string }
 
 /** How many one-time routines one bot may have waiting to run; past that a job is one repeating routine. */
-export const MAX_PENDING_ONCE = 3;
+export const MAX_PENDING_ONCE = 5;
 const waitingOnce = (routine: OnceSibling, botId: string, now: number) =>
   routine.botId === botId && routine.schedule.type === "once" && (routine.schedule.at ?? 0) > now;
 
-/** A one-time routine of this bot still to run that a new one-time routine would split one job with: any the same chat
- * set up, or one from any chat named the same apart from its place in a series ("trickle run 2"), or with the same steps. */
-export function onceSiblingOf<T extends OnceSibling>(routines: readonly T[], botId: string, threadId: string, definition: Pick<RoutineRequestDefinition, "name" | "instructions" | "schedule">, now: number): T | null {
+/** A one-time routine of this bot still to run that a new one-time routine would split one job with: one named the same
+ * apart from its place in a series ("trickle run 2"), or with the same steps. */
+export function onceSiblingOf<T extends OnceSibling>(routines: readonly T[], botId: string, _threadId: string, definition: Pick<RoutineRequestDefinition, "name" | "instructions" | "schedule">, now: number): T | null {
   if (definition.schedule.type !== "once") return null;
   const stem = nameStem(definition.name);
   return routines.find((routine) => waitingOnce(routine, botId, now) && routine.enabled && routine.nextRunAt !== null &&
-    (routine.sourceThreadId === threadId || (stem !== "" && nameStem(routine.name) === stem) || sameSteps(routine.prompt, definition.instructions))) ?? null;
+    ((stem !== "" && nameStem(routine.name) === stem) || sameSteps(routine.prompt, definition.instructions))) ?? null;
 }
 
 const ONE_ROUTINE = 'For more runs, change that one with action=update to schedule {"type":"interval","every_minutes":…,"starts_at":…,"ends_at":…} ' +

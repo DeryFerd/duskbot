@@ -102,9 +102,9 @@ describe("one job is one automation", () => {
     }
   });
 
-  it("refuses any second one-time routine still to run from the same chat, whatever it is named", () => {
+  it("lets a different one-time job from the same chat through", () => {
     const mom = made("r2", "Call mom", "Remind them to call mom.");
-    expect(onceSiblingOf([mom], "b1", "t1", def({ name: "Video post: next metric read", instructions: "Read the views.", schedule: once(NOW + 2 * DAY) }), NOW)?.id).toBe("r2");
+    expect(onceSiblingOf([mom], "b1", "t1", def({ name: "Call dad", instructions: "Remind them to call dad.", schedule: once(NOW + 2 * DAY) }), NOW)).toBeNull();
   });
 
   it("leaves other jobs from other chats, other bots, repeating schedules and runs already done alone", () => {
@@ -118,12 +118,12 @@ describe("one job is one automation", () => {
   });
 
   it(`lets a bot hold at most ${MAX_PENDING_ONCE} one-time routines waiting to run, from any chats`, () => {
-    const jobs = ["Call mom", "Pay rent", "Renew passport"].map((name, i) => ({ ...made(`j${i}`, name, `Remind them: ${name}.`), sourceThreadId: `c${i}` }));
+    const jobs = ["Call mom", "Pay rent", "Renew passport", "Book dentist", "Send invoice"].map((name, i) => ({ ...made(`j${i}`, name, `Remind them: ${name}.`), sourceThreadId: `c${i}` }));
     const next = def({ name: "Water plants", instructions: "Remind them to water the plants.", schedule: once(NOW + 3 * DAY) });
     expect(repeatRefusal(jobs.slice(0, 2), "b1", "c9", next, NOW)).toBeNull();
     const refusal = repeatRefusal(jobs, "b1", "c9", next, NOW);
     expect(refusal).toContain(`${MAX_PENDING_ONCE} one-time routines waiting`);
-    expect(refusal).toContain("trigger_id j2");
+    expect(refusal).toContain("trigger_id j4");
     expect(repeatRefusal(jobs, "b1", "c9", { ...next, schedule: { type: "daily", time: "09:00", weekdays: ALL } }, NOW)).toBeNull();
     expect(repeatRefusal(jobs, "b2", "c9", next, NOW)).toBeNull();
     expect(repeatRefusal(jobs.map((job) => ({ ...job, schedule: once(NOW - DAY), nextRunAt: null })), "b1", "c9", next, NOW)).toBeNull();
