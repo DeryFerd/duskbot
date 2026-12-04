@@ -35,8 +35,8 @@ Each one has a test; a change that breaks one is a security bug.
    `allow-downloads` or `allow-modals`.
 2. No token enters a frame. The parent holds the session cookie, the CSRF value and the live token; the shim holds only
    its MessagePort; the artifact holds nothing. `dusk_ar_` tokens live only in the harness process.
-3. The shim only talks to an allowlisted parent (`artifacts.dusk.bot`, `artifacts-preview.dusk.bot`, plus
-   `DUSK_ARTIFACTS_PARENT_ORIGINS`), posts with an exact `targetOrigin`, never `*`, and checks `event.source` and a
+3. The shim only talks to an allowlisted parent (`artifacts.dusk.bot`, plus `DUSK_ARTIFACTS_PARENT_ORIGINS`, which
+   names the preview shell), posts with an exact `targetOrigin`, never `*`, and checks `event.source` and a
    128-bit nonce. Its response carries `frame-ancestors` with the same list. One exception runs the other way: in
    opaque mode the shim's origin is opaque, so the parent can only hand it the MessagePort with `targetOrigin` `"*"`
    (`bridge-host.ts`); the nonce in that message and the shim's own parent check are what hold. `site` mode posts to
