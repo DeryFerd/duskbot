@@ -204,6 +204,37 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect(f.invites).toHaveLength(1);
   });
 
+  it("sends sign-up invites only from accounts a day old, and at most ten a day, counted in the store", async () => {
+    const young = await owner("acct_young", { createdAt: Date.now() - 3_600_000 });
+    const youngApp = await makeApp(young);
+    const gated = await young.call("POST", `/v1/artifacts/${youngApp}/members/invite`, { body: { email: "stranger@qa.dusk.test" } });
+    expect(gated.status).toBe(403);
+    expect(gated.body.error).toBe("share_gate");
+    expect(gated.body.until).toBeGreaterThan(Date.now());
+    expect(f.invites).toEqual([]);
+    expect(await f.repo.listMembers(youngApp)).toEqual([]);
+    // an address that has an account is added at once, whatever the account's age
+    known("acct_friend", "Friend");
+    expect((await young.call("POST", `/v1/artifacts/${youngApp}/members/invite`, { body: { email: "friend@qa.dusk.test" } })).body.status).toBe("added");
+
+    const person = await owner();
+    const id = await makeApp(person);
+    const invite = (email: string) => person.call("POST", `/v1/artifacts/${id}/members/invite`, { body: { email } });
+    for (let i = 0; i < 10; i++) expect((await invite(`s${i}@qa.dusk.test`)).status).toBe(201);
+    const capped = await invite("s10@qa.dusk.test");
+    expect(capped.status).toBe(429);
+    expect(capped.body.message).toContain("10 invite emails a day");
+    expect(f.invites).toHaveLength(10);
+    expect((await f.repo.listMembers(id)).map(item => item.email)).not.toContain("s10@qa.dusk.test");
+    // a later press for an address already mailed this week sends nothing and so is not capped
+    expect((await invite("s0@qa.dusk.test")).body).toMatchObject({ status: "invited", mailed: false });
+    // the count lives in the store, so a new process on it still refuses
+    expect(await f.repo.claimUsage("acct_owner", new Date(f.clock.now).toISOString().slice(0, 10), "signupMails", 10)).toBe(false);
+    known("acct_owner", "acct_owner", "acct_owner@qa.dusk.test");
+    f.clock.now += DAY;
+    expect((await invite("s10@qa.dusk.test")).body).toMatchObject({ status: "invited", mailed: true });
+  });
+
   it("lets only the owner and editors look an address up, rate-limited, and only the owner invite", async () => {
     known("acct_friend", "Friend");
     known("acct_ed", "Ed");

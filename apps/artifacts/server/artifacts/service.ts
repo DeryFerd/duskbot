@@ -21,6 +21,8 @@ export const TAKEDOWN_KEEP_DAYS = 90;
 export const AUTO_HOLD = { reports: 3, windowMs: DAY_MS } as const;
 /** a waiting address gets the sign-up invite for one artifact at most this often */
 export const SIGNUP_MAIL_EVERY_MS = 7 * DAY_MS;
+/** Security: each one is an email in dusk bot's name to a stranger, so an account sends few a day */
+export const SIGNUP_MAILS_PER_DAY = 10;
 const LIVE_STATES: ArtifactState[] = ["active", "under_review"];
 const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -147,6 +149,16 @@ export function createArtifactService(options: ServiceOptions) {
   function cleanRole(value: unknown): MemberRole {
     const role = (value ?? "viewer") as MemberRole;
     return ["viewer", "commenter", "editor"].includes(role) ? role : fail(400, "invalid", "Pick viewer, commenter or editor.");
+  }
+
+  /** Security: sharing that reaches strangers (a link, the public, an email to an address with no account) waits until
+   * the account is a day old, so a throwaway account cannot use dusk bot's name to phish. */
+  async function shareGate(viewer: Viewer, message: string) {
+    const account = viewer.account ?? await repo.getAccount(viewer.accountId!);
+    const createdAt = account?.createdAt?.getTime();
+    if (createdAt === undefined || now() - createdAt < SHARE_GATE_ACCOUNT_AGE_MS) {
+      fail(403, "share_gate", message, { until: createdAt === undefined ? null : createdAt + SHARE_GATE_ACCOUNT_AGE_MS });
+    }
   }
 
   /** the owner, signed in on the web, about to change who has access to an active artifact */
@@ -583,14 +595,7 @@ export function createArtifactService(options: ServiceOptions) {
         else if (!Number.isInteger(pinnedVersion) || !(await repo.getVersion(id, pinnedVersion))) fail(400, "invalid", "That version does not exist.");
       }
       const opening = (level === "link" || level === "public") && level !== record.share.level;
-      if (opening) {
-        const account = viewer.account ?? await repo.getAccount(viewer.accountId!);
-        const createdAt = account?.createdAt?.getTime();
-        if (createdAt === undefined || now() - createdAt < SHARE_GATE_ACCOUNT_AGE_MS) {
-          fail(403, "share_gate", "Link and public sharing open 24 hours after you make your dusk bot account. You can invite people by email now.",
-            { until: createdAt === undefined ? null : createdAt + SHARE_GATE_ACCOUNT_AGE_MS });
-        }
-      }
+      if (opening) await shareGate(viewer, "Link and public sharing open 24 hours after you make your dusk bot account. You can invite people by email now.");
       rate("shareChanges", viewer.accountId!);
       const share = { level, linkRole, pinnedVersion };
       const updated = await repo.updateArtifact(id, { share, updatedAt: new Date(now()) });
@@ -646,10 +651,14 @@ export function createArtifactService(options: ServiceOptions) {
       if (!existing && await repo.countMembers(id) >= ARTIFACT_LIMITS.membersPerArtifact) fail(403, "quota_exceeded", `An artifact can have ${ARTIFACT_LIMITS.membersPerArtifact} people at most.`);
       const account = await accountFor(email, viewer.accountId!);
       if (account) return { status: "added", member: await grant(record, viewer, email, role, existing, account) };
+      await shareGate(viewer, "Email invites to people without a dusk bot account open 24 hours after you make your account. You can add people who have one now.");
       if (!existing) rate("invites", viewer.accountId!);
-      const at = new Date(now());
+      const at = new Date(now()), today = day(now());
       const lastMailed = existing?.signupMailedAt ?? null;
       const mailNow = !!options.accounts && (lastMailed === null || now() - lastMailed.getTime() >= SIGNUP_MAIL_EVERY_MS);
+      if (mailNow && !(await repo.claimUsage(viewer.accountId!, today, "signupMails", SIGNUP_MAILS_PER_DAY))) {
+        fail(429, "rate_limited", `You can send ${SIGNUP_MAILS_PER_DAY} invite emails a day. Try again tomorrow, or add people who have a dusk bot account.`);
+      }
       const member: MemberRecord = { _id: key, artifactId: id, email, accountId: null, role, invitedBy: existing?.invitedBy ?? viewer.accountId!, invitedAt: existing?.invitedAt ?? at,
         acceptedAt: null, signupMailedAt: mailNow ? at : lastMailed };
       await addMember(record, member, existing);
@@ -661,8 +670,10 @@ export function createArtifactService(options: ServiceOptions) {
       } catch (error) {
         log(`share: the sign-up invite did not go out (${(error as Error).message})`);
         await repo.upsertMember({ ...member, signupMailedAt: lastMailed });
+        await repo.incUsage(viewer.accountId!, today, "signupMails", -1);
         return fail(503, "unavailable", "The invite email didn't go out. Try again in a moment.");
       }
+      if (sent !== "sent") await repo.incUsage(viewer.accountId!, today, "signupMails", -1);
       if (sent === "user") {
         const joined = await accountFor(email, viewer.accountId!);
         if (joined) return { status: "added", member: await grant(record, viewer, email, role, member, joined) };

@@ -84,7 +84,7 @@ export interface ReportRecord {
 }
 
 export interface AuditRecord { at: Date; actor: string; action: string; artifactId: string | null; detail?: Record<string, string | number | boolean | null> }
-export type UsageField = "creates" | "versions" | "botWrites" | "dbWrites" | "samples" | "tokensIn" | "tokensOut";
+export type UsageField = "creates" | "versions" | "botWrites" | "dbWrites" | "samples" | "tokensIn" | "tokensOut" | "signupMails";
 
 export class DuplicateError extends Error {}
 
@@ -142,6 +142,8 @@ export interface ArtifactsRepo {
   setReportsStatus(artifactId: string, status: ReportRecord["status"], by: string): Promise<void>;
 
   incUsage(accountId: string, day: string, field: UsageField, by?: number): Promise<void>;
+  /** counts one toward a day's field while it is under `max`; false, counting nothing, once it is there */
+  claimUsage(accountId: string, day: string, field: UsageField, max: number): Promise<boolean>;
   appendAudit(record: AuditRecord): Promise<void>;
   /** true the first time a visitor is seen on a day */
   markView(artifactId: string, day: string, visitorHash: string, expiresAt: Date): Promise<boolean>;

@@ -114,6 +114,14 @@ export async function openMongoRepo(options: { uri: string; db: string; client?:
     async setReportsStatus(artifactId, status, by) { await reports.updateMany({ artifactId, status: "open" }, { $set: { status, handledBy: by } }); },
 
     async incUsage(accountId, day, field, by = 1) { await usage.updateOne({ _id: `${accountId}|${day}` }, { $inc: { [field]: by }, $setOnInsert: { accountId, day } }, { upsert: true }); },
+    async claimUsage(accountId, day, field, max) {
+      // at max the filter misses the day's record, so the upsert inserts its _id again: a duplicate, and nothing counted
+      try {
+        await usage.updateOne({ _id: `${accountId}|${day}`, $or: [{ [field]: { $lt: max } }, { [field]: { $exists: false } }] },
+          { $inc: { [field]: 1 }, $setOnInsert: { accountId, day } }, { upsert: true });
+        return true;
+      } catch (error) { if (duplicate(error)) return false; throw error; }
+    },
     async appendAudit(record) { await audit.insertOne({ ...record }); },
     async markView(artifactId, day, visitorHash, expiresAt) {
       try { await views.insertOne({ _id: `${artifactId}|${day}|${visitorHash}`, expiresAt }); return true; } catch (error) { if (duplicate(error)) return false; throw error; }

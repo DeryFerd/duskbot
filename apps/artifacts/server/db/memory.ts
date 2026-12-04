@@ -102,6 +102,12 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
     async setReportsStatus(artifactId, status, by) { for (const item of reports) if (item.artifactId === artifactId && item.status === "open") { item.status = status; item.handledBy = by; } },
 
     async incUsage(accountId, day, field, by = 1) { const key = `${accountId}|${day}|${field}`; usage.set(key, (usage.get(key) ?? 0) + by); },
+    async claimUsage(accountId, day, field, max) {
+      const key = `${accountId}|${day}|${field}`, count = usage.get(key) ?? 0;
+      if (count >= max) return false;
+      usage.set(key, count + 1);
+      return true;
+    },
     async appendAudit(record) { audit.push(copy(record)); },
     async markView(artifactId, day, visitorHash, expiresAt) {
       const key = `${artifactId}|${day}|${visitorHash}`;
