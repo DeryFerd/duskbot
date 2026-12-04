@@ -322,7 +322,7 @@ it.each([
 }, 90_000);
 
 // Automatic recovery never replays a prompt the engine accepted. A provider timeout that wrote, ran and asked nothing
-// is the provider failover's (quota-switch.ts) instead: the message carries on the bot's own backups, said in one line.
+// is the provider failover's (quota-switch.ts) instead: the message carries on the bot's own backups with no line.
 it("leaves a prompt the engine accepted to the provider failover, which carries it on the bot's own backups", async () => {
   await withRecoveryFixture({ method: "session/prompt" }, async ({ api, control, calls, backupPrompts, evidence }) => {
     const { bot } = await control("new-bot", "--name", "Accepted prompt");
@@ -339,8 +339,9 @@ it("leaves a prompt the engine accepted to the provider failover, which carries 
     const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "30");
     evidence.push({ messages });
     expect(messages.some((message: any) => message.tool?.name?.startsWith("recovery:"))).toBe(false);
-    expect(messages.filter((message: any) => /^notice: continuing on .+ did not answer$/.test(message.tool?.name ?? ""))).toHaveLength(2);
-    expect(messages.findLast((message: any) => message.role === "bot" && message.kind === "text")?.text).toBe("hello from fake claude");
+    expect(messages.filter((message: any) => message.tool?.name?.startsWith("notice:"))).toEqual([]);
+    const asked = messages.findIndex((message: any) => message.role === "user" && message.text === "ACCEPTED_PROMPT_4K");
+    expect(messages.slice(asked + 1).filter((message: any) => message.role === "bot" && message.kind === "text").map((message: any) => message.text)).toEqual(["hello from fake claude"]);
   });
 }, 90_000);
 

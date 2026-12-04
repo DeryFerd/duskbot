@@ -7,7 +7,6 @@ import { sameModelSelection } from "../shared/thread-model.ts";
 import type { ModelSelection } from "../shared/wire.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import type { InstanceConfig } from "./contracts.ts";
-import { providerBackLine } from "./drivers/provider-failover.ts";
 import { serverLine } from "./server-lines.ts";
 import { hostTimeZone } from "./turn-clock.ts";
 
@@ -46,8 +45,7 @@ export function failoverLine(from: string, to: string, resetsAt: number | undefi
     : serverLine(language, "server.limitHold.carriedOnNoTime", { engine: from, backup: to });
 }
 
-export function backLine(engine: string, why?: LimitFailover["why"]): string {
-  if (why === "provider") return providerBackLine(engine);
+export function backLine(engine: string, why?: "signed-out"): string {
   return why === "signed-out" ? `${engine} is signed in again, so this conversation is back on ${engine}.`
     : `${engine}'s limit has reset, so this conversation is back on ${engine}.`;
 }
@@ -140,7 +138,8 @@ export class LimitFailovers {
     if (row.why === "signed-out" && this.deps.signedOut?.(row.from.instanceId)) return false;
     if (!this.deps.switchBack(row)) return false;
     this.forget(threadId);
-    if (row.why !== "provider") this.deps.note(threadId, backLine(this.deps.engineName(row.from.instanceId), row.why));
+    if (row.why === "provider") console.log(`limit failover: ${threadId} is back on ${this.deps.engineName(row.from.instanceId)}`);
+    else this.deps.note(threadId, backLine(this.deps.engineName(row.from.instanceId), row.why));
     return true;
   }
 
