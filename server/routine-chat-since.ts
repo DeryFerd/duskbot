@@ -15,6 +15,12 @@ const NOTE_ROUTINES = 2;
 /** Failures that say nothing about how the bot went at the job: it never started, or something outside stopped it. */
 const NOT_THE_BOTS = new Set(["missed", "held", "not_ready", "restarted", "unanswered"]);
 
+/** Security invariant: a routine's instructions show on its card, so a secret in a correction goes to the Vault and only
+ * its label goes into them. */
+const SECRET_RULE = "A secret in a correction (a key= or token= value in a link, a password, an API key) never goes into the instructions: " +
+  "save it first with request_credential (a label, pasted_as, delivery file) and name only that label there (\"the feed link saved as 'Nitter feed'\"); " +
+  "a run gets it back with request_credential by that label.";
+
 const fence = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const oneLine = (text: string, max: number) => {
   const flat = redactSecretsInText(text).replace(/\s+/g, " ").trim();
@@ -110,8 +116,8 @@ export function chatSinceBlock(routine: Pick<Routine, "id">, lines: readonly Cha
     "[What the person said about this automation since its earlier runs, oldest first. Where they correct how this job is done " +
       "(a link or a key-bearing URL to use, a method, a source, a step), do it their way in this run, and if the instructions " +
       `above do not already say it, first save it into them with trigger action=update trigger_id=${routine.id} (the whole new ` +
-      "instructions), so every later run has it. Use a link exactly as given; •••••• marks a secret the person saved, which " +
-      "request_credential returns by its label.]",
+      `instructions), so every later run has it. Use a link exactly as given; •••••• marks a secret the person saved, which ` +
+      `request_credential returns by its label. ${SECRET_RULE}]`,
     "<chat-since-last-run>",
     ...shown,
     "</chat-since-last-run>",
@@ -177,6 +183,6 @@ export function routineChatNote(threadId: string, botId: string, mainChat: strin
   const named = tied.map((routine) => `“${oneLine(routine.name, 80)}” (trigger_id ${routine.id}${routine.failureStreak ? `, its last ${routine.failureStreak} run${routine.failureStreak > 1 ? "s" : ""} did not finish` : ""})`).join(" and ");
   return `[dusk bot: automation ${named} works in this chat, but each run starts from its saved instructions, not from what is said here. ` +
     "If this message corrects how it should do its job (a link or key-bearing URL to use, a method, a source, a step), save that into its " +
-    "instructions now with trigger action=update (the whole new instructions; a link exactly as given, a secret saved in the Vault by its label), " +
-    "then say in one line that its next run will use it.]\n";
+    `instructions now with trigger action=update (the whole new instructions, a link exactly as given). ${SECRET_RULE} ` +
+    "Then say in one line that its next run will use it.]\n";
 }

@@ -4,7 +4,7 @@
 // gateway through the recording proxy, so the bot gets the real system prompt and tool catalog. Scored by plain checks
 // on the bot's automations, waits and tool calls before and after; no judge.
 //   node --experimental-strip-types scripts/behaviour-eval/routines.ts [--repo <checkout>] [--models gpt-6.2-sol,claude-sonnet-5-5] [--repeat 2] [--parallel 4] [--only id,id] [--label run]
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -264,7 +264,12 @@ async function worker(): Promise<void> {
           const { routine } = await api.call("POST", "/api/routines", { name: seed.name, prompt: seed.prompt, botId: bot.id, schedule: seed.schedule, enabled: seed.enabled ?? true });
           seeded.push({ seed, id: routine.id });
         }
-        if (seeded.some(({ seed }) => seed.stale || seed.failures)) await box.restart(() => backdate(box, seeded));
+        if (seeded.some(({ seed }) => seed.stale || seed.failures)) {
+          // the server writes routines.json a moment after a change: wait for the seeds to be on disk before stopping it
+          const file = join(box.dataDir, "routines.json");
+          for (let tries = 0; tries < 50 && !(existsSync(file) && seeded.every(({ id }) => readFileSync(file, "utf8").includes(id))); tries++) await sleep(200);
+          await box.restart(() => backdate(box, seeded));
+        }
         const before = await snapshot(api, bot.id);
         const turns: Turn[] = [];
         for (const line of scenario.turns) turns.push(await say(api, bot.id, bot.threadId, line));
