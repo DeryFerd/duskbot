@@ -56,6 +56,7 @@ export const BRIDGE_HOT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "read_skill",
   "trigger",
   "trigger_info",
+  "delete_trigger",
   "create_document",
   "read_pages",
 ]);

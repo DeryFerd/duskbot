@@ -89,6 +89,8 @@ describe("the nudge to save a correction, in the person's turn", () => {
     expect(note).toContain("trigger_id r1, its last 5 runs did not finish");
     expect(note).toContain("save that into its instructions now with trigger action=update");
     expect(note).toContain("a link exactly as given");
+    expect(note).toContain("A secret in a correction (a key= or token= value in a link, a password, an API key) never goes into the instructions");
+    expect(note).toContain("name only that label there");
   });
 
   it("stays out of the starred chat while its routines run well, and out of chats the run may not read", () => {

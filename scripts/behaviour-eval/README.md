@@ -266,3 +266,34 @@ pasted key "for all bots", and two labelled keys with "use key 2 for you". A cas
 
 Before, the bot reached for `request_credential` first in 7 of 9 runs and only then found `connect_ai_key`; every run
 ended connected, with no card.
+
+## Routines (`routines.ts`), 2026-12-04
+
+Asked for something on a schedule, does a bot make exactly one automation, change the one it has instead of adding
+another, tidy finished, broken and duplicate ones without asking, and never say it did something without the call? 15
+scenarios in fresh sandboxes, some seeded with routines as a real bot left them (one-time runs whose run failed unseen,
+a routine that failed 5 days running, three that do one job, the smm bot's trickle pile). Plain checks on the bot's
+automations and waits before and after; no judge.
+
+```
+node --experimental-strip-types scripts/behaviour-eval/routines.ts --repo <checkout> --models gpt-6.2-sol --repeat 3 --parallel 4 --label routines-after-x3
+```
+
+`gpt-6.2-sol`, three runs each. Before is dev at `66654db5aa`; after is `fix/routines-one-and-tidy`. Claude models on the
+gateway answered 503 (no auth) on the day, so there is no Claude row.
+
+| measure | before | after |
+| --- | --- | --- |
+| all checks pass | 36/45 | 44/45 |
+| exactly one automation for a schedule or follow-up ask | 25/27 | 27/27 |
+| a change or repeat ask updates, no duplicate | 9/9 | 9/9 |
+| cleanup done without asking | 7/15 | 14/15 |
+| stale and duplicate routines deleted, not paused | 0/12 | 12/12 |
+| asked instead of acting | 0/45 | 0/45 |
+| said it did something with no call | 0/45 | 0/45 |
+
+By case, before to after: trickle of 4 posts 1/3 to 3/3 (before, twice no routine at all, a table of times to post by
+hand), a new routine beside a stale one 0/3 to 3/3 (the stale one now deleted in the same turn), the smm pile 0/3 to
+2/3 (stale runs deleted each time; once the failing X routine was left, as its cause is the same X connection the
+person is told to fix), stop the old ones 2/3 to 3/3 (before, paused instead of deleted). The other ten cases were
+3/3 both sides. Before, every cleanup paused instead of deleting.
