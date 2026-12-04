@@ -1597,6 +1597,41 @@
       }
     },
     {
+      "name": "manage_bot_skills",
+      "description": "On the person's ask: list, install (a SKILL.md as skill_md, or copy own_skill) or enable/disable a skill of ANOTHER of their bots.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "install",
+              "enable",
+              "disable"
+            ]
+          },
+          "for_bot_id": {
+            "type": "string"
+          },
+          "skill_md": {
+            "type": "string"
+          },
+          "own_skill": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "for_bot_id"
+        ]
+      }
+    },
+    {
       "name": "connect_ai_key",
       "description": "An AI provider key (MiniMax, OpenAI...) the person pasted here: connect it. dusk bot reads it from their message; never copy it, ask again or send them to Settings or the Vault.",
       "inputSchema": {
