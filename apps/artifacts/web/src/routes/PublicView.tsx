@@ -14,7 +14,8 @@ import { useSession } from "../lib/session";
 import { useTheme } from "../lib/theme";
 import { toast } from "../lib/toast";
 import { useFrameDialogs } from "../components/FrameDialogs";
-import { DocEditor, PreviewFrame, type PreviewFrameHandle } from "../seams";
+import { PreviewWell } from "../components/PreviewWell";
+import { DocEditor, type PreviewFrameHandle } from "../seams";
 import { GatePage, StatePage, useArtifact } from "./Editor";
 
 type Ready = { state: "ready"; artifact: ArtifactMeta; version: ArtifactVersionMeta; content: string };
@@ -81,7 +82,7 @@ function Viewer({ load, signedIn, bare }: { load: Ready; signedIn: boolean; bare
         {isApp ? (<div className="size-full overflow-hidden rounded-[14px] bg-panel">{
           mode === "code"
             ? <CodeView label={`${artifact.title} source`} value={content} language={artifact.format === "jsx" ? "tsx" : "html"} readOnly />
-            : <PreviewFrame ref={frame} source={content} format={artifact.format === "jsx" ? "jsx" : "html"} title={artifact.title} theme={theme} user={null}
+            : <PreviewWell ref={frame} source={content} format={artifact.format === "jsx" ? "jsx" : "html"} title={artifact.title} theme={theme} user={null}
                 confirmDownload={asks.confirmDownload} confirmLink={asks.confirmLink} notice={asks.notice} />
         }</div>) : (
           <div className="h-full overflow-y-auto bg-app"><DocEditor id={artifact.id} role={artifact.role} title={artifact.title} /></div>

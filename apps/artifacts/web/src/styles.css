@@ -121,6 +121,7 @@ p { text-wrap-style: pretty; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes sink-out { to { opacity: 0; transform: translateY(8px); } }
 .animate-pop-in { animation: pop-in var(--dur-fast) var(--ease-out-soft) both; }
 .animate-pop-out { animation: pop-out var(--dur-quick) var(--ease-out-soft) both; }
 .animate-modal-in { animation: modal-in var(--dur-fast) var(--ease-out-soft) both; }
@@ -128,6 +129,7 @@ p { text-wrap-style: pretty; }
 .animate-fade-in { animation: fade-in var(--dur-fast) var(--ease-out-soft) both; }
 .animate-fade-out { animation: fade-out var(--dur-fast) var(--ease-out-soft) both; }
 .animate-rise-in { animation: rise-in var(--dur-medium) var(--ease-out-soft) both; }
+.animate-sink-out { animation: sink-out var(--dur-quick) var(--ease-out-soft) both; }
 /* a row arrives 6px low and settles; a label rolls 10px up into its line; a new save's mark pops up from the baseline */
 @keyframes row-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes roll-in { from { opacity: 0; transform: translateY(10px); } }
@@ -139,7 +141,7 @@ p { text-wrap-style: pretty; }
 .list-stale { opacity: 0; transition: opacity var(--dur-leave) var(--ease-out-soft); }
 @media (prefers-reduced-motion: reduce) {
   .animate-pop-in, .animate-rise-in, .animate-modal-in, .animate-row-in, .animate-roll-in { animation-name: fade-in; }
-  .animate-pop-out, .animate-modal-out { animation-name: fade-out; }
+  .animate-pop-out, .animate-modal-out, .animate-sink-out { animation-name: fade-out; }
   .animate-mark-pop { animation: none; }
 }
 
