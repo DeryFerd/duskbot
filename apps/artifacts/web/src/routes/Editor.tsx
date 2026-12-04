@@ -183,12 +183,21 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
     api.versions(artifact.id).then((r) => {
       setVersions(r.versions);
       if (!headBehind(artifact.head, r.versions)) return;
+      if (!isApp) { onArtifact({ ...artifact, head: r.versions[0]!.n }); return; }
       api.get(artifact.id).then((latest) => {
         onArtifact(latest.artifact);
         if (!dirtyNow.current) { setHeadContent(latest.content); setDraft(latest.content); }
       }).catch(() => {});
     }).catch(() => {});
   }, [artifact.id]);
+
+  const listedHead = versions[0]?.n ?? 0;
+  useEffect(() => {
+    if (artifact.head <= listedHead) return;
+    let live = true;
+    api.versions(artifact.id).then((r) => { if (live) setVersions(r.versions); }).catch(() => {});
+    return () => { live = false; };
+  }, [artifact.id, artifact.head, listedHead]);
 
   useEffect(() => {
     if (atHead) { setOldContent(null); return; }
