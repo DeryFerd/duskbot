@@ -163,7 +163,9 @@ DRY_RUN=1 deploy/artifacts/deploy.sh production    # build and check the env fil
    `DUSK_BACKUP_PATHS` and `dusk_artifacts dusk_artifacts_preview` to `DUSK_BACKUP_MONGO_DBS` in
    `/etc/dusk-backup/dusk.env` (`deploy/account/backup.env.example`), then run
    `systemctl start dusk-backup@dusk.service` and check its log for both databases. A path that does not exist yet
-   fails the run, so add the folders only after the first start.
+   fails the run, so add the folders only after the first start, and a database only once it holds a collection
+   (preview is in since 2026-12-04; production's `/var/lib/dusk-artifacts` and `dusk_artifacts` go in after its first
+   artifact).
 6. Logs: deployd writes `/root/autorunner/logs/dusk-artifacts*.log` and `dusk-usercontent*.log`, which the existing
    `/etc/logrotate.d/dusk` glob (`deploy/account/logrotate.conf`) already rotates.
 
