@@ -1005,10 +1005,7 @@ export class RoutineManager {
     this.ticking = true;
     try {
       const now = this.now();
-      for (const run of this.runs) {
-        const stop = stopDue(run, now);
-        if (stop) await this.stopRun(run, stop.detail, stop.status);
-      }
+      for (const run of this.runs) { const stop = stopDue(run, now); if (stop) await this.stopRun(run, stop.detail, stop.status); }
       removeSpentOnce(this.routines, this.runs, now, (id) => this.remove(id));
       if (this.options.heldAfterWake?.()) return;
       const isDue = (routine: Routine) => !this.closing && routine.enabled && this.targetState(routine) !== "missing" && (!routine.checks
