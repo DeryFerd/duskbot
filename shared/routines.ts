@@ -200,18 +200,15 @@ export function isRoutineProblemRun(run: { status: RoutineRunStatus }): boolean 
   return ROUTINE_PROBLEM_STATUSES.includes(run.status);
 }
 
-/** A one-time routine whose time has passed, with no run of it still to come or under way and no failure the person has
- * not seen: done, so a bot's list of routines leaves it out (its runs stay in history). */
+/** A one-time routine whose time has passed, with no run of it still to come or under way: done, so a bot's list of routines
+ * leaves it out (its runs, missed or failed ones too, stay in history). */
 export function isSpentOnceRoutine(
   routine: { id: string; schedule: RoutineSchedule },
-  runs: readonly { routineId: string; status: RoutineRunStatus; createdAt: number; seenAt?: number }[],
+  runs: readonly { routineId: string; status: RoutineRunStatus }[],
   now: number,
 ): boolean {
   if (routine.schedule.type !== "once" || routine.schedule.at > now) return false;
-  const own = runs.filter((run) => run.routineId === routine.id);
-  if (own.some((run) => run.status === "queued" || run.status === "running" || run.status === "waiting")) return false;
-  const latest = own.reduce<(typeof own)[number] | undefined>((last, run) => (!last || run.createdAt > last.createdAt ? run : last), undefined);
-  return !latest || !isRoutineProblemRun(latest) || latest.seenAt !== undefined;
+  return !runs.some((run) => run.routineId === routine.id && (run.status === "queued" || run.status === "running" || run.status === "waiting"));
 }
 
 export interface Routine extends RoutineQuietFields {
