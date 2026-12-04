@@ -499,7 +499,7 @@ describe("how every bot replies", () => {
       "use the units, currency, time zone and numbers the person has told you about",
       "no \"let me know if…\", no \"hope this helps\"",
       "never end on an offer",
-      "Ask only for a value the work needs that is not in this chat, earlier chats (session_search)",
+      "Ask only for a value the work needs that is not in this chat, earlier chats, your memory",
       "ask for that one thing with the reason",
       "do every part that does not need it",
       "never name tools or functions, the files that hold your notes or settings, MCP",

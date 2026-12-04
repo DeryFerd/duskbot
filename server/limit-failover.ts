@@ -103,6 +103,8 @@ function load(file: string): LimitFailover[] {
 export class LimitFailovers {
   private readonly deps: LimitFailoverDeps;
   private rows: LimitFailover[];
+  /** Threads whose provider failure was just carried to a backup: the next turn there is that carried turn. */
+  private readonly carrying = new Set<string>();
 
   constructor(deps: LimitFailoverDeps) {
     this.deps = deps;
@@ -117,6 +119,8 @@ export class LimitFailovers {
     // A reset already past when the limit refused names no time: the engine's own hold decides when it goes back.
     const resetsAt = failover.resetsAt !== null && failover.resetsAt > failover.at ? failover.resetsAt : null;
     this.rows = [...this.rows.filter((row) => row.threadId !== failover.threadId), { ...failover, from, resetsAt }].slice(-500);
+    if (failover.why === "provider") this.carrying.add(failover.threadId);
+    else this.carrying.delete(failover.threadId);
     this.save();
   }
 
@@ -128,6 +132,8 @@ export class LimitFailovers {
     const now = this.deps.now?.() ?? Date.now();
     const current = this.deps.threadModel(botId, threadId);
     if (!current || !sameModelSelection(current, row.to)) return this.forget(threadId);
+    // the turn a provider's failure moved here runs here; sending it back first would fail it again without end
+    if (row.why === "provider" && this.carrying.delete(threadId)) return false;
     // a provider's failure carried one turn only: the next turn goes back to the chosen model, with no line about it
     const waitUntil = row.why === "signed-out" || row.why === "provider" ? row.at : row.resetsAt ?? row.at + UNKNOWN_RESET_WAIT_MS;
     if (waitUntil > now || this.deps.blockedUntil(row.from.instanceId) !== null) return false;
@@ -139,6 +145,7 @@ export class LimitFailovers {
   }
 
   forget(threadId: string): false {
+    this.carrying.delete(threadId);
     const kept = this.rows.filter((row) => row.threadId !== threadId);
     if (kept.length !== this.rows.length) {
       this.rows = kept;
