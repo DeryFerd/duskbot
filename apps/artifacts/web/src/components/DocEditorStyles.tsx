@@ -66,7 +66,7 @@ const CSS = String.raw`
   column-gap: 32px;
   padding: 0 24px;
 }
-.de-column { grid-column: 2; min-width: 0; }
+.de-column { grid-column: 2; min-width: 0; position: relative; }
 .de-rail { grid-column: 3; display: none; }
 @media (min-width: 1280px) { .de-rail { display: block; } }
 @media (max-width: 640px) { .de-layout { padding: 0 16px; column-gap: 0; } }
@@ -128,6 +128,12 @@ const CSS = String.raw`
 
 .de-page { padding: 48px 0 120px; opacity: 0; transition: opacity var(--de-fast) var(--de-ease); }
 .de-page[data-ready="true"] { opacity: 1; }
+.de-shape { position: absolute; inset: 48px 0 auto; pointer-events: none; transition: opacity var(--de-fast) var(--de-ease); }
+.de-shape[data-gone] { opacity: 0; }
+.de-shape span { display: block; height: 12px; margin-bottom: 16px; border-radius: 999px; background: var(--de-fill); }
+.de-shape span:first-child { height: 26px; margin-bottom: 32px; background: var(--de-fill-2); }
+.de-shape i { display: block; height: 24px; }
+.de-shape-notice { position: absolute; inset: 0 0 auto; margin-top: 96px; animation: de-menu-in var(--de-fast) var(--de-ease); }
 
 .de-doc { outline: none; font: 400 16.5px/1.7 var(--de-read); color: var(--de-ink); font-feature-settings: "cv11", "ss01"; caret-color: var(--de-accent); }
 .de-doc > * + * { margin-top: 0.85em; }
