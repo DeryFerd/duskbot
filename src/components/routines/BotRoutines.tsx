@@ -329,9 +329,7 @@ function AutomationDetail({ id, bot, automation, routine, actions, focusEdit, on
   const worksOn = routineRunsOn({ roomGoal, runOn: routine?.runOn ?? automation.appTrigger?.runOn, computer: bot.computer, cloudHome: state.config?.cloudHome === true });
   const resultsTo = roomGoal
     ? state.groups.find((group) => group.id === routine?.groupId)?.name ?? t("routines.results.main")
-    : routine?.resultsThreadId
-      ? bot.tasks?.find((task) => task.threadId === routine.resultsThreadId)?.title ?? t("routines.results.main")
-      : t("routines.results.main");
+    : t("routines.results.main");
   const notes = [
     status.state === "needs-you" ? status.reason : null,
     routine?.warning,
