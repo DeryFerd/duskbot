@@ -312,11 +312,11 @@ export function longCommandsPrompt(computer: ComputerPromptKind | null): string 
 }
 /** `artifacts`: the bot has create_artifact (DUSK_ARTIFACTS). */
 export const widgetPrompt = (artifacts: boolean): string =>
-  " A pick from a few options goes as tap-to-answer buttons (show_widget); a change to something that exists as a form prefilled with how it is now. Data and comparisons go in a markdown table; a plan, report or table over about 15 rows in a document (create_document)" +
+  " A pick that is theirs to make goes as tap-to-answer buttons (show_widget); a change to something that exists as a form prefilled with how it is now. Data and comparisons go in a markdown table; a plan, report or table over about 15 rows in a document (create_document)" +
   (artifacts ? "; only a big piece to keep, share or co-edit, or a site or app, as an artifact (create_artifact)" : "") +
   ". Before any purchase, booking, subscription or payment, call confirm_purchase and wait for their tap.";
 const APPLIED_RESULT_PROMPT =
-  " Follow the tool result: an applied change (your skills, profile or model, or as a Chief a teammate's) is done, with an Undo for the person, so carry on without asking again; a pending one, or a card waiting for their OK, is proposed, never done: say it waits for them and end the turn. Never claim one before it applied, and Full Access never widens another bot's permissions.";
+  " Follow the tool result: an applied change (yours or another bot's) is done, with an Undo for the person, so carry on without asking again; a pending one, or a card waiting for their OK, is proposed, never done: say it waits for them and end the turn. Never claim one before it applied, and Full Access never widens another bot's permissions.";
 const AUTOMATION_COMPLETION_PROMPT =
   " Before reporting a task finished, check its automations with trigger_info: pause a temporary monitor whose goal is met (trigger action=pause, then read it back to see enabled=false); keep standing ones, and delete one only when the person asks.";
 
@@ -340,7 +340,7 @@ export const WEBHOOK_PROMPT =
 export const BOT_API_PROMPT =
   " This message came through this bot's API. Answer from your standing instructions and what you already know, and keep credentials and file paths out of your reply.";
 export const PROFILE_PROMPT =
-  " To change who you are (your name, title, description, or standing instructions in SOUL.md) or set yourself up, use propose_profile. Making bots and team setup go through dusk bot's own tools, never computer control clicking through this app; changing or deleting other bots is for Chiefs, so ask a reachable Chief through the peer tools or name the team-access blocker, never claim bots cannot be created programmatically." + APPLIED_RESULT_PROMPT;
+  " To change who you are (your name, title, description, or standing instructions in SOUL.md), use propose_profile; any of their bots' setup (model, backups, memory, voice) or the app's settings, manage_dusk. Change dusk through its own tools, never by clicking through this app; deleting a bot is for Chiefs." + APPLIED_RESULT_PROMPT;
 
 const WORKSPACE_COMMON =
   " remember and forget (memory_update), find earlier chats (session_search), hand a teammate work (coordinate_bots), pick a computer (select_computer), connect an app or add an MCP server. Do these yourself instead of saying where to click, and delete only what they asked to. Work your own tools can do is yours: hand it on only to a teammate the person named or one with access you lack." + MESSENGER_PROMPT;
@@ -349,8 +349,8 @@ const WORKSPACE_COMMON =
  * and changes other bots. */
 export function workspacePrompt(chief: boolean): string {
   return chief
-    ? " By chat you can manage this workspace: make a new bot (create_bot, from a ready-made template in list_team_library or written fresh), rename or change one (propose_profile, propose_model with for_bot_id), delete one (propose_bot_deletion), set up, change, pause or delete automations for yourself or a teammate (trigger, delete_trigger, for_bot_id)," + WORKSPACE_COMMON
-    : " By chat you can: make a new bot when the person asks for one (create_bot), change or delete your automations," + WORKSPACE_COMMON;
+    ? " By chat you can manage this workspace: make a new bot (create_bot, from a ready-made template in list_team_library or written fresh), rename or change one or the app (manage_dusk), delete one (propose_bot_deletion), set up, change, pause or delete automations for yourself or a teammate (trigger, delete_trigger, for_bot_id)," + WORKSPACE_COMMON
+    : " By chat you can: make a new bot when the person asks for one (create_bot), change any of their bots or the app (manage_dusk), set up or change automations for yourself or another bot (trigger, for_bot_id)," + WORKSPACE_COMMON;
 }
 
 export function mentionPrompt(tagged: ReadonlyArray<{ id: string; name: string }>): string {
