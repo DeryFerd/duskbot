@@ -18,6 +18,7 @@ const CSS = String.raw`
   --de-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --de-quick: 150ms;
   --de-fast: 250ms;
+  --de-reveal: 400ms;
   --de-slow-x: 500ms;
   --de-press: 160ms;
   --de-roll-t: 220ms;
@@ -66,7 +67,7 @@ const CSS = String.raw`
   column-gap: 32px;
   padding: 0 24px;
 }
-.de-column { grid-column: 2; min-width: 0; }
+.de-column { grid-column: 2; min-width: 0; position: relative; }
 .de-rail { grid-column: 3; display: none; }
 @media (min-width: 1280px) { .de-rail { display: block; } }
 @media (max-width: 640px) { .de-layout { padding: 0 16px; column-gap: 0; } }
@@ -126,8 +127,14 @@ const CSS = String.raw`
 }
 .de-link-input:focus { box-shadow: 0 0 0 1px var(--de-accent), 0 0 0 3px color-mix(in oklab, var(--de-accent) 20%, transparent); }
 
-.de-page { padding: 48px 0 120px; opacity: 0; transition: opacity var(--de-fast) var(--de-ease); }
+.de-page { padding: 48px 0 120px; opacity: 0; transition: opacity var(--de-reveal) ease-in-out; }
 .de-page[data-ready="true"] { opacity: 1; }
+.de-shape { position: absolute; inset: 48px 0 auto; pointer-events: none; transition: opacity var(--de-reveal) ease-in-out; }
+.de-shape[data-gone] { opacity: 0; }
+.de-shape span { display: block; height: 12px; margin-bottom: 16px; border-radius: 999px; background: var(--de-fill); }
+.de-shape span:first-child { height: 26px; margin-bottom: 32px; background: var(--de-fill-2); }
+.de-shape i { display: block; height: 24px; }
+.de-shape-notice { position: absolute; inset: 0 0 auto; margin-top: 96px; animation: de-menu-in var(--de-fast) var(--de-ease); }
 
 .de-doc { outline: none; font: 400 16.5px/1.7 var(--de-read); color: var(--de-ink); font-feature-settings: "cv11", "ss01"; caret-color: var(--de-accent); }
 .de-doc > * + * { margin-top: 0.85em; }
@@ -238,9 +245,8 @@ const CSS = String.raw`
 .de-notice h2 { font: 500 17px/24px var(--de-sans); margin: 0 0 6px; }
 .de-notice p { font: 400 14px/20px var(--de-sans); color: var(--de-ink-2); margin: 0 0 16px; }
 .de-primary {
-  height: 36px; padding: 0 14px; border: 0; border-radius: 10px; cursor: pointer; color: #fff; font: 500 14px/20px var(--de-sans);
-  background: linear-gradient(180deg, color-mix(in oklab, var(--de-accent) 88%, white), var(--de-accent));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 0 0 1px var(--de-accent), 0 1px 2px rgb(0 0 0 / 0.08);
+  height: 36px; padding: 0 16px; border: 0; border-radius: 999px; cursor: pointer; color: var(--de-ground); font: 500 14px/20px var(--de-sans);
+  background: var(--de-ink);
   transition: filter var(--de-quick) var(--de-ease), scale var(--de-press) var(--de-ease);
 }
 @media (hover: hover) { .de-primary:hover { filter: brightness(1.06); } }

@@ -11,7 +11,7 @@ import { Avatar, Button, Dialog, Segmented, Select, Spinner, cn } from "./ui";
 
 type Access = "restricted" | "link" | "public";
 
-const ROLE_OPTIONS: Array<{ value: MemberRole; label: string }> = [
+export const ROLE_OPTIONS: Array<{ value: MemberRole; label: string }> = [
   { value: "viewer", label: "Can view" },
   { value: "commenter", label: "Can comment" },
   { value: "editor", label: "Can edit" },
@@ -171,11 +171,11 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
   return (
     <Dialog open={open} onClose={onClose} label={`Share ${artifact.title}`} width={480}>
       <div data-share-dialog data-autofocus tabIndex={-1} className="rounded-[22px] bg-panel p-1 outline-none">
-        <div className="rounded-[18px] bg-sheet px-5 pb-5 pt-5">
+        <div className="rounded-[18px] bg-sheet px-5 pb-5 pt-5 max-[479px]:px-4">
           <h2 className="truncate text-[15px] font-medium leading-[22px]">Share “{artifact.title}”</h2>
 
-          <form onSubmit={invite} className="mt-4 flex items-center gap-2">
-            <div className="flex h-10 min-w-0 flex-1 items-center rounded-[12px] bg-ink/[0.05] pe-1 focus-within:bg-ink/[0.07] focus-within:outline-2 focus-within:outline-focus">
+          <form onSubmit={invite} className="mt-4 flex items-center gap-2 max-[479px]:flex-col max-[479px]:items-stretch">
+            <div className="flex h-10 min-w-0 flex-1 items-center max-[479px]:flex-none rounded-[12px] bg-ink/[0.05] pe-1 focus-within:bg-ink/[0.07] focus-within:outline-2 focus-within:outline-focus">
               <label className="sr-only" htmlFor="share-email">Email address</label>
               <input
                 id="share-email"
@@ -191,7 +191,7 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
               />
               <Select label="Role for new people" value={inviteRole} options={ROLE_OPTIONS} onChange={setInviteRole} />
             </div>
-            <Button type="submit" tone="quiet" disabled={!email.trim() || inviting} aria-busy={inviting} className="h-10">
+            <Button type="submit" tone="quiet" disabled={!email.trim() || inviting} aria-busy={inviting} className="h-10 max-[479px]:w-full">
               {inviting && <Spinner />}Invite
             </Button>
           </form>

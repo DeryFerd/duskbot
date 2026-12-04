@@ -1,9 +1,10 @@
 // A local stand-in for the artifacts service, for `VITE_ARTIFACTS_MOCK=1` dev runs and screenshots only. The names and
 // numbers are invented sample data. `?as=stranger|anon|member` views as someone else, `?gate=1` makes the account too
 // new for link sharing, `?conflict=1` makes the first save collide with a bot's, `?empty=1` starts with nothing.
+// `?pending=1` adds two invites waiting for Sid to accept or decline.
 import { markdownLines } from "../../../../../shared/documents";
 import type { Reply, Transport } from "./api";
-import type { ArtifactListItem, ArtifactMeta, ArtifactShare, ArtifactVersionMeta, Member, MemberRole } from "./contract";
+import type { ArtifactListItem, ArtifactMeta, ArtifactShare, ArtifactVersionMeta, Member, MemberRole, PendingInvite } from "./contract";
 
 const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
 const viewer = params.get("as") ?? "owner";
@@ -201,6 +202,12 @@ const seed = (): Stored[] => params.get("empty") ? [] : [
 ];
 
 let store = seed();
+let invites: Array<PendingInvite & { content: string }> = params.has("pending") ? [
+  { id: "inv_seeds", artifact: { id: id("seedorder"), title: "Seed order for spring", kind: "doc", format: "pm" }, from: { name: "Maya Rossi" }, role: "editor", createdAt: now - 40 * MIN,
+    content: "# Seed order for spring\n\n- Chard, two packets\n- Bush beans, 500 g\n- Marigolds for the borders\n" },
+  { id: "inv_tally", artifact: { id: id("standtally"), title: "Farm stand tally", kind: "app", format: "html" }, from: { name: "Priya Raman" }, role: "viewer", createdAt: now - 60 * 7 * MIN,
+    content: "<!doctype html><html><body style=\"font:15px system-ui;margin:40px\"><h1 style=\"font-weight:500\">Farm stand tally</h1><p>Saturday: 46 bunches, $212</p></body></html>" },
+] : [];
 let conflictArmed = params.has("conflict");
 
 const ok = (data: unknown, status = 200): Reply => ({ status, data });
@@ -239,6 +246,19 @@ export const mockTransport: Transport = async (method, rawPath, body) => {
     return ok({ account: viewer === "owner" ? ME : { id: "u_x", name: "Alex", email: "alex@example.test" }, csrf: "mock-csrf",
       shareGate: params.has("gate") ? { until: Date.now() + 14 * 60 * MIN } : null });
   }
+  if (parts[0] === "invites") {
+    if (method === "GET" && !parts[1]) return ok({ invites: invites.map(({ content: _c, ...i }) => i) });
+    const at = invites.find((i) => i.id === parts[1]);
+    if (!at || method !== "POST") return fail(404, "not_found");
+    invites = invites.filter((i) => i !== at);
+    if (parts[2] === "decline") return ok({ ok: true });
+    const joined = make({ id: at.artifact.id, title: at.artifact.title, kind: at.artifact.kind, format: at.artifact.format }, at.content, {
+      head: 3, ago: 0, by: at.from, createdBy: { kind: "person" }, level: "invited", owner: { id: `u_${at.from.name.toLowerCase().replace(/\W/g, "")}`, name: at.from.name },
+    });
+    joined.meta = { ...joined.meta, role: at.role };
+    store = [joined, ...store];
+    return ok({ artifact: present(joined) });
+  }
   if (parts[0] !== "artifacts") return fail(404, "not_found");
   if (parts.length === 1) {
     if (method === "GET") {
@@ -264,7 +284,7 @@ export const mockTransport: Transport = async (method, rawPath, body) => {
   const head = s.versions[s.versions.length - 1];
   const sub = parts[2];
   if (!sub) {
-    if (method === "GET") return ok({ artifact: present(s), version: strip(head), content: head.content });
+    if (method === "GET") return ok({ artifact: present(s), version: strip(head), content: head.content, viewer: { id: viewer === "anon" ? null : `p_${viewer}_${s.meta.id.slice(1, 9)}`, role: present(s).role } });
     if (method === "PATCH") { s.meta = { ...s.meta, title: String(b.title).slice(0, 120) }; return ok({ artifact: present(s) }); }
     if (method === "DELETE") { s.meta = { ...s.meta, state: "trashed" }; return ok({ ok: true }); }
   }
