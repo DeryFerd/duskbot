@@ -111,6 +111,19 @@ describe("the chat's artifact card", () => {
     expect(spare.parentElement!.textContent).toBe("Version 3 · Updated");
   });
 
+  it("opens the peek on the doc's first lines without repeating its title, headings set apart", () => {
+    const host = mount({ ...doc, lines: ["Launch plan", "Ship the beta on Friday, then watch sign-ups for a week.", "Risks", "Store review can take three days."] });
+    const peek = host.querySelector("[data-artifact-peek=doc]")!;
+    expect(peek.textContent).not.toContain("Launch plan");
+    expect([...peek.children].map((line) => line.hasAttribute("data-peek-heading"))).toEqual([false, true, false]);
+  });
+
+  it("lets a long title wrap to two lines instead of cutting it short", () => {
+    const title = mount({ ...doc, title: "Quarterly operating review for the northern region garden cooperative, with every appendix" }).querySelector("[data-artifact-title]")!;
+    expect(title.className).toContain("line-clamp-2");
+    expect(title.getAttribute("dir")).toBe("auto");
+  });
+
   it("takes every transition from the motion tokens", () => {
     const host = mount(doc);
     const timed = [...host.querySelectorAll<HTMLElement>("[class*='transition-']")];
