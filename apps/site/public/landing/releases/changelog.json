@@ -4,7 +4,7 @@
     {
       "version": "0.2.42",
       "date": "2026-12-04",
-      "title": "One main chat, smarter routines, and artifacts",
+      "title": "One main chat and smarter routines",
       "items": [
         {
           "text": "Everything a bot does on its own, routines and follow-ups included, now happens in your starred main chat. Use /new when you want another chat.",
@@ -47,12 +47,6 @@
           "area": "all",
           "kind": "new",
           "icon": "spark"
-        },
-        {
-          "text": "Artifacts: for a big piece of work, like a calculator, dashboard or a plan to share, a bot makes an artifact you can open, edit and share by link. Short answers stay in the chat.",
-          "area": "all",
-          "kind": "new",
-          "icon": "file"
         },
         {
           "text": "The model menu and the Backup row always show the model that is actually answering.",
