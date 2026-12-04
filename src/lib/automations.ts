@@ -1,6 +1,6 @@
 // Automations as a person reads them: one plain sentence, one status word, "last ran" and "next". Built from the
 // store's schedules (routines), webhooks and runs, so the Automations page, its panel and the chat card never disagree.
-import { cronScheduleLabel } from "../../shared/cron-label";
+import { cronCadence, cronScheduleLabel } from "../../shared/cron-label";
 import { plainTimeZone } from "../../shared/plain-time-zone";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -174,9 +174,17 @@ export function plainWhen(schedule: RoutineSchedule): string {
     return t("automations.when.once", { date: new Date(schedule.at).toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric" }), time: clock(schedule.at, true) });
   }
   if (schedule.type === "cron") {
-    // "Every 2 minutes" is a cron step: an interval runs at most every 5 minutes, so a bot asked for less writes this.
-    const minutes = /^\*\/([1-5]?\d) \* \* \* \*$/.exec(schedule.expression.trim())?.[1];
-    if (minutes && Number(minutes) >= 2) return t("automations.when.everyMinutes", { count: Number(minutes) });
+    // "Every minute" is a cron step: an interval runs at most every 5 minutes, so a bot asked for less writes this.
+    const cadence = cronCadence(schedule.expression);
+    if (cadence) {
+      const { everyMinutes, atMinute } = cadence;
+      const when = everyMinutes === 1 ? t("automations.when.everyMinute")
+        : everyMinutes < 60 ? t("automations.when.everyMinutes", { count: everyMinutes })
+          : everyMinutes > 60 ? t("automations.when.everyHours", { count: everyMinutes / 60 })
+            : atMinute ? t("automations.when.everyHourAt", { minute: String(atMinute).padStart(2, "0") })
+              : t("automations.when.everyHour");
+      return cadence.weekdays ? t("automations.when.onWeekdays", { when }) : when;
+    }
     const daily = cronAsDaily(schedule.expression);
     if (daily) {
       const when = dailyWhen(daily.time, daily.weekdays);
