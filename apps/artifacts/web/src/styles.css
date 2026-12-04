@@ -48,6 +48,7 @@
   --dur-quick: 150ms;
   --dur-fast: 250ms;
   --dur-medium: 350ms;
+  --dur-slow: 400ms;
   /* the in-place change numbers: a label rolls in 220ms, old content leaves in 120ms, a pop overshoots on the small part only */
   --dur-roll: 220ms; /* taste-ok: label roll from the motion table (10px in 220ms) */
   --dur-leave: 120ms; /* taste-ok: old content out 0.09 to 0.16s before the new comes in */

@@ -59,7 +59,7 @@ export function PreviewWell({ failAction, onError, onRendered, ref, ...frame }: 
         data-preview-state={phase}
         aria-hidden={!covered || undefined}
         className={cn(
-          "absolute inset-0 bg-panel transition-opacity duration-(--dur-fast) ease-(--ease-out-soft)",
+          "absolute inset-0 bg-panel transition-opacity duration-(--dur-slow) ease-in-out",
           covered ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       >

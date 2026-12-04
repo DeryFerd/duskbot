@@ -18,6 +18,7 @@ const CSS = String.raw`
   --de-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --de-quick: 150ms;
   --de-fast: 250ms;
+  --de-reveal: 400ms;
   --de-slow-x: 500ms;
   --de-press: 160ms;
   --de-roll-t: 220ms;
@@ -126,9 +127,9 @@ const CSS = String.raw`
 }
 .de-link-input:focus { box-shadow: 0 0 0 1px var(--de-accent), 0 0 0 3px color-mix(in oklab, var(--de-accent) 20%, transparent); }
 
-.de-page { padding: 48px 0 120px; opacity: 0; transition: opacity var(--de-fast) var(--de-ease); }
+.de-page { padding: 48px 0 120px; opacity: 0; transition: opacity var(--de-reveal) ease-in-out; }
 .de-page[data-ready="true"] { opacity: 1; }
-.de-shape { position: absolute; inset: 48px 0 auto; pointer-events: none; transition: opacity var(--de-fast) var(--de-ease); }
+.de-shape { position: absolute; inset: 48px 0 auto; pointer-events: none; transition: opacity var(--de-reveal) ease-in-out; }
 .de-shape[data-gone] { opacity: 0; }
 .de-shape span { display: block; height: 12px; margin-bottom: 16px; border-radius: 999px; background: var(--de-fill); }
 .de-shape span:first-child { height: 26px; margin-bottom: 32px; background: var(--de-fill-2); }
