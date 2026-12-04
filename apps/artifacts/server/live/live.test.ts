@@ -8,7 +8,7 @@ import * as Y from "yjs";
 import type { Role } from "../../../../shared/artifacts.ts";
 import { docText, markdownToDoc } from "../../../../shared/artifacts-doc-markdown.ts";
 import { DOC_FRAGMENT, docSchema } from "../../../../shared/artifacts-doc-schema.ts";
-import { createLive, type Live } from "./hocuspocus.ts";
+import { createLive, PRESENCE_MAX_CLIENTS, type Live } from "./hocuspocus.ts";
 import { docJson, memoryDocRepo, memoryVersionSink } from "./persistence.ts";
 import type { LiveGrant, LiveNote } from "./types.ts";
 
@@ -376,6 +376,33 @@ describe("live documents", () => {
     await new Promise((r) => setTimeout(r, 300));
     const server = fx.live.hocuspocus.documents.get(`doc:${ID}`)!;
     expect(server.awareness.getStates().has(bId)).toBe(true);
+  });
+
+  it("keeps at most a few presence entries per connection, so one socket cannot flood a room with carets", async () => {
+    const fx = await start();
+    const a = connect(fx, grant(fx, "ta", "acc_a", "editor", "Ada"));
+    await until(() => a.provider.isSynced);
+    a.provider.awareness!.setLocalStateField("cursor", { anchor: 1 });
+    const server = fx.live.hocuspocus.documents.get(`doc:${ID}`)!;
+    await until(() => server.awareness.getStates().has(a.doc.clientID), 3000, "own presence");
+    const { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate } = await import("y-protocols/awareness");
+    const fakes = Array.from({ length: 30 }, () => {
+      const fake = new Awareness(new Y.Doc());
+      fake.setLocalState({ cursor: { anchor: 1 } });
+      return fake;
+    });
+    for (const fake of fakes) applyAwarenessUpdate(a.provider.awareness!, encodeAwarenessUpdate(fake, [fake.clientID]), "forge");
+    a.provider.awareness!.setLocalStateField("cursor", { anchor: 2 });
+    await until(() => server.awareness.getStates().get(a.doc.clientID)?.cursor?.anchor === 2, 3000, "latest own presence");
+    await new Promise((r) => setTimeout(r, 200));
+    const held = [...server.awareness.getStates().keys()].filter((id) => id !== a.doc.clientID);
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.length).toBeLessThanOrEqual(PRESENCE_MAX_CLIENTS - 1);
+    // a second person still shows up
+    const b = connect(fx, grant(fx, "tb", "acc_b", "editor", "Bo"));
+    await until(() => b.provider.isSynced);
+    b.provider.awareness!.setLocalStateField("cursor", { anchor: 1 });
+    await until(() => server.awareness.getStates().has(b.doc.clientID), 3000, "second person's presence");
   });
 
   it("cuts a snapshot version after the interval while edits come in", async () => {
