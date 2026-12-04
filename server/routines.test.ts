@@ -4466,3 +4466,57 @@ describe("a run sets its routine to run again (trigger action=again)", () => {
     expect(h.manager.scheduleAgain(test.id, routine.id, start + 180_000, 6)).toMatchObject({ kind: "refused", status: 409 });
   });
 });
+
+describe("a one-time routine is cleaned up after it runs and can be switched off before", () => {
+  const start = Date.parse("2026-09-13T08:00:00Z");
+  const once = (at: number) => ({ name: "Cooked video tweet", prompt: "Like 2 replies", botId: "maus-1", schedule: { type: "once" as const, at } });
+  const finish = (h: ReturnType<typeof harness>, threadId: string, ok = true) => h.manager.handleRuntimeEvent({
+    eventId: `done-${threadId}`, provider: "fake", threadId, createdAt: new Date().toISOString(), type: "turn.completed", ok, ...(ok ? {} : { stopReason: "refusal" }),
+  });
+
+  it("deletes the routine once its run finished, and keeps the run in history", async () => {
+    const h = harness(start);
+    const routine = h.manager.create(once(start + 60_000));
+    h.setNow(start + 60_000); await h.manager.tick();
+    const [run] = h.manager.listRuns();
+    expect(run).toMatchObject({ routineId: routine.id, status: "running" });
+    expect(h.manager.listRoutines()).toHaveLength(1);
+    finish(h, run!.threadId!);
+    await h.manager.tick();
+    expect(h.manager.listRoutines()).toEqual([]);
+    expect(h.manager.listRuns()).toMatchObject([{ id: run!.id, routineId: routine.id, routineName: "Cooked video tweet", status: "completed" }]);
+    expect(h.emitted).toContainEqual({ kind: "routine.deleted", routineId: routine.id });
+    expect(new RoutineManager(h.options).listRoutines()).toEqual([]);
+  });
+
+  it("keeps one whose run failed until the failure is seen, and one another routine reads from", async () => {
+    const h = harness(start);
+    const routine = h.manager.create(once(start + 60_000));
+    h.setNow(start + 60_000); await h.manager.tick();
+    const [run] = h.manager.listRuns();
+    finish(h, run!.threadId!, false);
+    await h.manager.tick();
+    expect(h.manager.listRoutines().map((one) => one.id)).toEqual([routine.id]);
+    h.manager.markSeen(run!.id); await h.manager.tick();
+    expect(h.manager.listRoutines()).toEqual([]);
+
+    const linked = harness(start);
+    const source = linked.manager.create(once(start + 60_000));
+    linked.manager.create({ ...once(start + 600_000), name: "Reader", chain: { readFrom: [source.id] } });
+    linked.setNow(start + 60_000); await linked.manager.tick();
+    finish(linked, linked.manager.listRuns()[0]!.threadId!); await linked.manager.tick();
+    expect(linked.manager.listRoutines().map((one) => one.id)).toContain(source.id);
+  });
+
+  it("switches off and on before its time, skips its run while off, and is cleaned up once its time passed", async () => {
+    const h = harness(start);
+    const routine = h.manager.create(once(start + 60 * 60_000));
+    expect(h.manager.update(routine.id, { enabled: false })).toMatchObject({ enabled: false, nextRunAt: null });
+    expect(h.manager.update(routine.id, { enabled: true })).toMatchObject({ enabled: true, nextRunAt: start + 60 * 60_000 });
+    h.manager.update(routine.id, { enabled: false });
+    h.setNow(start + 61 * 60_000); await h.manager.tick();
+    expect(h.started).toEqual([]);
+    expect(h.manager.listRuns()).toEqual([]);
+    expect(h.manager.listRoutines()).toEqual([]);
+  });
+});

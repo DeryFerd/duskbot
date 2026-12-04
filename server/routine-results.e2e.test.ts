@@ -106,7 +106,7 @@ it("runs every routine in the bot's main chat as an ordinary turn, with no run c
   }
 }, 90_000);
 
-it("runs a routine in the bot's starred chat, which a new chat takes, never a conversation of its own, and follows the star", async () => {
+it("runs a routine in the chat it was made in, never a conversation of its own, and in the starred chat once that chat is archived", async () => {
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const planPath = join(fixture.info.dataDir, "room-plan.json");
@@ -134,6 +134,7 @@ it("runs a routine in the bot's starred chat, which a new chat takes, never a co
       } }], reply: "The routine is scheduled." },
       { key: "elsewhere", match: ["Something else."], steps: [], reply: "Noted." },
       { key: "run", match: ["Chat report"], steps: [], reply: "Fresh chat report" },
+      { key: "run-kept", match: ["Chat report"], steps: [], reply: "Kept chat report" },
       { key: "run-again", match: ["Chat report"], steps: [], reply: "Starred chat report" },
     ] } }));
     await cli("send", "--bot", bot.id, "--task", chat, "--text", "Report the fixture state monthly.");
@@ -164,15 +165,28 @@ it("runs a routine in the bot's starred chat, which a new chat takes, never a co
     expect(saved.tasks.filter((candidate: any) => !candidate.routineRunId).map((candidate: any) => candidate.threadId).sort())
       .toEqual([first, chat].sort());
     expect(saved.tasks.some((candidate: any) => candidate.routineRunId)).toBe(false);
-    // starring the first chat moves where the next run works
+    // starring another chat leaves the run in the chat the routine was made in
     await api("PATCH", `/api/bots/${bot.id}`, { mainThreadChoice: first });
-    const { run: next } = await api("POST", `/api/routines/${routineId}/run`, undefined, 201);
-    await expect.poll(async () => (await api("GET", "/api/routines")).runs.find((candidate: any) => candidate.id === next.id)?.status, { timeout: 20_000 }).toBe("completed");
-    expect((await api("GET", "/api/routines")).runs.find((candidate: any) => candidate.id === next.id).threadId).toBe(first);
+    const ran = async () => {
+      const { run: one } = await api("POST", `/api/routines/${routineId}/run`, undefined, 201);
+      await expect.poll(async () => (await api("GET", "/api/routines")).runs.find((candidate: any) => candidate.id === one.id)?.status, { timeout: 20_000 }).toBe("completed");
+      return (await api("GET", "/api/routines")).runs.find((candidate: any) => candidate.id === one.id);
+    };
+    const kept = await ran();
+    expect(kept.threadId).toBe(chat);
+    await expect.poll(async () => (await messages(chat)).findLast((message) => message.role === "bot" && message.kind === "text")?.text, { timeout: 15_000 })
+      .toBe("Kept chat report");
+    expect((await messages(first)).some((message) => message.text === "Kept chat report")).toBe(false);
+    // once that chat is archived, the run works in the starred chat
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${chat}`, { archivedAt: Date.now() });
+    const next = await ran();
+    expect(next.threadId).toBe(first);
     await expect.poll(async () => (await messages(first)).findLast((message) => message.role === "bot" && message.kind === "text")?.text, { timeout: 15_000 })
       .toBe("Starred chat report");
-    expect((await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.id === bot.id).tasks.some((candidate: any) => candidate.routineRunId)).toBe(false);
-    evidence.push({ run: finished, next, bot: saved, main: await messages(chat) });
+    const after = (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.id === bot.id);
+    expect(after.tasks.some((candidate: any) => candidate.routineRunId || candidate.background)).toBe(false);
+    expect(after.tasks.map((candidate: any) => candidate.threadId).sort()).toEqual([first, chat].sort());
+    evidence.push({ run: finished, kept, next, bot: saved, main: await messages(chat) });
   } finally {
     const evidencePath = `${fixture.info.logPath}.chat-results.json`;
     writeFileSync(evidencePath, JSON.stringify(evidence, null, 2));
