@@ -130,8 +130,8 @@ export interface ArtifactsRepo {
   deleteMember(id: string): Promise<void>;
   deleteMembersOf(artifactId: string): Promise<void>;
   membershipsOf(accountId: string, limit: number): Promise<MemberRecord[]>;
-  /** claims the invites to an address for the account that signed in with it */
-  matchInvites(email: string, accountId: string, at: Date): Promise<number>;
+  /** ties the invites to an address to the account that signed in with it; each still waits for that person to accept */
+  matchInvites(email: string, accountId: string): Promise<number>;
   deleteMembershipsOf(accountId: string, email: string | null): Promise<void>;
 
   insertSession(record: SessionRecord): Promise<void>;

@@ -87,9 +87,9 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
     async membershipsOf(accountId, limit) {
       return [...members.values()].filter(item => item.accountId === accountId).sort((a, b) => b.invitedAt.getTime() - a.invitedAt.getTime()).slice(0, limit).map(copy);
     },
-    async matchInvites(email, accountId, at) {
+    async matchInvites(email, accountId) {
       let n = 0;
-      for (const item of members.values()) if (item.email === email && item.accountId !== accountId) { item.accountId = accountId; item.acceptedAt ??= at; n++; }
+      for (const item of members.values()) if (item.email === email && item.accountId !== accountId) { item.accountId = accountId; n++; }
       return n;
     },
     async deleteMembershipsOf(accountId, email) { for (const [id, item] of members) if (item.accountId === accountId || (email && item.email === email)) members.delete(id); },

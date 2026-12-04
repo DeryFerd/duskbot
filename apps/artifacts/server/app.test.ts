@@ -149,18 +149,24 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
 
   const known = (id: string, name = id, email = `${id.replace(/^acct_/, "")}@qa.dusk.test`) => f.accounts.set(id, { id, name, email, createdAt: Date.now() - 7 * DAY, plan: "free" });
 
-  it("adds a dusk bot account by email at once, and it opens the artifact under shared", async () => {
+  it("invites a dusk bot account by email, and once they accept it opens the artifact under shared", async () => {
     known("acct_friend", "Friend");
     const person = await owner();
     const id = await makeApp(person);
     const invited = await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "Friend@qa.dusk.test", role: "editor" } });
     expect(invited.status).toBe(201);
-    expect(invited.body).toMatchObject({ status: "added", member: { email: "friend@qa.dusk.test", role: "editor", accepted: true, name: "Friend" } });
-    expect(invited.body.members).toEqual([expect.objectContaining({ email: "friend@qa.dusk.test", role: "editor", accepted: true })]);
+    expect(invited.body).toMatchObject({ status: "added", member: { email: "friend@qa.dusk.test", role: "editor", accepted: false, name: "Friend" } });
+    expect(invited.body.members).toEqual([expect.objectContaining({ email: "friend@qa.dusk.test", role: "editor", accepted: false })]);
     expect((await person.call("GET", `/v1/artifacts/${id}`)).body.artifact.share.level).toBe("invited");
     expect(f.invites).toEqual([]);
     const friend = client(f);
     await friend.signIn("acct_friend", { email: "friend@qa.dusk.test", name: "Friend" });
+    expect((await friend.call("GET", `/v1/artifacts/${id}`)).status).toBe(404);
+    expect((await friend.call("GET", "/v1/artifacts?tab=all")).body.artifacts).toEqual([]);
+    expect((await friend.call("GET", "/v1/artifact-invites")).body.invites).toEqual([
+      expect.objectContaining({ id, title: "Site", kind: "app", role: "editor", owner: { name: "acct_owner" }, invitedBy: { name: "acct_owner" } })]);
+    expect((await friend.call("POST", `/v1/artifacts/${id}/invite/accept`, { body: {} })).body.artifact).toMatchObject({ id, role: "editor" });
+    expect((await friend.call("GET", "/v1/artifact-invites")).body.invites).toEqual([]);
     expect((await person.call("GET", `/v1/artifacts/${id}/members`)).body.members[0]).toMatchObject({ accepted: true, name: "Friend" });
     const shared = await friend.call("GET", "/v1/artifacts?tab=shared");
     expect(shared.body.artifacts.map((item: { id: string }) => item.id)).toEqual([id]);
@@ -196,6 +202,8 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
 
     known("acct_stranger", "Stranger");
     await stranger.signIn("acct_stranger", { email: "stranger@qa.dusk.test", name: "Stranger" });
+    expect((await stranger.call("GET", "/v1/artifacts?tab=shared")).body.artifacts).toEqual([]);
+    expect((await stranger.call("POST", `/v1/artifacts/${id}/invite/accept`, { body: {} })).status).toBe(200);
     expect((await stranger.call("GET", "/v1/artifacts?tab=shared")).body.artifacts.map((item: { id: string }) => item.id)).toEqual([id]);
     expect((await stranger.call("GET", `/v1/artifacts/${id}`)).body.artifact.role).toBe("viewer");
     // once they have an account, the invite route adds them like any account
@@ -248,6 +256,7 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "ed@qa.dusk.test", role: "editor" } });
     await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "vee@qa.dusk.test", role: "viewer" } });
     const ed = await owner("acct_ed", { email: "ed@qa.dusk.test" }), vee = await owner("acct_vee", { email: "vee@qa.dusk.test" }), outsider = await owner("acct_out");
+    for (const who of [ed, vee]) expect((await who.call("POST", `/v1/artifacts/${id}/invite/accept`, { body: {} })).status).toBe(200);
     expect((await look(ed, "friend@qa.dusk.test")).body.status).toBe("user");
     expect((await look(vee, "friend@qa.dusk.test")).status).toBe(403);
     expect((await look(outsider, "friend@qa.dusk.test")).status).toBe(404);
@@ -583,6 +592,7 @@ describe("docs through the live documents service", () => {
     expect((await sid.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "link" } })).status).toBe(200);
     const maya = client(f);
     await maya.signIn("acct_maya", { name: "Maya Rao", email: "maya@qa.dusk.test" });
+    expect((await maya.call("POST", `/v1/artifacts/${id}/invite/accept`, { body: {} })).status).toBe(200);
     const anon = client(f);
 
     const providers: { provider: HocuspocusProvider; socket: HocuspocusProviderWebsocket }[] = [];

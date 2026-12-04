@@ -27,7 +27,8 @@ export function botRoutes(deps: Deps): Route<Ctx>[] {
     }),
     route<Ctx>("GET", R.botCreate, async ctx => {
       const viewer = await ctx.bot();
-      send(ctx.res, 200, await service.list(viewer, { tab: "all", cursor: ctx.url.searchParams.get("cursor"), limit: 50 }));
+      // security: only this account's own artifacts; shared ones a bot reads when the person hands it the link
+      send(ctx.res, 200, await service.list(viewer, { tab: "mine", cursor: ctx.url.searchParams.get("cursor"), limit: 50 }));
     }),
     route<Ctx>("GET", R.botOne, async (ctx, { id }) => {
       const viewer = await ctx.bot();

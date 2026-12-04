@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { ARTIFACT_ID, ARTIFACT_LIMITS, accessRole, type ArtifactLookupResult, type ArtifactFormat, type ArtifactKind, type ArtifactMeta, type ArtifactState, type ArtifactVersionMeta, type Role, type ShareLevel } from "../../../../shared/artifacts.ts";
+import { ARTIFACT_ID, ARTIFACT_LIMITS, accessRole, type ArtifactLookupResult, type ArtifactPendingInvite, type ArtifactFormat, type ArtifactKind, type ArtifactMeta, type ArtifactState, type ArtifactVersionMeta, type Role, type ShareLevel } from "../../../../shared/artifacts.ts";
 import type { ObjectStore } from "../../../dashboard/server/pages/object-store.ts";
 import { compileJsxPage } from "../../../../server/jsx-compile.ts";
 import type { AccountRecord, Actor, ArtifactRecord, ArtifactsRepo, MemberRecord, MemberRole, ReportRecord, VersionRecord } from "../db/types.ts";
@@ -153,7 +153,7 @@ export function createArtifactService(options: ServiceOptions) {
     if (!profile) return null;
     const at = new Date(now()), account = accountRecord(profile, at);
     await repo.upsertAccount(account);
-    await repo.matchInvites(account.email, account._id, at);
+    await repo.matchInvites(account.email, account._id);
     return account;
   }
 
@@ -190,13 +190,14 @@ export function createArtifactService(options: ServiceOptions) {
     return member;
   }
 
-  /** gives an address its role: a dusk bot account (`account`), or a place already held (`existing`) */
+  /** gives an address its role: a dusk bot account (`account`), or a place already held (`existing`). Security: a new place
+   * waits for its person to accept it, so nobody can put an artifact into someone else's account. */
   async function grant(record: ArtifactRecord, viewer: Viewer, email: string, role: MemberRole, existing: MemberRecord | null, account: AccountRecord | null) {
     if (!existing) rate("invites", viewer.accountId!);
     const at = new Date(now());
     const member: MemberRecord = existing
-      ? { ...existing, role, ...(account ? { accountId: account._id, acceptedAt: existing.acceptedAt ?? at } : {}) }
-      : { _id: `${record._id}:${email}`, artifactId: record._id, email, accountId: account?._id ?? null, role, invitedBy: viewer.accountId!, invitedAt: at, acceptedAt: account ? at : null };
+      ? { ...existing, role, ...(account ? { accountId: account._id } : {}) }
+      : { _id: `${record._id}:${email}`, artifactId: record._id, email, accountId: account?._id ?? null, role, invitedBy: viewer.accountId!, invitedAt: at, acceptedAt: null };
     await addMember(record, member, existing);
     await audit(viewer.accountId!, existing ? "member_role" : "invite", record._id, { role });
     return member;
@@ -204,7 +205,17 @@ export function createArtifactService(options: ServiceOptions) {
 
   async function memberOf(record: ArtifactRecord, viewer: Viewer): Promise<MemberRecord | null> {
     if (!viewer.email || record.share.level === "private") return null;
-    return repo.getMember(`${record._id}:${viewer.email}`);
+    const member = await repo.getMember(`${record._id}:${viewer.email}`);
+    return member?.acceptedAt ? member : null;
+  }
+
+  /** a place offered to this viewer that it has not accepted yet */
+  async function pendingFor(id: string, viewer: Viewer): Promise<MemberRecord> {
+    if (viewer.kind !== "person" || !viewer.email || !viewer.accountId) return fail(403, "forbidden", "Only people can answer an invite.");
+    if (!ARTIFACT_ID.test(id)) return fail(404, "not_found", "There is no such invite.");
+    const member = await repo.getMember(`${id}:${viewer.email}`);
+    if (!member || member.acceptedAt) return fail(404, "not_found", "There is no such invite.");
+    return member;
   }
 
   /** the viewer's role: members count once the artifact is shared beyond private; the kill switch closes every non-member view */
@@ -403,6 +414,14 @@ export function createArtifactService(options: ServiceOptions) {
     return { record: (await repo.getArtifact(record._id))!, version: { n } };
   }
 
+  /** below editor: the one version a viewer may read (the pinned one, or the latest that exists; undefined when there is
+   * none); null for the owner and editors, who see the whole history */
+  async function shownVersion(record: ArtifactRecord, role: Role): Promise<number | undefined | null> {
+    if (role === "owner" || role === "editor") return null;
+    if (record.kind === "app" && record.share.pinnedVersion !== null) return record.share.pinnedVersion;
+    return (await repo.listVersions(record._id, { limit: 1 }))[0]?.n;
+  }
+
   return {
     pseudonym,
     roleOf,
@@ -439,10 +458,15 @@ export function createArtifactService(options: ServiceOptions) {
     },
 
     /** a new version of an app's source or a doc's content, by its owner, an editor or a bot acting for either */
-    async save(id: string, viewer: Viewer, input: { content?: unknown; title?: unknown; baseVersion?: unknown; note?: unknown }) {
+    async save(id: string, viewer: Viewer, input: { content?: unknown; title?: unknown; baseVersion?: unknown; note?: unknown; personNamed?: unknown }) {
       if (!viewer.accountId) return fail(401, "sign_in_required", "Sign in to save.");
       const { record, role, member } = await open(id, viewer, "editor");
       if (record.state !== "active" && record.state !== "under_review") fail(409, "not_editable", "This artifact cannot be changed now.");
+      // security: a bot reads shared artifacts as untrusted text, so it writes only its own account's unless the person
+      // named this one in their message; the harness, never the model, sets personNamed
+      if (viewer.kind === "bot" && role !== "owner" && input.personNamed !== true) {
+        fail(403, "not_owner", "A bot can change only this account's own artifacts. Ask the person to name this artifact (its link or id) in their message if they want it changed.");
+      }
       const baseVersion = input.baseVersion === undefined || input.baseVersion === null ? undefined : Number(input.baseVersion);
       if (baseVersion !== undefined && (!Number.isInteger(baseVersion) || baseVersion < 0)) fail(400, "invalid", "baseVersion must be a version number.");
       const title = input.title === undefined ? undefined : cleanTitle(input.title, record.title);
@@ -548,7 +572,7 @@ export function createArtifactService(options: ServiceOptions) {
       const query = { before, limit: limit + 1, q };
       let rows: ArtifactRecord[] = [];
       const shared = async () => {
-        const memberships = (await repo.membershipsOf(viewer.accountId!, 1000)).map(item => item.artifactId);
+        const memberships = (await repo.membershipsOf(viewer.accountId!, 1000)).filter(item => item.acceptedAt).map(item => item.artifactId);
         if (!memberships.length) return [];
         const found = await repo.listByIds(memberships, { ...query, states: LIVE_STATES });
         return found.filter(item => item.ownerId !== viewer.accountId && item.share.level !== "private");
@@ -578,10 +602,11 @@ export function createArtifactService(options: ServiceOptions) {
       const { record, role, member } = await open(id, viewer);
       const named = role === "owner" || !!member;
       const limit = Math.min(100, Math.max(1, input.limit ?? 50));
-      // people who only view a pinned app see no other versions
-      if (role !== "owner" && role !== "editor" && record.kind === "app" && record.share.pinnedVersion !== null) {
-        const pinned = await repo.getVersion(id, record.share.pinnedVersion);
-        return { versions: pinned ? [await versionMeta(pinned, record, named)] : [], next: null };
+      // security: anyone below editor sees one version, the pinned or the latest, never the history an edit removed
+      const shown = await shownVersion(record, role);
+      if (shown !== null) {
+        const version = shown === undefined ? null : await repo.getVersion(id, shown);
+        return { versions: version ? [await versionMeta(version, record, named)] : [], next: null };
       }
       const rows = await repo.listVersions(id, { before: input.before, limit: limit + 1 });
       const versions = await Promise.all(rows.slice(0, limit).map(version => versionMeta(version, record, named)));
@@ -592,6 +617,35 @@ export function createArtifactService(options: ServiceOptions) {
     viewVersion(record: ArtifactRecord, role: Role): number | undefined {
       if (record.kind === "app" && record.share.pinnedVersion !== null && role !== "owner" && role !== "editor") return record.share.pinnedVersion;
       return undefined;
+    },
+    shownVersion,
+
+    /** the invites waiting for this person, newest first, with what they need to decide: never the content */
+    async pendingInvites(viewer: Viewer): Promise<ArtifactPendingInvite[]> {
+      if (viewer.kind !== "person" || !viewer.accountId) return fail(401, "sign_in_required", "Sign in to see your invites.");
+      const rows = (await repo.membershipsOf(viewer.accountId, 200)).filter(item => !item.acceptedAt);
+      const found = await Promise.all(rows.map(async row => {
+        const record = await repo.getArtifact(row.artifactId);
+        if (!record || !LIVE_STATES.includes(record.state) || record.share.level === "private" || record.ownerId === viewer.accountId) return null;
+        const [owner, inviter] = await Promise.all([repo.getAccount(record.ownerId), repo.getAccount(row.invitedBy)]);
+        const name = (account: AccountRecord | null) => account && !account.deletedAt ? account.name : "Someone";
+        return { id: record._id, title: record.title, kind: record.kind, role: row.role, owner: { name: name(owner), ...(owner?.avatarUrl && !owner.deletedAt ? { avatarUrl: owner.avatarUrl } : {}) },
+          invitedBy: { name: name(inviter) }, invitedAt: row.invitedAt.getTime() } satisfies ArtifactPendingInvite;
+      }));
+      return found.filter((item): item is ArtifactPendingInvite => item !== null);
+    },
+
+    async acceptInvite(id: string, viewer: Viewer) {
+      const member = await pendingFor(id, viewer);
+      await repo.upsertMember({ ...member, accountId: viewer.accountId, acceptedAt: new Date(now()) });
+      await audit(viewer.accountId!, "accept_invite", id, { role: member.role });
+      return open(id, viewer);
+    },
+
+    async declineInvite(id: string, viewer: Viewer) {
+      const member = await pendingFor(id, viewer);
+      await repo.deleteMember(member._id);
+      await audit(viewer.accountId!, "decline_invite", id);
     },
 
     async setShare(id: string, viewer: Viewer, input: { level?: unknown; linkRole?: unknown; pinnedVersion?: unknown }) {
@@ -624,7 +678,7 @@ export function createArtifactService(options: ServiceOptions) {
       if (role !== "owner" && role !== "editor") fail(403, "forbidden", "Only the owner and editors can see who has access.");
       const rows = await repo.listMembers(record._id);
       const accounts = await Promise.all(rows.map(row => row.accountId ? repo.getAccount(row.accountId) : null));
-      return rows.map((row, i) => ({ id: row.email, email: row.email, role: row.role, accepted: !!row.accountId,
+      return rows.map((row, i) => ({ id: row.email, email: row.email, role: row.role, accepted: !!row.acceptedAt,
         ...(accounts[i] && !accounts[i]!.deletedAt ? { name: accounts[i]!.name } : {}), ...(accounts[i]?.avatarUrl ? { avatarUrl: accounts[i]!.avatarUrl } : {}),
         invitedAt: row.invitedAt.getTime() }));
     },

@@ -49,7 +49,7 @@ export function createSessions(options: { repo: ArtifactsRepo; secret: string; s
   async function remember(profile: AccountProfile) {
     const at = new Date(now());
     await repo.upsertAccount(accountRecord(profile, at));
-    await repo.matchInvites(profile.email, profile.id, at);
+    await repo.matchInvites(profile.email, profile.id);
   }
 
   return {

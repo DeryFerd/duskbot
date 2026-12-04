@@ -78,6 +78,12 @@ export const ARTIFACT_ROUTES = {
   member: "/v1/artifacts/:id/members/:memberId",
   memberLookup: "/v1/artifacts/:id/members/lookup",
   signupInvite: "/v1/artifacts/:id/members/invite",
+  /** GET (a signed-in person): `{ invites: ArtifactPendingInvite[] }`, the places offered to them that wait for an answer */
+  invites: "/v1/artifact-invites",
+  /** POST (the invited person, cookie + CSRF): `{ artifact: ArtifactMeta }`; 404 not_found when no invite waits */
+  inviteAccept: "/v1/artifacts/:id/invite/accept",
+  /** POST (the invited person, cookie + CSRF): `{ ok: true }`; the invite is gone */
+  inviteDecline: "/v1/artifacts/:id/invite/decline",
   liveToken: "/v1/artifacts/:id/live-token",
   live: "/v1/live",
   exportFile: "/v1/artifacts/:id/export",
@@ -98,7 +104,20 @@ export const ARTIFACT_ACCOUNT_ROUTES = {
   invites: "/v1/internal/artifacts/invites",
 } as const;
 
-/** Someone with access, keyed by email (the member routes take it as `:memberId`). `accepted` is false while a sign-up invite waits. */
+/** Someone with access, keyed by email (the member routes take it as `:memberId`). `accepted` is false until the person
+ * accepts the invite (an account) or signs up and accepts it (a sign-up invite); until then they have no access. */
+/** An invite waiting for the signed-in person's answer (GET invites). The title is the inviter's text: show it as plain
+ * text. Nothing of the artifact's content is shared before they accept. */
+export interface ArtifactPendingInvite {
+  id: string;
+  title: string;
+  kind: ArtifactKind;
+  role: Exclude<Role, "none" | "owner">;
+  owner: { name: string; avatarUrl?: string };
+  invitedBy: { name: string };
+  invitedAt: number;
+}
+
 export interface ArtifactMember { id: string; email: string; name?: string; avatarUrl?: string; role: Exclude<Role, "none" | "owner">; accepted: boolean; invitedAt?: number }
 
 /**

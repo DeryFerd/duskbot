@@ -97,8 +97,8 @@ export async function openMongoRepo(options: { uri: string; db: string; client?:
     async deleteMember(id) { await members.deleteOne({ _id: id }); },
     async deleteMembersOf(artifactId) { await members.deleteMany({ artifactId }); },
     membershipsOf: (accountId, limit) => members.find({ accountId }).sort({ invitedAt: -1 }).limit(limit).toArray(),
-    async matchInvites(email, accountId, at) {
-      const result = await members.updateMany({ email, accountId: { $ne: accountId } }, [{ $set: { accountId, acceptedAt: { $ifNull: ["$acceptedAt", at] } } }]);
+    async matchInvites(email, accountId) {
+      const result = await members.updateMany({ email, accountId: { $ne: accountId } }, { $set: { accountId } });
       return result.modifiedCount;
     },
     async deleteMembershipsOf(accountId, email) { await members.deleteMany(email ? { $or: [{ accountId }, { email }] } : { accountId }); },
