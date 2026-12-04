@@ -64,6 +64,8 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       expect(createdTask.status).toBe(201);
       threads.push(createdTask.body.task.threadId);
     }
+    // a new conversation takes the star and the main chat is never at capacity, so the first chat stays main
+    if (count > 1) expect((await api("PATCH", `/api/bots/${bot.id}`, { mainThreadChoice: bot.threadId })).status).toBe(200);
     return { botId: bot.id as string, threads };
   };
   const capabilityStatus = async (launched: any) => {
