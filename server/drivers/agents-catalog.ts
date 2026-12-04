@@ -7,7 +7,7 @@ import { MAX_CATCH_UP_MINUTES } from "../../shared/routines.ts";
 import { MAUS_COLOR_NAMES } from "../../shared/wire.ts";
 import { agentToolAnnotations } from "../agent-tool-policy.ts";
 import { CHAT_CARD_TOOL_DEFINITIONS } from "./agents-chat-card-tools.ts";
-import { APP_SETTINGS_TOOL_DEFINITIONS } from "./agents-app-settings-tool.ts"; import { AI_KEY_TOOL_DEFINITIONS } from "./agents-ai-key-tool.ts";
+import { APP_SETTINGS_TOOL_DEFINITIONS } from "./agents-app-settings-tool.ts"; import { AI_KEY_TOOL_DEFINITIONS } from "./agents-ai-key-tool.ts"; import { MANAGE_TOOL_DEFINITIONS } from "./agents-manage-tool.ts";
 import { MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts";
 import { DEVS_TOOL_DEFINITIONS } from "./agents-devs-tools.ts";
 import { HELPER_TOOL_DEFINITIONS } from "./agents-helper-tools.ts";
@@ -578,7 +578,7 @@ const TOOL_DEFINITIONS = [
       required: ["text"],
     },
   },
-  ...SLACK_TOOL_DEFINITIONS, ...RESEARCH_TOOL_DEFINITIONS, READ_PAGES_DEFINITION, ...HELPER_TOOL_DEFINITIONS, ...PERSON_TOOL_DEFINITIONS, ...DEVS_TOOL_DEFINITIONS, ...APP_SETTINGS_TOOL_DEFINITIONS, ...AI_KEY_TOOL_DEFINITIONS, MESSENGER_TOOL_DEFINITION,
+  ...SLACK_TOOL_DEFINITIONS, ...RESEARCH_TOOL_DEFINITIONS, READ_PAGES_DEFINITION, ...HELPER_TOOL_DEFINITIONS, ...PERSON_TOOL_DEFINITIONS, ...DEVS_TOOL_DEFINITIONS, ...APP_SETTINGS_TOOL_DEFINITIONS, ...MANAGE_TOOL_DEFINITIONS, ...AI_KEY_TOOL_DEFINITIONS, MESSENGER_TOOL_DEFINITION,
   {
     name: "memory_update",
     description:
@@ -946,7 +946,7 @@ const WATCHER_TOOL_NAMES = new Set(["create_options_card"]);
 
 const LOCAL_VM_TOOL_NAMES = new Set(["vm_exec"]);
 /** Refused in a room's thread (chat-widgets.ts, chat-apps.ts, routes/waits.ts), and list_waits, since a room holds no wait. */
-const ROOM_REFUSED_TOOL_NAMES = new Set(["connect_ai_key", "show_widget", "show_html", "show_products", REACT_TOOL, ...WAIT_TOOL_NAMES, JOB_TOOL]);
+const ROOM_REFUSED_TOOL_NAMES = new Set(["connect_ai_key", "manage_dusk", "show_widget", "show_html", "show_products", REACT_TOOL, ...WAIT_TOOL_NAMES, JOB_TOOL]);
 const CLOUD_HOME_SURFACE = {
   type: "string", enum: ["auto", "cloud", "browser"],
   description: "auto = suitable configured computer, cloud = the bot's sandboxed computer on your own VPS, browser = built-in browser. Omit to list. This server runs in the cloud: the user's own computer and a Local VM are not places here.",
