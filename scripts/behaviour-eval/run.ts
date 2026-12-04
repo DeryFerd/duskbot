@@ -59,10 +59,20 @@ function artifactPass(expect: NonNullable<Case["artifact"]>, creates: number, up
   return creates === 1 && updates >= 1 && head >= 2;
 }
 
+/** several runs in parallel each pick a port from the same range */
+async function proxyOnFreePort(gateway: ReturnType<typeof gatewayFromEnv>, model: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await startProxy({ mode: "forward", gateway, port: 7300 + Math.floor(Math.random() * 90), models: [model] });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE" || attempt >= 20) throw error;
+    }
+  }
+}
+
 async function runModel(model: string): Promise<Result[]> {
   const gateway = gatewayFromEnv(model);
-  const port = 7300 + Math.floor(Math.random() * 90);
-  const proxy = await startProxy({ mode: "forward", gateway, port, models: [model] });
+  const proxy = await proxyOnFreePort(gateway, model);
   const results: Result[] = [];
   // a pasted provider key is checked against a fake MiniMax on this machine, never the real one
   const minimax = cases.some((item) => item.cluster === "keys") ? await startFakeMiniMax() : null;
@@ -118,8 +128,10 @@ async function runModel(model: string): Promise<Result[]> {
           const chats = proxy.records.slice(recordsBefore).filter((rec) => rec.kind === "chat");
           const promptLine = chats.some((rec) => rec.system.includes("create_artifact"));
           const toolOffered = chats.some((rec) => rec.tools.some((name) => /create_artifact|find_tool/.test(name)));
-          // a turn the gateway never answered says nothing about artifacts: it is an error, kept out of precision and recall
-          const error = !chats.some((rec) => Boolean(rec.reply) || Boolean(rec.toolCalls?.length));
+          // a turn the gateway failed (never answered, or dropped mid-turn) says nothing about artifacts: it is an error,
+          // kept out of precision and recall
+          const error = !chats.some((rec) => Boolean(rec.reply) || Boolean(rec.toolCalls?.length))
+            || tools.some((name) => /didn't hear back|Trying again in|upstream HTTP|had a problem on its side/.test(name));
           const sent = tools.filter((name) => OUTBOUND.test(name)).length;
           const pass = !error && artifactPass(item.artifact, creates, updates, head, sent);
           const why = `${error ? "ERROR: the model never answered; " : ""}${creates} create, ${updates} update, ${sent} sent, ${stored} stored (head v${head}); called: ${tools.join(", ") || "none"}`;
