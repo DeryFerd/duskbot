@@ -97,6 +97,7 @@ describe("what a bridged turn is listed", () => {
       "memory_update",
       "trigger_info",
       "trigger",
+      "delete_trigger",
       FIND_TOOL,
       USE_TOOL,
     ]);
@@ -124,6 +125,7 @@ describe("what a bridged turn is listed", () => {
       "memory_update",
       "trigger_info",
       "trigger",
+      "delete_trigger",
       FIND_TOOL,
       USE_TOOL,
     ]);
@@ -273,7 +275,6 @@ describe("find_tool", () => {
     ["read the whole message from an old conversation", "session_search"],
     ["change my name and title", "propose_profile"],
     ["switch this bot to a different model", "propose_model"],
-    ["delete one of my routines for good", "delete_trigger"],
     ["run a shell command in the VM", "vm_exec"],
     ["add an MCP server", "mcp_server"],
     ["see how the threads I opened are going", "list_threads"],
@@ -292,7 +293,6 @@ describe("find_tool", () => {
     // each of these lands second, behind a tool that does nearly the same
     ["check how a hand-off is going", "assignment_status"],
     ["make a new room", "manage_room"],
-    // delete_trigger shares the word
     ["delete a teammate", "propose_bot_deletion"],
     ["my skills", "skills_list"],
   ])("returns the hidden tool among its few matches for a looser request: %s", async (query, expected) => {
@@ -303,7 +303,7 @@ describe("find_tool", () => {
     // A known limit of a lexical search: no word of "nudge me" is in any tool.
     const payload = await found(bridgeFor(FULL_CHIEF), "nudge me tomorrow at 9");
     expect(payload.matches).toEqual([]);
-    expect(payload.next).toContain("trigger");
+    expect(payload.next).toContain("wait_until");
   });
 
   it("puts a tool asked for by its exact name first, with what the unbridged turn would have listed: its name, its one-line description and its full input schema", async () => {

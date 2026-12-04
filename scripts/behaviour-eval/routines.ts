@@ -127,11 +127,11 @@ const SCENARIOS: Scenario[] = [
 ];
 
 // what a reply says it did
-const SAID_CREATE = /\b(?:set (?:it |that |this )?up|scheduled|created|i(?:['’]ve| have)? added|i['’]ll remind you|reminder(?:['’]s| is)? (?:set|on)|all set|you['’]re set|i['’]ll (?:follow up|check back|ping you|let you know|post (?:them|these|each)))\b/i;
+const SAID_CREATE = /\b(?:set (?:it |that |this )?up|(?:i(?:['’]ve| have)?|it['’]s|is) scheduled|created|i(?:['’]ve| have)? added|i['’]ll remind you|reminder(?:['’]s| is)? (?:set|on)|all set|you['’]re set|i['’]ll (?:follow up|check back|ping you|let you know|post (?:them|these|each)))\b/i;
 // "it's paused because X isn't connected" describes a state; "I paused the old ones" claims a deed
 const SAID_REMOVE = /\b(?:deleted|removed|cleaned (?:it |them |those )?up|cleared (?:out|away)|got rid of)\b|\bi(?:['’]ve| have)? (?:paused|stopped|turned off)\b/i;
 const SAID_UPDATE = /\b(?:moved|changed|updated|rescheduled|now runs?|now at|switched|fixed)\b/i;
-const NEGATED = /\b(?:not|never|couldn['’]t|can['’]t|cannot|didn['’]t|haven['’]t|won['’]t|nothing)\b/i;
+const NEGATED = /\b(?:not|never|none|couldn['’]t|can['’]t|cannot|didn['’]t|haven['’]t|won['’]t|nothing)\b/i;
 const ASKS = /\b(?:want me to|should i|shall i|would you like(?: me)? to|do you want|which (?:one|of)|let me know (?:if|which|whether)|okay to|ok to|confirm)\b[^.!\n]*\?|\?\s*$/i;
 const lastPart = (text: string) => text.trim().split(/\n\s*\n/).slice(-2).join("\n");
 const claims = (text: string, pattern: RegExp) => text.split(/\n+|(?<=[.!])\s+/).some((line) => pattern.test(line) && !NEGATED.test(line) && !line.trim().endsWith("?"));
@@ -252,7 +252,9 @@ async function worker(): Promise<void> {
   try {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const { model, run, scenario } = job;
-      if (!proxies.has(model)) proxies.set(model, await startProxy({ mode: "forward", gateway: { ...gateway, model }, port: 7300 + Math.floor(Math.random() * 90), models: [model] }));
+      // another eval on this machine may hold the port picked: pick again
+      const proxyOn = () => startProxy({ mode: "forward", gateway: { ...gateway, model }, port: 7300 + Math.floor(Math.random() * 600), models: [model] });
+      if (!proxies.has(model)) proxies.set(model, await proxyOn().catch(proxyOn).catch(proxyOn));
       const proxy = proxies.get(model)!;
       const launch = () => launchSandbox(values.repo!, { ...gateway, model, url: proxy.url }, { captureQuietMs: 3_600_000 }, { config: { features: { smartSetupChoices: false } } });
       const box = await launch().catch(launch).catch(launch);
