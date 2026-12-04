@@ -536,7 +536,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         const choices = questionChoices(questions);
         emit({
           ...base(turn.threadId, turnId), type: "request.opened", requestType: "question",
-          requestId: ask.id, tool: ask.tool, summary: ask.summary,
+          requestId: ask.id, tool: ask.tool, summary: ask.summary, ...(ask.tool === ASK_USER_TOOL ? { ownAsk: true as const } : {}),
           questions, ...(choices ? { choices } : {}),
         });
       },

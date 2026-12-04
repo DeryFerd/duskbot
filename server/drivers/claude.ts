@@ -1247,7 +1247,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
                 ...base(threadId, eventTurnId),
                 type: "request.opened",
                 requestId: ask.id,
-                requestType: ask.kind,
+                requestType: ask.kind, ...(ask.kind === "question" && ask.tool === ASK_USER_TOOL ? { ownAsk: true as const } : {}),
                 tool: ask.tool,
                 summary: askSummary(ask),
                 // The Bash command, for exact-command grants and for the safety floor.
