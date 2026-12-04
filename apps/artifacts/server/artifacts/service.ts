@@ -526,6 +526,12 @@ export function createArtifactService(options: ServiceOptions) {
       if (record.kind !== "doc") fail(400, "invalid", "Only docs have live versions.");
       const accountId = input.author.accountId ?? record.ownerId;
       const actor: Actor = input.author.botName ? { kind: "bot", accountId, botName: input.author.botName } : { kind: "person", accountId };
+      // opening, reading or leaving a doc changes nothing: the same content as the latest version is that version, unless
+      // the person names a new one
+      if (!input.name) {
+        const latest = (await repo.listVersions(id, { limit: 1 }))[0];
+        if (latest && latest.sha256 === sha256(JSON.stringify(input.pm))) return latest.n;
+      }
       const { version } = await writeVersion(record, { actor, via: input.via, note: input.note, name: input.name, doc: { pm: input.pm, markdown: input.markdown, ydoc: input.ydoc } });
       return version.n;
     },

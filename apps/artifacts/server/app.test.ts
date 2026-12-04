@@ -562,6 +562,25 @@ describe("docs through the live documents service", () => {
   beforeEach(async () => { f = await startFixture({ live: true }); });
   afterEach(async () => { await f.close(); });
 
+  it("opening, reading and leaving a doc with no edits adds no version", async () => {
+    const owner = client(f);
+    await owner.signIn("acct_owner", { email: "owner@qa.dusk.test", name: "Owner" });
+    const id = (await owner.call("POST", "/v1/artifacts", { body: { title: "Plan", kind: "doc", format: "pm", content: "# Plan\n\nDraft.\n" } })).body.artifact.id;
+    const head = async () => (await owner.call("GET", `/v1/artifacts/${id}/versions`)).body.versions.map((v: { n: number }) => v.n);
+    const before = await head();
+    const bearer = { authorization: `Bearer ${f.keys.token("acct_owner")}` };
+    for (let i = 0; i < 3; i++) {
+      expect((await owner.call("GET", `/v1/artifacts/${id}`)).status).toBe(200);
+      expect((await owner.call("POST", `/v1/artifacts/${id}/live-token`, { body: {} })).status).toBe(200);
+      expect((await client(f).call("GET", `/v1/bot/artifacts/${id}`, { headers: bearer })).status).toBe(200);
+      // the document leaves memory between opens, as it does once the last tab closes
+      const loaded = f.live!.hocuspocus.documents.get(`doc:${id}`);
+      if (loaded) await f.live!.hocuspocus.unloadDocument(loaded);
+    }
+    expect(await head()).toEqual(before);
+    expect((await owner.call("GET", `/v1/artifacts/${id}`)).body.artifact.head).toBe(before[0]);
+  });
+
   it("keeps what a person typed after the bot read the doc when the bot writes on that read", async () => {
     const auth = { authorization: `Bearer ${f.keys.token("acct_owner")}` };
     const bot = client(f);
