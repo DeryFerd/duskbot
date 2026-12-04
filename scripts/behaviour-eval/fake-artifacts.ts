@@ -27,7 +27,7 @@ export async function startFakeArtifacts(): Promise<FakeArtifacts> {
     req.on("data", (chunk) => { raw += chunk; });
     req.on("end", () => {
       const send = (status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
-      if (!/^Bearer dusk_ar_/.test(String(req.headers.authorization ?? ""))) return send(401, { message: "signed out" });
+      if (!String(req.headers.authorization ?? "").startsWith("Bearer dusk_ar_")) return send(401, { message: "signed out" });
       let body: Record<string, unknown> = {};
       try { body = raw ? JSON.parse(raw) : {}; } catch { return send(400, { message: "bad json" }); }
       const path = (req.url ?? "/").split("?")[0]!;
