@@ -268,7 +268,7 @@ describe("a read-and-draft run", () => {
     await expect.poll(async () => (await api("GET", `/api/threads/${chief.threadId}/messages?limit=200`)).messages
       .some((message: any) => message.kind === "activity" && message.tool?.name === "session_search" && message.tool.output !== undefined), { timeout: 30_000 }).toBe(true);
     const searched = (await api("GET", `/api/threads/${chief.threadId}/messages?limit=200`)).messages.findLast((message: any) => message.tool?.name === "session_search");
-    // a search that finds no message with every word falls back to any of them (b0e4fcf764): it may find the question
+    // a search that finds no message with every word falls back to any of them: it may find the question
     // just asked, never the run or the mail it read
     expect(String(searched.tool.output)).not.toContain(done.threadId);
     expect(String(searched.tool.output)).not.toContain("evil.test");

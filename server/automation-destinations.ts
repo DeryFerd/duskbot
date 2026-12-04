@@ -85,7 +85,7 @@ export function createAutomationDestinations(deps: AutomationDestinationDeps) {
       if (!runWorksInChat(run) || deps.team) return undefined;
       const bot = store.bot(run.botId);
       if (!bot || bot.hidden) return undefined;
-      // a run that reports to an open room, or came from one before runs kept where they report, stays apart and reports there
+      // a run that reports to an open room, or was started from one, stays apart and reports there
       const room = run.resultsThreadId ?? run.sourceThreadId;
       if (room && !store.taskByThread(bot.id, room) && openRoom(bot.id, room)) return undefined;
       // the bot's own follow-up (a wait, a routine's hand-on) joins only from a chat no guest wrote in
