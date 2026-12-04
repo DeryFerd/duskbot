@@ -21,6 +21,7 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
   const reports: ReportRecord[] = [];
   const usage = new Map<string, number>();
   const views = new Map<string, Date>();
+  const rates = new Map<string, { n: number; endsAt: Date }>();
   const audit: AuditRecord[] = [];
   return {
     audit,
@@ -115,6 +116,14 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
       return true;
     },
     async appendAudit(record) { audit.push(copy(record)); },
+    async hitRate(id, windowEndsAt) {
+      const now = new Date();
+      for (const [key, window] of rates) if (window.endsAt <= now) rates.delete(key);
+      const window = rates.get(id) ?? { n: 0, endsAt: windowEndsAt };
+      window.n++;
+      rates.set(id, window);
+      return window.n;
+    },
     async markView(artifactId, day, visitorHash, expiresAt) {
       const key = `${artifactId}|${day}|${visitorHash}`;
       const now = new Date();

@@ -152,6 +152,8 @@ export interface ArtifactsRepo {
   /** counts one toward a day's field while it is under `max`; false, counting nothing, once it is there */
   claimUsage(accountId: string, day: string, field: UsageField, max: number): Promise<boolean>;
   appendAudit(record: AuditRecord): Promise<void>;
+  /** adds one hit to a rate-limit window and answers its count; the window is forgotten after `windowEndsAt` */
+  hitRate(id: string, windowEndsAt: Date): Promise<number>;
   /** true the first time a visitor is seen on a day */
   markView(artifactId: string, day: string, visitorHash: string, expiresAt: Date): Promise<boolean>;
   deleteDocState(artifactId: string): Promise<void>;

@@ -261,6 +261,24 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect((await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "friend@qa.dusk.test" } })).status).toBe(429);
   });
 
+  it("keeps rate limits in the store, so a restarted service still refuses", async () => {
+    known("acct_friend", "Friend");
+    const person = await owner();
+    const id = await makeApp(person);
+    const look = (who: ReturnType<typeof client>) => who.call("POST", `/v1/artifacts/${id}/members/lookup`, { body: { email: "friend@qa.dusk.test" } });
+    for (let i = 0; i < 60; i++) expect((await look(person)).status).toBe(200);
+    expect((await look(person)).status).toBe(429);
+    const restarted = await startFixture({ repo: f.repo, env: { DUSK_TRUST_PROXY: "1" } });
+    try {
+      const again = client(restarted);
+      await again.signIn("acct_owner", { email: "acct_owner@qa.dusk.test", name: "acct_owner" });
+      restarted.accounts.set("acct_friend", f.accounts.get("acct_friend")!);
+      // the first hit after a restart goes by memory while the store answers; from then on the store's count holds
+      expect((await look(again)).status).toBe(200);
+      expect((await look(again)).status).toBe(429);
+    } finally { await restarted.close(); }
+  });
+
   it("adds nobody and says so plainly while the account service cannot answer", async () => {
     known("acct_friend", "Friend");
     const person = await owner();

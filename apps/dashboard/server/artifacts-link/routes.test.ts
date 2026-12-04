@@ -213,6 +213,21 @@ describe("artifacts link: sharing with dusk bot accounts", () => {
     expect(f.mailed).toHaveLength(INVITE_MAILS_PER_ADDRESS + 1);
   });
 
+  it("keeps each address's invite count across a restart", () => {
+    const dir = dataDir(), sent: ArtifactsInviteMail[] = [];
+    const start = () => createArtifactsLink({ url: ART, internalSecret: SECRET, signer, dataDir: dir, timer: false, clouds: { get: () => null }, unseal: (v) => v,
+      account: () => null, accountByEmail: () => null, inviteMail: (message) => { sent.push(message); }, log: () => {} });
+    const invite = (link: ReturnType<typeof start>) => link.sendInvite(SECRET, { email: "new@qa.dusk.test", from: "Sid", title: "Plan", artifactId: ID });
+    const before = start();
+    for (let i = 0; i < INVITE_MAILS_PER_ADDRESS; i++) expect(invite(before)).toEqual({ status: "sent" });
+    before.close();
+    const after = start();
+    expect(invite(after)).toEqual({ status: "limited" });
+    expect(after.sendInvite(SECRET, { email: "other@qa.dusk.test", from: "Sid", title: "Plan", artifactId: ID })).toEqual({ status: "sent" });
+    after.close();
+    expect(sent).toHaveLength(INVITE_MAILS_PER_ADDRESS + 1);
+  });
+
   it("renders the invite email with the owner's words as plain text and the sign-up link", () => {
     const email = artifactInviteEmail(emailConfig({}, { publicUrl: "https://preview.dusk.bot", pageBase: "/dashboard" }),
       { from: "Sid **<b>R</b>**", title: "Launch [plan](https://evil.test)", link: "https://preview.dusk.bot/dashboard/sign-in?next=%2Fartifacts%3Fartifact%3Dabc" });

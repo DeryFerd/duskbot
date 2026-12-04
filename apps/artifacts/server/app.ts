@@ -57,7 +57,7 @@ export function createArtifactsApp(options: AppOptions) {
   const { config, repo } = options;
   const log = options.log ?? (line => console.warn(line));
   const now = options.now ?? Date.now;
-  const limiter = options.limiter ?? createLimiter(now);
+  const limiter = options.limiter ?? createLimiter(now, (id, windowEndsAt) => repo.hitRate(id, windowEndsAt), log);
   const sessions = createSessions({ repo, secret: config.sessionSecret, secure: config.publicUrl.startsWith("https:"), accounts: options.accounts, now, log });
   const liveTokens = createLiveTokens(config.sessionSecret, now);
   const service = createArtifactService({ repo, objects: options.objects, docs: options.docs({ cutDocVersion: (id, version) => service.cutDocVersion(id, version) }), limiter, publicUrl: config.publicUrl, secret: config.sessionSecret,

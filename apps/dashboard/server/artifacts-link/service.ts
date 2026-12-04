@@ -28,6 +28,12 @@ const validOutbox = (value: unknown): value is { deletions: DeletionNotice[] } =
   const list = (value as { deletions?: unknown } | null)?.deletions;
   return Array.isArray(list) && list.every(n => n && typeof n.accountId === "string" && [n.at, n.tries, n.nextAt].every(Number.isSafeInteger));
 };
+/** The sign-up invites each address got in the last day, by the address's digest: kept, so a restart hands out no fresh ones. */
+interface InviteLog { mailed: Record<string, number[]> }
+const validInviteLog = (value: unknown): value is InviteLog => {
+  const mailed = (value as { mailed?: unknown } | null)?.mailed;
+  return !!mailed && typeof mailed === "object" && Object.values(mailed).every(times => Array.isArray(times) && times.every(Number.isSafeInteger));
+};
 
 export interface ArtifactsAccount { id: string; name?: string | null; email: string; avatarUrl?: string | null; createdAt: number }
 export interface ArtifactsInviteMail { to: string; from: string; title: string; artifactId: string }
@@ -81,13 +87,15 @@ export function createArtifactsLink(options: {
   const now = options.now ?? Date.now, random = options.random ?? randomBytes, http = options.fetch ?? fetch, log = options.log ?? console.warn;
   let retrying = false;
   const outbox = createJsonStore(join(options.dataDir, "artifacts-link.json"), () => ({ deletions: [] as DeletionNotice[] }), validOutbox);
-  const codes = new Map<string, { accountId: string; state: string; session: string | null; expiresAt: number }>(), nonces = new Map<string, number>(), mailed = new Map<string, number[]>();
+  const invites = createJsonStore<InviteLog>(join(options.dataDir, "artifacts-invites.json"), () => ({ mailed: {} }), validInviteLog);
+  const codes = new Map<string, { accountId: string; state: string; session: string | null; expiresAt: number }>(), nonces = new Map<string, number>();
 
   const cleanup = () => {
     const at = now();
     for (const [key, item] of codes) if (item.expiresAt <= at) codes.delete(key);
     for (const [key, expiry] of nonces) if (expiry <= at) nonces.delete(key);
-    for (const [key, times] of mailed) if (times.every(time => time <= at - INVITE_WINDOW_MS)) mailed.delete(key);
+    const mailed = invites.state.mailed;
+    for (const key of Object.keys(mailed)) if (mailed[key]!.every(time => time <= at - INVITE_WINDOW_MS)) delete mailed[key];
   };
   const issue = (accountId: string, src: string): ArtifactsTokenAnswer => {
     const minted = signArtifactToken(options.signer, { accountId, src, now: now(), jti: random(16).toString("base64url") });
@@ -174,10 +182,11 @@ export function createArtifactsLink(options: {
       if (!to || !from || !title || typeof input.artifactId !== "string" || !ARTIFACT_ID.test(input.artifactId) || !options.inviteMail) return null;
       if (byEmail(to)) return { status: "user" };
       cleanup();
-      const key = digest(to), at = now(), recent = (mailed.get(key) ?? []).filter(time => time > at - INVITE_WINDOW_MS);
-      if (recent.length >= INVITE_MAILS_PER_ADDRESS || (!mailed.has(key) && mailed.size >= MAX_INVITE_ADDRESSES)) return { status: "limited" };
-      // counted before the send, so a send that dies part way never earns the address an extra mail
-      mailed.set(key, [...recent, at]);
+      const mailed = invites.state.mailed, key = digest(to), at = now(), recent = (mailed[key] ?? []).filter(time => time > at - INVITE_WINDOW_MS);
+      if (recent.length >= INVITE_MAILS_PER_ADDRESS || (!Object.hasOwn(mailed, key) && Object.keys(mailed).length >= MAX_INVITE_ADDRESSES)) return { status: "limited" };
+      // counted and stored before the send, so neither a send that dies part way nor a restart earns the address an extra mail
+      mailed[key] = [...recent, at];
+      invites.commit();
       options.inviteMail({ to, from, title, artifactId: input.artifactId });
       return { status: "sent" };
     },
@@ -193,7 +202,7 @@ export function createArtifactsLink(options: {
     /** Sends every notice whose retry time has come; run at start and every minute. */
     retryDue,
     pendingDeletions: () => outbox.state.deletions.map(n => ({ ...n })),
-    close() { if (timer) clearInterval(timer); outbox.close(); },
+    close() { if (timer) clearInterval(timer); outbox.close(); invites.close(); },
   };
 
   /** True once the artifacts service confirmed (or the notice could never succeed and was dropped). */

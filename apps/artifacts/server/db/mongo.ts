@@ -5,6 +5,7 @@ import { DuplicateError } from "./types.ts";
 type UsageRecord = { _id: string } & Document;
 interface ViewRecord { _id: string; expiresAt: Date }
 interface DocStateRecord { _id: string }
+interface RateRecord { _id: string; n: number; expiresAt: Date }
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const duplicate = (error: unknown) => error instanceof MongoServerError && error.code === 11000;
@@ -31,6 +32,7 @@ export async function ensureIndexes(db: Db): Promise<void> {
     db.collection("artifact_accounts").createIndexes([{ key: { email: 1 } }]),
     db.collection("artifact_audit").createIndexes([{ key: { artifactId: 1, at: 1 } }, { key: { at: 1 } }]),
     db.collection("artifact_views").createIndexes([{ key: { expiresAt: 1 }, expireAfterSeconds: 0 }]),
+    db.collection("artifact_rate_limits").createIndexes([{ key: { expiresAt: 1 }, expireAfterSeconds: 0 }]),
   ]);
 }
 
@@ -49,6 +51,7 @@ export async function openMongoRepo(options: { uri: string; db: string; client?:
   const audit: Collection<AuditRecord> = db.collection("artifact_audit");
   const views: Collection<ViewRecord> = db.collection("artifact_views");
   const docs: Collection<DocStateRecord> = db.collection("artifact_docs");
+  const rates: Collection<RateRecord> = db.collection("artifact_rate_limits");
   const sort = { updatedAt: -1, _id: -1 } as const;
   return {
     db,
@@ -124,6 +127,10 @@ export async function openMongoRepo(options: { uri: string; db: string; client?:
       } catch (error) { if (duplicate(error)) return false; throw error; }
     },
     async appendAudit(record) { await audit.insertOne({ ...record }); },
+    async hitRate(id, windowEndsAt) {
+      const window = await rates.findOneAndUpdate({ _id: id }, { $inc: { n: 1 }, $setOnInsert: { expiresAt: windowEndsAt } }, { upsert: true, returnDocument: "after" });
+      return window?.n ?? 1;
+    },
     async markView(artifactId, day, visitorHash, expiresAt) {
       try { await views.insertOne({ _id: `${artifactId}|${day}|${visitorHash}`, expiresAt }); return true; } catch (error) { if (duplicate(error)) return false; throw error; }
     },
