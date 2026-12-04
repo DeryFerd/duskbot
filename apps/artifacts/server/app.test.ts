@@ -48,7 +48,7 @@ describe("shell headers", () => {
 
 describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
   let f: Fixture;
-  beforeEach(async () => { f = await startFixture({ repo: await makeRepo() }); });
+  beforeEach(async () => { f = await startFixture({ repo: await makeRepo(), env: { DUSK_TRUST_PROXY: "1" } }); });
   afterEach(async () => { await f.close(); });
 
   async function owner(id = "acct_owner", extra: Parameters<ReturnType<typeof client>["signIn"]>[1] = {}) {
@@ -299,20 +299,34 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect(await f.repo.versionsOf(id)).toEqual([]);
   });
 
-  it("holds a link artifact for review after three reporters in a day, and mails the inbox", async () => {
+  it("holds a link artifact for review after three day-old reporters on different networks in a day, and mails the inbox and the owner", async () => {
     const person = await owner("acct_owner", { createdAt: Date.now() - 2 * DAY });
     const id = await makeApp(person);
     await person.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "link" } });
-    const reporters = [client(f), client(f), client(f)];
-    await reporters[0]!.signIn("acct_r1");
-    await reporters[1]!.signIn("acct_r2");
-    for (const [i, reporter] of reporters.entries()) {
-      const sent = await reporter.call("POST", `/v1/artifacts/${id}/report`, { body: { reason: "phishing", details: `report ${i}` } });
+    const report = async (who: ReturnType<typeof client>, ip: string) => {
+      const sent = await who.call("POST", `/v1/artifacts/${id}/report`, { body: { reason: "phishing", details: `from ${ip}` }, headers: { "x-forwarded-for": ip } });
       expect(sent.status).toBe(201);
-    }
-    expect(f.mail.filter(item => item.to === "mod@qa.dusk.test")).toHaveLength(3);
-    expect(f.mail.at(-1)!.subject).toContain("held for review");
+    };
+    const state = async () => (await person.call("GET", `/v1/artifacts/${id}`)).body.artifact.state;
+    // fresh accounts, each on its own network, never hold it
+    for (const [i, ip] of ["198.51.1.7", "198.51.2.7", "198.51.3.7"].entries()) await report(await owner(`acct_new${i}`, { createdAt: Date.now() - 3_600_000 }), ip);
+    // day-old accounts sharing one /24 count once, and so do those sharing one IPv6 /48
+    for (const [i, ip] of ["203.0.113.4", "203.0.113.5", "203.0.113.6"].entries()) await report(await owner(`acct_v4_${i}`), ip);
+    for (const [i, ip] of ["2001:db8:7::1", "2001:db8:7:1::1"].entries()) await report(await owner(`acct_v6_${i}`), ip);
+    // anonymous reports do not count
+    await report(client(f), "192.0.2.10");
+    expect(await state()).toBe("active");
+    expect(f.closed).not.toContain(id);
+    expect(f.mail.at(-1)!.text).toContain("counted toward the hold (accounts a day old, different networks): 2");
+    expect(f.mail.filter(item => item.to === "acct_owner@qa.dusk.test")).toEqual([]);
+    await report(await owner("acct_far"), "192.0.2.20");
+    expect(f.mail.filter(item => item.to === "mod@qa.dusk.test")).toHaveLength(10);
+    expect(f.mail.filter(item => item.to === "mod@qa.dusk.test").at(-1)!.subject).toContain("held for review");
     expect(f.closed).toContain(id);
+    const toOwner = f.mail.filter(item => item.to === "acct_owner@qa.dusk.test");
+    expect(toOwner).toHaveLength(1);
+    expect(toOwner[0]!.subject).toBe("Your dusk bot artifact is hidden while it is reviewed");
+    expect(toOwner[0]!.text).toContain('Several people reported your artifact "Site"');
     const anon = await client(f).call("GET", `/v1/artifacts/${id}`);
     expect(anon.status).toBe(403);
     expect(anon.body.error).toBe("under_review");

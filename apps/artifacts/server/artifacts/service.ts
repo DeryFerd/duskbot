@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { ARTIFACT_ID, ARTIFACT_LIMITS, accessRole, type ArtifactLookupResult, type ArtifactFormat, type ArtifactKind, type ArtifactMeta, type ArtifactState, type ArtifactVersionMeta, type Role, type ShareLevel } from "../../../../shared/artifacts.ts";
 import type { ObjectStore } from "../../../dashboard/server/pages/object-store.ts";
 import { compileJsxPage } from "../../../../server/jsx-compile.ts";
-import type { AccountRecord, Actor, ArtifactRecord, ArtifactsRepo, MemberRecord, MemberRole, VersionRecord } from "../db/types.ts";
+import type { AccountRecord, Actor, ArtifactRecord, ArtifactsRepo, MemberRecord, MemberRole, ReportRecord, VersionRecord } from "../db/types.ts";
 import { DuplicateError } from "../db/types.ts";
 import type { JSONContent } from "@tiptap/core";
 import { docPeek, markdownToDoc } from "../../../../shared/artifacts-doc-markdown.ts";
@@ -33,7 +33,8 @@ export function newArtifactId(): string {
 }
 
 /** who is asking: a signed-in person, a bot acting for its account, or nobody */
-export interface Viewer { accountId: string | null; email: string | null; kind: "person" | "bot" | "anon"; botName?: string; ipHash: string; account?: AccountRecord | null }
+/** `networkHash`: the caller's IPv4 /24 or IPv6 /48, hashed */
+export interface Viewer { accountId: string | null; email: string | null; kind: "person" | "bot" | "anon"; botName?: string; ipHash: string; networkHash?: string; account?: AccountRecord | null }
 
 export interface LiveHooks {
   closeArtifact(id: string): void;
@@ -99,6 +100,19 @@ function checkMarkdown(content: unknown): string {
   if (typeof content !== "string") return fail(400, "invalid", "The content must be Markdown text.");
   if (Buffer.byteLength(content) > ARTIFACT_LIMITS.appSourceBytes) return fail(413, "too_large", "That is over the 2 MB limit for one write.");
   return content;
+}
+
+/** Security: the reporters that count toward the automatic hold, each a day-old account on a network no other counted
+ * one used, so a few fresh accounts or one network cannot freeze someone's artifact */
+export function holdWeight(reports: ReportRecord[]): number {
+  const accounts = new Set<string>(), networks = new Set<string>();
+  for (const item of reports) {
+    const network = item.networkHash;
+    if (!item.countsToHold || !item.reporterId || !network || accounts.has(item.reporterId) || networks.has(network)) continue;
+    accounts.add(item.reporterId);
+    networks.add(network);
+  }
+  return accounts.size;
 }
 
 function parseMarkdown(content: string): JSONContent {
@@ -709,20 +723,28 @@ export function createArtifactService(options: ServiceOptions) {
       rate("reportsIp", viewer.ipHash);
       if (viewer.accountId) rate("reportsAccount", viewer.accountId);
       const at = new Date(now());
+      const reporterAge = viewer.account?.createdAt ? now() - viewer.account.createdAt.getTime() : -1;
       await repo.insertReport({ _id: `rep_${randomBytes(12).toString("base64url")}`, artifactId: id, version: Number.isInteger(input.version) ? input.version as number : record.head,
-        reason: input.reason as "other", details, reporterId: viewer.accountId, ipHash: viewer.ipHash, status: "open", createdAt: at });
+        reason: input.reason as "other", details, reporterId: viewer.accountId, ipHash: viewer.ipHash, networkHash: viewer.networkHash ?? viewer.ipHash,
+        countsToHold: !!viewer.accountId && reporterAge >= SHARE_GATE_ACCOUNT_AGE_MS, status: "open", createdAt: at });
       await audit(viewer.accountId ?? "anon", "report", id, { reason: input.reason });
       const recent = await repo.reportsSince(id, new Date(now() - AUTO_HOLD.windowMs));
       const reporters = new Set(recent.map(item => item.reporterId ?? `ip:${item.ipHash}`));
+      const counted = holdWeight(recent);
       let held = false;
-      if (reporters.size >= AUTO_HOLD.reports && record.state === "active" && (record.share.level === "link" || record.share.level === "public")) {
-        await repo.updateArtifact(id, { state: "under_review" });
+      if (counted >= AUTO_HOLD.reports && (record.share.level === "link" || record.share.level === "public") && await repo.moveState(id, "active", "under_review")) {
         closeLive(id);
         held = true;
-        await audit("system", "auto_hold", id, { reports: reporters.size });
+        await audit("system", "auto_hold", id, { reports: counted });
+        const owner = await repo.getAccount(record.ownerId);
+        if (owner?.email && !owner.deletedAt) {
+          await mailTo([owner.email], "Your dusk bot artifact is hidden while it is reviewed", [`Several people reported your artifact "${record.title}", so it is hidden while the dusk bot team reviews it.`,
+            "You can still open it. Nobody else can until the review is done.", "Reply to this email if you think this was a mistake."]);
+        }
       }
       await mailTo(options.reportEmails ?? [], `Artifact reported: ${input.reason}${held ? " (held for review)" : ""}`,
-        [`Artifact ${id} was reported for ${input.reason}.`, details ? `Details: ${details}` : "No details given.", `Share: ${record.share.level}. Reports in the last day: ${reporters.size}.${held ? " It is now held for review." : ""}`,
+        [`Artifact ${id} was reported for ${input.reason}.`, details ? `Details: ${details}` : "No details given.",
+          `Share: ${record.share.level}. Reporters in the last day: ${reporters.size}, of them counted toward the hold (accounts a day old, different networks): ${counted}.${held ? " It is now held for review." : ""}`,
           `${options.publicUrl}/a/${id}`]);
     },
 

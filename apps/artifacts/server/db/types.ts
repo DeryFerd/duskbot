@@ -78,6 +78,10 @@ export interface ReportRecord {
   details: string;
   reporterId: string | null;
   ipHash: string;
+  /** the reporter's IPv4 /24 or IPv6 /48, hashed */
+  networkHash?: string;
+  /** Security: only a report from an account a day old counts toward the automatic hold, so fresh accounts cannot freeze an artifact */
+  countsToHold?: boolean;
   status: "open" | "actioned" | "dismissed";
   createdAt: Date;
   handledBy?: string;
@@ -98,6 +102,8 @@ export interface ArtifactsRepo {
   /** moves head from `from` to `from + 1` while the artifact is in one of `states`; null when another write got there first */
   claimHead(id: string, from: number, states: ArtifactState[], set: { updatedAt: Date; lastEditedBy: Actor; title?: string }): Promise<ArtifactRecord | null>;
   updateArtifact(id: string, set: Partial<Omit<ArtifactRecord, "_id" | "ownerId" | "head" | "bytes" | "viewCount">>): Promise<ArtifactRecord | null>;
+  /** true when this call moved the artifact from `from` to `to`; false when it was not in `from` */
+  moveState(id: string, from: ArtifactState, to: ArtifactState): Promise<boolean>;
   addBytes(id: string, bytes: number): Promise<void>;
   incViews(id: string): Promise<void>;
   deleteArtifact(id: string): Promise<void>;

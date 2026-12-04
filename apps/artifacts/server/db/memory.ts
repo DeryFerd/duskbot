@@ -38,6 +38,12 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
       Object.assign(found, copy(set));
       return copy(found);
     },
+    async moveState(id, from, to) {
+      const found = artifacts.get(id);
+      if (!found || found.state !== from) return false;
+      found.state = to;
+      return true;
+    },
     async addBytes(id, bytes) { const found = artifacts.get(id); if (found) found.bytes = Math.max(0, found.bytes + bytes); },
     async incViews(id) { const found = artifacts.get(id); if (found) found.viewCount++; },
     async deleteArtifact(id) { artifacts.delete(id); },

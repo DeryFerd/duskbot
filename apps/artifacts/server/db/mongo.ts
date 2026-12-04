@@ -56,6 +56,7 @@ export async function openMongoRepo(options: { uri: string; db: string; client?:
     getArtifact: id => artifacts.findOne({ _id: id }),
     claimHead: (id, from, states, set) => artifacts.findOneAndUpdate({ _id: id, head: from, state: { $in: states } }, { $set: set, $inc: { head: 1 } }, { returnDocument: "after" }),
     updateArtifact: (id, set) => artifacts.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: "after" }),
+    async moveState(id, from, to) { return (await artifacts.updateOne({ _id: id, state: from }, { $set: { state: to } })).modifiedCount === 1; },
     async addBytes(id, bytes) { await artifacts.updateOne({ _id: id }, [{ $set: { bytes: { $max: [0, { $add: ["$bytes", bytes] }] } } }]); },
     async incViews(id) { await artifacts.updateOne({ _id: id }, { $inc: { viewCount: 1 } }); },
     async deleteArtifact(id) { await artifacts.deleteOne({ _id: id }); },
