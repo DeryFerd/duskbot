@@ -2,6 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { describe, expect, it } from "vitest";
 import { botKeys } from "../test-harness.ts";
+import { createAccountClient } from "./account-client.ts";
 import { checkCallback, safeNext, startHandoff } from "./handoff.ts";
 import { createLiveTokens } from "./live-token.ts";
 import { parseVerifyKeys, verifyBotToken } from "./tokens.ts";
@@ -77,7 +78,7 @@ describe("sign-in handoff", () => {
     const state = url.searchParams.get("state")!;
     const value = cookie.split(";")[0]!.split("=")[1]!;
     const ok = checkCallback(fakeReq(`__Host-dusk_art_state=${value}`), new URLSearchParams({ state, code: "c".repeat(43) }), "__Host-dusk_art_state");
-    expect(ok).toEqual({ ok: true, code: "c".repeat(43), next: "/a/x" });
+    expect(ok).toEqual({ ok: true, code: "c".repeat(43), state, next: "/a/x" });
   });
   it("refuses a callback whose state does not match this browser, or that has no state cookie or code", () => {
     const { location, cookie } = startHandoff({ next: "/", accountUrl: "https://dusk.bot", stateCookie: "s", secure: false });
@@ -86,6 +87,18 @@ describe("sign-in handoff", () => {
     expect(checkCallback(fakeReq(`s=${value}`), new URLSearchParams({ state: "x".repeat(32), code: "c".repeat(43) }), "s")).toEqual({ ok: false, reason: "state_mismatch" });
     expect(checkCallback(fakeReq(), new URLSearchParams({ state, code: "c".repeat(43) }), "s")).toEqual({ ok: false, reason: "no_state" });
     expect(checkCallback(fakeReq(`s=${value}`), new URLSearchParams({ state }), "s")).toEqual({ ok: false, reason: "no_code" });
+    expect(checkCallback(fakeReq(`s=${value}`), new URLSearchParams({ state, code: "c".repeat(43) }), "s")).toEqual({ ok: true, code: "c".repeat(43), state, next: "/" });
+  });
+
+  it("redeems a code together with the state it was minted for", async () => {
+    const sent: unknown[] = [];
+    const fetch = (async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ account: { id: "acct_1", email: "a@qa.dusk.test", createdAt: 0 } }), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const accounts = createAccountClient({ accountUrl: "https://account.test", secret: "i".repeat(40), fetch });
+    expect(await accounts.redeem("c".repeat(43), "s".repeat(32))).toMatchObject({ id: "acct_1" });
+    expect(sent).toEqual([{ code: "c".repeat(43), state: "s".repeat(32) }]);
   });
 });
 

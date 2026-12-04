@@ -35,7 +35,7 @@ export function authRoutes(deps: Deps): Route<Ctx>[] {
       if (!check.ok) { deps.log(`auth: callback refused (${check.reason})`); return redirect(ctx.res, "/?signin=failed"); }
       if (!deps.accounts) return redirect(ctx.res, "/?signin=failed");
       let profile;
-      try { profile = await deps.accounts.redeem(check.code); } catch (error) {
+      try { profile = await deps.accounts.redeem(check.code, check.state); } catch (error) {
         deps.log(`auth: redeem failed (${(error as Error).message})`);
         return redirect(ctx.res, "/?signin=unavailable");
       }

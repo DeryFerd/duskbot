@@ -7,8 +7,9 @@ export class AccountServiceError extends Error {}
 
 /** The account service's internal artifacts routes, called with `Authorization: Bearer $DUSK_ARTIFACTS_INTERNAL_SECRET`. */
 export interface AccountClient {
-  /** a one-time handoff code for the account it was minted for; null when the code is unknown, used or expired */
-  redeem(code: string): Promise<AccountProfile | null>;
+  /** a one-time handoff code for the account it was minted for, with the state it was minted for; null when the code is
+   * unknown, used, expired or was minted for another state */
+  redeem(code: string, state: string): Promise<AccountProfile | null>;
   /** null when the account no longer exists */
   account(id: string): Promise<AccountProfile | null>;
   /** the account an address belongs to, or null when it has none */
@@ -55,7 +56,7 @@ export function createAccountClient(options: { accountUrl: string; secret: strin
     return answer;
   }
   return {
-    redeem: code => call(ARTIFACT_ACCOUNT_ROUTES.redeem, { method: "POST", body: { code } }),
+    redeem: (code, state) => call(ARTIFACT_ACCOUNT_ROUTES.redeem, { method: "POST", body: { code, state } }),
     account: id => call(`/v1/internal/artifacts/accounts/${encodeURIComponent(id)}`, { method: "GET" }),
     async findByEmail(email) {
       const answer = await status(ARTIFACT_ACCOUNT_ROUTES.lookup, { email });

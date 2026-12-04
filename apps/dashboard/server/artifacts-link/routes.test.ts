@@ -126,6 +126,11 @@ describe("artifacts link: web sign-in handoff", () => {
     const redeem = (secret: string, body: unknown) => f.go("/v1/internal/artifacts/redeem", { method: "POST", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     expect((await redeem("wrong", { code, state })).status).toBe(401);
     expect((await redeem(SECRET, { code, state: "t".repeat(24) })).status).toBe(410);
+    // a code redeemed with no state at all is refused too, and is spent
+    const bare = f.link.mintCode("acct-1", state)!;
+    expect((await redeem(SECRET, { code: bare })).status).toBe(410);
+    expect((await redeem(SECRET, { code: bare, state })).status).toBe(410);
+    expect((await redeem(SECRET, { code: f.link.mintCode("acct-1", state)!, state })).status).toBe(200);
   });
 
   it("redeems a code once, and not after a minute", async () => {

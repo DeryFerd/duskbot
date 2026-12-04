@@ -142,7 +142,7 @@ export function createArtifactsLink(options: {
       if (typeof code !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(code)) return null;
       const key = digest(code), grant = codes.get(key);
       codes.delete(key);
-      if (!grant || (state !== undefined && state !== grant.state)) return null;
+      if (!grant || typeof state !== "string" || state !== grant.state) return null;
       return profile(grant.accountId);
     },
     lookup(secret: string, accountId: string): ReturnType<typeof profile> | "forbidden" {
