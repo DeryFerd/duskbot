@@ -17,6 +17,9 @@ export const ARTIFACT_POINTERS: Readonly<Record<string, string>> = {
   create_document: " A multi-page plan, report or handbook to share or keep goes in create_artifact instead.",
   show_html: " A calculator, tool or dashboard the person will reuse or share goes in create_artifact instead; show_html is for a one-off look.",
 };
+export function withArtifactPointers<T extends { name: string; description: string }>(tools: T[]): T[] {
+  return tools.map((tool) => Object.hasOwn(ARTIFACT_POINTERS, tool.name) ? { ...tool, description: tool.description + ARTIFACT_POINTERS[tool.name] } : tool);
+}
 export const DATA_SHOW_ARTIFACT_POINTER = " A chart or dashboard the person will keep, share or come back to goes in create_artifact instead; data_show is for a quick look.";
 
 const ARTIFACT_ID = { type: "string", pattern: "^a[a-z0-9]{21}$" };

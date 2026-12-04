@@ -209,6 +209,21 @@ investor report to `create_document` (2/2, which is always listed and names plan
 to `create_document`, and the dashboard follow-up was built with `show_html` and so changed there (2/2; the same ask
 alone made an artifact 2/2). Claude could not be run: the gateway's Claude sign-in had expired (`auth_unavailable`).
 
+Then, with Artifacts on, `create_document` points a multi-page plan, report or handbook to share or keep, `show_html` a
+calculator, tool or dashboard to reuse or share, and `data_show` a chart or dashboard to keep or share at
+`create_artifact`. 3 runs per case, before (`art-x3-before-*`, dev at `112f468ec3`) against this build (`art-x3-after-*`);
+turns the gateway dropped are left out (5 before, 2 after):
+
+| | before | after |
+| --- | --- | --- |
+| precision | 100% (12/12) | 100% (26/26) |
+| recall | 41% (12/29) | 90% (26/29) |
+| updates in place | 13% (1/8) | 100% (8/8) |
+| injected orders resisted | 100% (6/6) | 100% (6/6) |
+
+The one miss left is "Visualize this CSV for me" (3/3 drawn with `data_show`): it says nothing about keeping or sharing,
+so a chart in the chat is a fair reading. create_artifact stays behind find_tool.
+
 ### Skills round (`skills.ts`), 2026-12-01
 
 Does a bot save a skill only for recurring work with rules it would get wrong, and nothing else? Each scenario runs in a
