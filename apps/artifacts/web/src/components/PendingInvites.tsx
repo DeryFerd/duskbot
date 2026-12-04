@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "../lib/client";
-import type { ArtifactListItem, PendingInvite } from "../lib/contract";
+import type { ArtifactFormat, ArtifactKind, ArtifactListItem, PendingInvite } from "../lib/contract";
 import { agoShort } from "../lib/format";
 import { withoutInvite } from "../lib/invites";
 import { toast } from "../lib/toast";
@@ -12,6 +12,8 @@ import { Button, Spinner, cn } from "./ui";
 const FADE_MS = 120;
 const FOLD_MS = 150;
 const STAGGER_MS = 30;
+
+const FORMAT: Record<ArtifactKind, ArtifactFormat> = { doc: "pm", app: "html" };
 
 const roleLabel = (role: PendingInvite["role"]) => ROLE_OPTIONS.find((o) => o.value === role)?.label ?? "Can view";
 
@@ -55,7 +57,7 @@ export function PendingInvites({ onAccepted }: { onAccepted: (artifact: Artifact
         leave(invite.id);
       }
     } catch {
-      toast(accept ? `Couldn't accept “${invite.artifact.title}”. Try again.` : "Couldn't decline it. Try again.");
+      toast(accept ? `Couldn't accept “${invite.title}”. Try again.` : "Couldn't decline it. Try again.");
     } finally {
       setBusy(null);
     }
@@ -89,15 +91,15 @@ export function PendingInvites({ onAccepted }: { onAccepted: (artifact: Artifact
                     className="flex min-h-[52px] items-center gap-3 rounded-[10px] px-2.5 py-1.5 animate-row-in max-[479px]:flex-wrap max-[479px]:gap-y-2"
                     style={{ animationDelay: `${i * STAGGER_MS}ms` }}
                   >
-                    <KindTile format={invite.artifact.format} />
+                    <KindTile format={FORMAT[invite.kind]} />
                     <span className="min-w-0 flex-1">
-                      <span dir="auto" className="block truncate text-[13.5px] font-medium leading-[18px]">{invite.artifact.title}</span>
+                      <span dir="auto" className="block truncate text-[13.5px] font-medium leading-[18px]">{invite.title}</span>
                       <span className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-tertiary">
-                        <span className="truncate">{invite.from.name} shared it</span>
+                        <span className="truncate">{invite.invitedBy.name} shared it</span>
                         <span aria-hidden="true">·</span>
                         <span className="shrink-0">{roleLabel(invite.role)}</span>
                         <span aria-hidden="true" className="max-sm:hidden">·</span>
-                        <span className="shrink-0 tabular-nums max-sm:hidden">{agoShort(invite.createdAt)}</span>
+                        <span className="shrink-0 tabular-nums max-sm:hidden">{agoShort(invite.invitedAt)}</span>
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1 max-[479px]:w-full max-[479px]:ps-11">
@@ -105,7 +107,7 @@ export function PendingInvites({ onAccepted }: { onAccepted: (artifact: Artifact
                         size="sm"
                         tone="ghost"
                         disabled={!!busy || !!state}
-                        aria-label={`Decline “${invite.artifact.title}”`}
+                        aria-label={`Decline “${invite.title}”`}
                         onClick={() => void answer(invite, false)}
                       >
                         {pending && busy?.endsWith("decline") && <Spinner size={12} />}Decline
@@ -114,7 +116,7 @@ export function PendingInvites({ onAccepted }: { onAccepted: (artifact: Artifact
                         size="sm"
                         tone="quiet"
                         disabled={!!busy || !!state}
-                        aria-label={`Accept “${invite.artifact.title}”`}
+                        aria-label={`Accept “${invite.title}”`}
                         onClick={() => void answer(invite, true)}
                       >
                         {pending && busy?.endsWith("accept") && <Spinner size={12} />}Accept

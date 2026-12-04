@@ -41,10 +41,7 @@ export function route(template: string, params: Record<string, string | number>)
 export interface ArtifactWithContent { artifact: ArtifactMeta; version: ArtifactVersionMeta; content: string; viewer?: ArtifactViewer }
 export interface SaveResult { artifact: ArtifactMeta; version: ArtifactVersionMeta }
 
-/** Invites that wait for consent. The service doesn't answer these yet, so only the mock switches them on. */
-export const INVITE_ROUTES = { list: "/v1/invites", accept: "/v1/invites/:id/accept", decline: "/v1/invites/:id/decline" } as const;
-
-export function createApi(transport: Transport, opts: { invites?: boolean } = {}) {
+export function createApi(transport: Transport) {
   let csrf = "";
   const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
     const headers = method === "GET" || !csrf ? undefined : { "x-dusk-art-csrf": csrf };
@@ -90,10 +87,10 @@ export function createApi(transport: Transport, opts: { invites?: boolean } = {}
     /** Counts a non-owner view; only the owner ever sees the count. */
     view: (id: string) => call<{ ok: true }>("POST", route(ARTIFACT_ROUTES.view, { id })),
     liveToken: (id: string) => call<{ token: string; expiresAt: number }>("POST", route(ARTIFACT_ROUTES.liveToken, { id }), {}),
-    pending: async (): Promise<{ invites: PendingInvite[] }> =>
-      opts.invites ? call<{ invites: PendingInvite[] }>("GET", INVITE_ROUTES.list) : { invites: [] },
-    acceptInvite: (id: string) => call<{ artifact: ArtifactListItem }>("POST", route(INVITE_ROUTES.accept, { id })),
-    declineInvite: (id: string) => call<{ ok: true }>("POST", route(INVITE_ROUTES.decline, { id })),
+    /** Offers that wait for this person's answer; an invite's `id` is its artifact's. */
+    pending: () => call<{ invites: PendingInvite[] }>("GET", ARTIFACT_ROUTES.invites),
+    acceptInvite: (id: string) => call<{ artifact: ArtifactListItem }>("POST", route(ARTIFACT_ROUTES.inviteAccept, { id }), {}),
+    declineInvite: (id: string) => call<{ ok: true }>("POST", route(ARTIFACT_ROUTES.inviteDecline, { id }), {}),
     exportUrl: (id: string, as: "md" | "docx" | "html", n?: number) =>
       `${route(ARTIFACT_ROUTES.exportFile, { id })}?as=${as}${n ? `&n=${n}` : ""}`,
   };

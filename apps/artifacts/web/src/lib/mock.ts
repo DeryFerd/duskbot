@@ -202,10 +202,10 @@ const seed = (): Stored[] => params.get("empty") ? [] : [
 ];
 
 let store = seed();
-let invites: Array<PendingInvite & { content: string }> = params.has("pending") ? [
-  { id: "inv_seeds", artifact: { id: id("seedorder"), title: "Seed order for spring", kind: "doc", format: "pm" }, from: { name: "Maya Rossi" }, role: "editor", createdAt: now - 40 * MIN,
+let invites: Array<PendingInvite & { format: ArtifactMeta["format"]; content: string }> = params.has("pending") ? [
+  { id: id("seedorder"), title: "Seed order for spring", kind: "doc", format: "pm", owner: { name: "Maya Rossi" }, invitedBy: { name: "Maya Rossi" }, role: "editor", invitedAt: now - 40 * MIN,
     content: "# Seed order for spring\n\n- Chard, two packets\n- Bush beans, 500 g\n- Marigolds for the borders\n" },
-  { id: "inv_tally", artifact: { id: id("standtally"), title: "Farm stand tally", kind: "app", format: "html" }, from: { name: "Priya Raman" }, role: "viewer", createdAt: now - 60 * 7 * MIN,
+  { id: id("standtally"), title: "Farm stand tally", kind: "app", format: "html", owner: { name: "Priya Raman" }, invitedBy: { name: "Priya Raman" }, role: "viewer", invitedAt: now - 60 * 7 * MIN,
     content: "<!doctype html><html><body style=\"font:15px system-ui;margin:40px\"><h1 style=\"font-weight:500\">Farm stand tally</h1><p>Saturday: 46 bunches, $212</p></body></html>" },
 ] : [];
 let conflictArmed = params.has("conflict");
@@ -246,14 +246,16 @@ export const mockTransport: Transport = async (method, rawPath, body) => {
     return ok({ account: viewer === "owner" ? ME : { id: "u_x", name: "Alex", email: "alex@example.test" }, csrf: "mock-csrf",
       shareGate: params.has("gate") ? { until: Date.now() + 14 * 60 * MIN } : null });
   }
-  if (parts[0] === "invites") {
-    if (method === "GET" && !parts[1]) return ok({ invites: invites.map(({ content: _c, ...i }) => i) });
+  if (parts[0] === "artifact-invites") {
+    return method === "GET" ? ok({ invites: invites.map(({ content: _c, format: _f, ...i }) => i) }) : fail(404, "not_found");
+  }
+  if (parts[0] === "artifacts" && parts[2] === "invite" && method === "POST") {
     const at = invites.find((i) => i.id === parts[1]);
-    if (!at || method !== "POST") return fail(404, "not_found");
+    if (!at) return fail(404, "not_found");
     invites = invites.filter((i) => i !== at);
-    if (parts[2] === "decline") return ok({ ok: true });
-    const joined = make({ id: at.artifact.id, title: at.artifact.title, kind: at.artifact.kind, format: at.artifact.format }, at.content, {
-      head: 3, ago: 0, by: at.from, createdBy: { kind: "person" }, level: "invited", owner: { id: `u_${at.from.name.toLowerCase().replace(/\W/g, "")}`, name: at.from.name },
+    if (parts[3] === "decline") return ok({ ok: true });
+    const joined = make({ id: at.id, title: at.title, kind: at.kind, format: at.format }, at.content, {
+      head: 3, ago: 0, by: at.invitedBy, createdBy: { kind: "person" }, level: "invited", owner: { id: `u_${at.owner.name.toLowerCase().replace(/\W/g, "")}`, name: at.owner.name },
     });
     joined.meta = { ...joined.meta, role: at.role };
     store = [joined, ...store];

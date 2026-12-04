@@ -2,7 +2,7 @@
 export {
   ARTIFACT_ID, ARTIFACT_LIMITS, ARTIFACT_ROUTES,
   type ArtifactFormat, type ArtifactKind, type ArtifactMeta, type ArtifactState, type ArtifactVersionMeta, type Role, type ShareLevel,
-  type ArtifactInviteResult, type ArtifactLookupResult, type ArtifactSignupInviteResult,
+  type ArtifactInviteResult, type ArtifactLookupResult, type ArtifactPendingInvite as PendingInvite, type ArtifactSignupInviteResult,
 } from "../../../../../shared/artifacts";
 import type { ArtifactMeta, Role } from "../../../../../shared/artifacts";
 
@@ -26,12 +26,3 @@ export interface Account { id: string; name: string; email: string; avatarUrl?: 
 export interface MeResponse { account: Account | null; csrf?: string; shareGate?: { until: number | null } | null; admin?: boolean }
 
 export type ListTab = "all" | "mine" | "shared" | "bots";
-
-/** An invite to someone else's artifact that waits for this person to accept or decline it. */
-export interface PendingInvite {
-  id: string;
-  artifact: { id: string; title: string; kind: ArtifactMeta["kind"]; format: ArtifactMeta["format"] };
-  from: { name: string };
-  role: MemberRole;
-  createdAt: number;
-}

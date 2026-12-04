@@ -4,7 +4,7 @@ import { createApi, type Transport } from "./api";
 import type { ArtifactListItem, PendingInvite } from "./contract";
 import { joinAccepted, withoutInvite } from "./invites";
 
-const invite = (id: string): PendingInvite => ({ id, artifact: { id: `a_${id}`, title: id, kind: "doc", format: "pm" }, from: { name: "Maya" }, role: "viewer", createdAt: 1 });
+const invite = (id: string): PendingInvite => ({ id, title: id, kind: "doc", role: "viewer", owner: { name: "Maya" }, invitedBy: { name: "Maya" }, invitedAt: 1 });
 const item = (id: string) => ({ id, title: id }) as ArtifactListItem;
 
 describe("pending invites", () => {
@@ -18,19 +18,22 @@ describe("pending invites", () => {
     expect(joinAccepted(null, item("z")).map((a) => a.id)).toEqual(["z"]);
   });
 
-  it("asks the service nothing until the invites route exists", async () => {
+  it("lists, accepts and declines on the shared routes, sending the csrf header on both answers", async () => {
     const calls: string[] = [];
-    const transport: Transport = async (method, path) => { calls.push(`${method} ${path}`); return { status: 404, data: { error: "not_found" } }; };
+    const sent: Array<Record<string, string> | undefined> = [];
+    const transport: Transport = async (method, path, _body, headers) => {
+      calls.push(`${method} ${path}`);
+      sent.push(headers);
+      if (path === "/v1/me") return { status: 200, data: { account: null, csrf: "tok" } };
+      if (path === "/v1/artifact-invites") return { status: 200, data: { invites: [invite("a")] } };
+      return { status: 200, data: path.endsWith("/decline") ? { ok: true } : { artifact: item("a") } };
+    };
     const api = createApi(transport);
-    expect(await api.pending()).toEqual({ invites: [] });
-    expect(calls).toEqual([]);
-  });
-
-  it("goes through the transport when invites are switched on", async () => {
-    const calls: string[] = [];
-    const transport: Transport = async (method, path) => { calls.push(`${method} ${path}`); return { status: 200, data: { invites: [invite("a")] } }; };
-    const api = createApi(transport, { invites: true });
+    await api.me();
     expect((await api.pending()).invites.map((i) => i.id)).toEqual(["a"]);
-    expect(calls).toEqual(["GET /v1/invites"]);
+    expect((await api.acceptInvite("a")).artifact.id).toBe("a");
+    expect(await api.declineInvite("b")).toEqual({ ok: true });
+    expect(calls).toEqual(["GET /v1/me", "GET /v1/artifact-invites", "POST /v1/artifacts/a/invite/accept", "POST /v1/artifacts/b/invite/decline"]);
+    expect(sent.slice(2).map((h) => h?.["x-dusk-art-csrf"])).toEqual(["tok", "tok"]);
   });
 });
