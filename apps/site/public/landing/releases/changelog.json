@@ -2,6 +2,73 @@
   "v": 1,
   "releases": [
     {
+      "version": "0.2.42",
+      "date": "2026-12-04",
+      "title": "One main chat, smarter routines, and artifacts",
+      "items": [
+        {
+          "text": "Everything a bot does on its own, routines and follow-ups included, now happens in your starred main chat. Use /new when you want another chat.",
+          "area": "all",
+          "kind": "better",
+          "icon": "chat"
+        },
+        {
+          "text": "A routine learns from the chat: tell the bot a link or a fix once and the next run uses it.",
+          "area": "all",
+          "kind": "better",
+          "icon": "check"
+        },
+        {
+          "text": "One job is one routine. A bot updates the routine it already has instead of adding more, and clears out finished, broken or duplicate ones by itself.",
+          "area": "all",
+          "kind": "better",
+          "icon": "check"
+        },
+        {
+          "text": "A key or token you give for a routine goes to your Vault, and the routine names it instead of showing it.",
+          "area": "all",
+          "kind": "better",
+          "icon": "key"
+        },
+        {
+          "text": "After a run fails, the next one is told why and tries another way instead of repeating it.",
+          "area": "all",
+          "kind": "better",
+          "icon": "check"
+        },
+        {
+          "text": "Bots can change your other bots and app settings for you when you ask, and they decide small things themselves instead of asking. They still ask before deleting, spending or messaging other people.",
+          "area": "all",
+          "kind": "new",
+          "icon": "bolt"
+        },
+        {
+          "text": "Bots can install skills on your other bots, and a skill folder dropped into a bot's folder shows up in its Skills tab.",
+          "area": "all",
+          "kind": "new",
+          "icon": "spark"
+        },
+        {
+          "text": "Artifacts: for a big piece of work, like a calculator, dashboard or a plan to share, a bot makes an artifact you can open, edit and share by link. Short answers stay in the chat.",
+          "area": "all",
+          "kind": "new",
+          "icon": "file"
+        },
+        {
+          "text": "The model menu and the Backup row always show the model that is actually answering.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "spark"
+        },
+        {
+          "text": "An update to your dusk cloud is no longer undone because one of your routines could not finish its own job.",
+          "area": "server",
+          "kind": "fixed",
+          "icon": "check"
+        }
+      ]
+    },
+    {
       "version": "0.2.41",
       "date": "2026-12-04",
       "title": "Tidier routines, Mac notifications, and fixes",
