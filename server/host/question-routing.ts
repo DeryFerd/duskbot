@@ -10,7 +10,7 @@ import { peerDeliveryReceipt, type PeerDeliveryReceipt } from "../peer-delivery.
 import { escapeNotes } from "../peer-provenance.ts";
 import { AUTHORITY } from "../provenance-label.ts";
 import { composeAddition } from "../runtime/envelope.ts";
-import { personOnly, withDefault } from "../runtime/questions.ts";
+import { asksThePerson, personOnly, withDefault } from "../runtime/questions.ts";
 import type { Answerer } from "../runtime/types.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
@@ -38,6 +38,10 @@ export interface QuestionRoutingDeps {
   steer(threadId: string, text: string): Promise<boolean>;
   /** Work the sender's conversation carries may reach this thread: confined work reaches only what is confined already. */
   mayReach(fromThreadId: string, toThreadId: string): boolean;
+  /** The bot's owner drove this turn (owner-control.ts), so a choice the bot can make is its own to make. */
+  ownerDriven(botId: string, threadId: string): boolean;
+  /** The request a turn in `threadId` runs for; a second question in the same request reaches the person. */
+  request(threadId: string): string | undefined;
 }
 
 const ENDED: ReadonlySet<HandoffView["status"]> = new Set(["completed", "failed", "cancelled"]);
@@ -59,9 +63,22 @@ export function createQuestionRouting(deps: QuestionRoutingDeps) {
   function notAsked(input: { botId: string; threadId: string; level: ApprovalMode; question: string }): string | undefined {
     if (input.level !== "full" || personOnly(input.question)) return undefined;
     const node = deps.active().find((n) => n.threadId === input.threadId && n.botId === input.botId && n.status === "running" && n.parentId !== undefined);
+    if (!node) return ownersChoice(input);
     const requester = node?.parentId ? deps.node(node.parentId) : undefined;
     if (!node || !requester || node.origin?.kind === "outside" || deps.keptPrivate(node, requester)) return undefined;
     return `Not asked: at this level nobody is interrupted. Take the sensible default yourself, carry on, and say in one plain line what you chose. If you truly cannot choose, end your turn with NEEDS INPUT:, the question and Default: your pick, and @${store.bot(requester.botId)?.name ?? "your requester"} decides.`;
+  }
+
+  const decided = new Map<string, string>();
+  /** At Full access, in a turn the owner drove, the first question of a request that is a choice the bot can make
+   * (no deletion, money, send or anything only the person has) is answered with this: decide, carry on, say what. */
+  function ownersChoice(input: { botId: string; threadId: string; question: string }): string | undefined {
+    const request = deps.request(input.threadId);
+    if (!request || asksThePerson(input.question) || !deps.ownerDriven(input.botId, input.threadId)) return undefined;
+    if (decided.get(input.threadId) === request) return undefined;
+    if (decided.size > 1_000) decided.clear();
+    decided.set(input.threadId, request);
+    return "Not asked: the person wants you to decide choices like this yourself. Pick what best fits their request, what they said before and your memory, carry on, and say in one plain line what you chose so they can change it. Ask again only for something only they know that you cannot look up.";
   }
 
   const signInsOnly = (node: HandoffView): boolean => {

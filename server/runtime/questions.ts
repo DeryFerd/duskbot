@@ -25,6 +25,21 @@ export function personOnly(question: string): boolean {
   return PERSON_ONLY.test(question);
 }
 
+// What stays the person's call even at Full access, however a bot words it: a deletion or anything that cannot be undone,
+// money, and words that go out to other people. English and German stems.
+const CONSEQUENTIAL = new RegExp([
+  "delet", "remov", "eras", "wip(?:e|ing)", "destroy", "purg", "drop\\b", "uninstall", "overwrit", "reset", "discard", "revok",
+  "cancel", "unsubscrib", "close (?:the |your |their |my )?account", "permanent", "irreversib", "undone", "force[- ]push",
+  "spend", "cost", "charg", "subscri", "billing", "invoice", "order\\b", "book(?:ing)?\\b", "upgrade", "refund", "transfer", "money",
+  "send", "sent\\b", "post\\b", "posting", "publish", "tweet", "email", "e-mail", "mail (?:it|them|this)", "repl(?:y|ies) to", "messag", "invit", "share",
+  "announc", "notify", "go live", "l(?:ö|oe)sch", "entfern", "kündig", "endgültig", "senden", "schick", "veröffentlich", "kosten", "bestell",
+].map((stem) => `\\b${stem}`).join("|"), "iu");
+
+/** Whether a question is still the person's at Full access: what only they can give, or a deletion, money or a send. */
+export function asksThePerson(question: string): boolean {
+  return personOnly(question) || CONSEQUENTIAL.test(question);
+}
+
 /** A NEEDS INPUT question split from the default its asker named after it (`Default: …`), when it named one. */
 export function withDefault(question: string): { question: string; default?: string } {
   const named = /^([\s\S]*?)\s*\bDefault:\s*(\S[^\r\n]*)/i.exec(question);

@@ -1,7 +1,7 @@
 {
   "default": {
-    "bytes": 78000,
-    "sha256": "5707f6458d55ca3237932597fa30944761ded557ac8bbd44254831f212336d3e",
+    "bytes": 78568,
+    "sha256": "0e8b4c901cb3f0bde887219dc68fd403e9b634b6290b9784308f85ed5923ac6d",
     "tools": [
       "set_status",
       "send_message",
@@ -43,6 +43,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -62,8 +63,8 @@
     ]
   },
   "voice": {
-    "bytes": 78778,
-    "sha256": "bc7fcf339a2e67fc25db4427e9ab4cd22cb5ef711907e3a50e98639e612e153d",
+    "bytes": 79346,
+    "sha256": "c64d3c9b23fe78530e4824e14a8629e898ca82e70736cbede977843d2d1c25ba",
     "tools": [
       "set_status",
       "send_message",
@@ -106,6 +107,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -125,8 +127,8 @@
     ]
   },
   "skills": {
-    "bytes": 81236,
-    "sha256": "5c443b77874011b7c1aad701d6371f4297da4e2d91e39dcec3502e1e85bf6f09",
+    "bytes": 81804,
+    "sha256": "efb452e873fdcfb25f18393b70579a3f049f610719bfaca2c81f7716acb5433b",
     "tools": [
       "set_status",
       "send_message",
@@ -168,6 +170,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -189,8 +192,8 @@
     ]
   },
   "skills+voice": {
-    "bytes": 82014,
-    "sha256": "d769ffe94081fd85370197f66f19c8e8240674a06a64ee837108df387659717b",
+    "bytes": 82582,
+    "sha256": "6481e5d0e2065954708a53ce4aeee159aea80b5c3a8784e63759e891cde4e713",
     "tools": [
       "set_status",
       "send_message",
@@ -233,6 +236,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -254,8 +258,8 @@
     ]
   },
   "non-chief": {
-    "bytes": 69719,
-    "sha256": "8d57b3c279fcffe7a2024bff78fbbbf9ae7828bcd7b6a703bda45aff091060a3",
+    "bytes": 70287,
+    "sha256": "3c908f4a7ccf16d5f45ba5e9e62bd3b541da81796732b2996f98cebe1c207071",
     "tools": [
       "set_status",
       "send_message",
@@ -293,6 +297,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -311,8 +316,8 @@
     ]
   },
   "voice+non-chief": {
-    "bytes": 70497,
-    "sha256": "dfcfa715bc83e30eb1ba0bb1fcccd5ae57282602cd9e6c218e99f6e47fd72b86",
+    "bytes": 71065,
+    "sha256": "74f61a200cf25cf795711274b26aa2761f6d1b520a80317769087efb82166eef",
     "tools": [
       "set_status",
       "send_message",
@@ -351,6 +356,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -369,8 +375,8 @@
     ]
   },
   "skills+non-chief": {
-    "bytes": 72955,
-    "sha256": "7e8e465cc7b3e97aa148ea6e1e9f5ad1f974a3dc85646a3d792ab8d65a106c8c",
+    "bytes": 73523,
+    "sha256": "c10b339ffb11de9117d25a4196ad35ab6ef597fb65f09a6023912fa44c4deb4d",
     "tools": [
       "set_status",
       "send_message",
@@ -408,6 +414,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -428,8 +435,8 @@
     ]
   },
   "skills+voice+non-chief": {
-    "bytes": 73733,
-    "sha256": "6ff26ac8f09416b51be689ee57ab86e5f7651a345b68106b55d4e471daa203dd",
+    "bytes": 74301,
+    "sha256": "061bb147e13126cb603b7dde8d8c136544a2dc06578289bf9874f82b86b218b1",
     "tools": [
       "set_status",
       "send_message",
@@ -468,6 +475,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -488,8 +496,8 @@
     ]
   },
   "skills+voice+cloud-home": {
-    "bytes": 80990,
-    "sha256": "e9fd9b7f84763b69d32156d1dcd00fb3bab4da9f47f3a5826ec1b27ac83bd051",
+    "bytes": 81558,
+    "sha256": "99fefb3cd19d8cfad84114c59b873e8d8a890c49b1ff0d9b49756ce35a604711",
     "tools": [
       "set_status",
       "send_message",
@@ -531,6 +539,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -552,8 +561,8 @@
     ]
   },
   "skills+voice+non-chief+cloud-home": {
-    "bytes": 72709,
-    "sha256": "aab771da736426ec5620b11ba56240a3d52070face81a9766d27b094e4da1f55",
+    "bytes": 73277,
+    "sha256": "c123cc591762db4528e167bad6da4dbb1a91b1c23540d0ecd18406950826104c",
     "tools": [
       "set_status",
       "send_message",
@@ -591,6 +600,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -611,8 +621,8 @@
     ]
   },
   "skills+voice+x": {
-    "bytes": 88672,
-    "sha256": "e8fd3d57b5af0500f66a6f5171117813e7ae10f1d8f3a28233e0c308052b681c",
+    "bytes": 89240,
+    "sha256": "463bd506896ce0ffdc674ef8e3877eebf2db19210bbe9b39a0da1a9caf56fed3",
     "tools": [
       "set_status",
       "send_message",
@@ -663,6 +673,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -684,8 +695,8 @@
     ]
   },
   "skills+voice+x+team": {
-    "bytes": 89088,
-    "sha256": "090b07139b0276dcb4fe1e3d9c6eeb3d624df196b49f577562f29d27b86a277a",
+    "bytes": 89656,
+    "sha256": "570ed2cd47ad32a0d4cc6de95a8d3266679a0286b5e9313735088101efd80d5d",
     "tools": [
       "set_status",
       "send_message",
@@ -736,6 +747,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -758,8 +770,8 @@
     ]
   },
   "skills+skill-reader": {
-    "bytes": 81652,
-    "sha256": "a035fcb7d8d58d2c23bf9e2d015847e88fe5f5f085142db2d3ed9c9553cbb9ff",
+    "bytes": 82220,
+    "sha256": "78aa2bb29d35f89a6b347eee28830f75717bcc3ffbcda73e60eedca160989f66",
     "tools": [
       "set_status",
       "send_message",
@@ -801,6 +813,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -823,8 +836,8 @@
     ]
   },
   "default+legacy-switches": {
-    "bytes": 78000,
-    "sha256": "5707f6458d55ca3237932597fa30944761ded557ac8bbd44254831f212336d3e",
+    "bytes": 78568,
+    "sha256": "0e8b4c901cb3f0bde887219dc68fd403e9b634b6290b9784308f85ed5923ac6d",
     "tools": [
       "set_status",
       "send_message",
@@ -866,6 +879,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -885,8 +899,8 @@
     ]
   },
   "default+dusk": {
-    "bytes": 78651,
-    "sha256": "9d5f11a1300b81b843af3a9bf1ad1581e2cc5448374bec1b7c866dcf0b8e1469",
+    "bytes": 79219,
+    "sha256": "4f7f8c12b190721a05c1f7949504f0cd5822d3996d7e495e388bbabe28384f9b",
     "tools": [
       "set_status",
       "send_message",
@@ -928,6 +942,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -949,8 +964,8 @@
     ]
   },
   "skills+voice+dusk": {
-    "bytes": 82665,
-    "sha256": "8317dddaf9e5d77856185d41459184ec5477e13db10528e23c99d043e66dc20c",
+    "bytes": 83233,
+    "sha256": "f5fd3e101cf96ee9b8f57cd869efcc965c07fb4a1e2410e285d4245063774c8c",
     "tools": [
       "set_status",
       "send_message",
@@ -993,6 +1008,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",
@@ -1016,8 +1032,8 @@
     ]
   },
   "default+no-computer-pick": {
-    "bytes": 76605,
-    "sha256": "6bd216c71404edd092ad3c708603b70210c8b4c5e7c1f842c688e1a2640cf2db",
+    "bytes": 77173,
+    "sha256": "0867ba9c9239c016325239a3c7d795fd84e0e9be513f22d0ee70897e41c1e352",
     "tools": [
       "set_status",
       "send_message",
@@ -1058,6 +1074,7 @@
       "message_person",
       "report_bug",
       "app_settings",
+      "manage_dusk",
       "connect_ai_key",
       "chat_app_bots",
       "memory_update",

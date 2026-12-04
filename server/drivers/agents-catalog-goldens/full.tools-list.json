@@ -1597,6 +1597,32 @@
       }
     },
     {
+      "name": "manage_dusk",
+      "description": "Change dusk itself for the person: any of their bots' setup (model, backups, memory, voice, instructions) or the app's settings. get first. Applies at once; say what changed. Permissions, sharing, computers and keys stay theirs.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "get",
+              "set_bot",
+              "set_app"
+            ]
+          },
+          "bot": {
+            "type": "string",
+            "description": "A bot's id or name; omit for yourself."
+          },
+          "changes": {
+            "type": "object",
+            "description": "Setting names from get, to new values."
+          }
+        }
+      }
+    },
+    {
       "name": "connect_ai_key",
       "description": "An AI provider key (MiniMax, OpenAI...) the person pasted here: connect it. dusk bot reads it from their message; never copy it, ask again or send them to Settings or the Vault.",
       "inputSchema": {

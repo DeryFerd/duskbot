@@ -10,7 +10,7 @@ const FUCHS = bot("fuchs", "Fuchs", { chiefOfStaff: true });
 const DACHS = bot("dachs", "Dachs");
 const OTTER = bot("otter", "Otter");
 
-function world(options: { live?: string[]; privateTo?: string; steers?: boolean; takesAnswers?: boolean; unattended?: string[]; confined?: string[] } = {}) {
+function world(options: { live?: string[]; privateTo?: string; steers?: boolean; takesAnswers?: boolean; unattended?: string[]; confined?: string[]; ownerDriven?: string[]; request?: string } = {}) {
   const threads = new Map<string, Message[]>();
   let ids = 0;
   const rows = (threadId: string) => threads.get(threadId) ?? [];
@@ -67,6 +67,8 @@ function world(options: { live?: string[]; privateTo?: string; steers?: boolean;
     keptPrivate: (child, requester) => child.threadId === options.privateTo && requester.threadId !== options.privateTo,
     steer: async (threadId, text) => { if (options.steers === false) return false; steered.push({ threadId, text }); return true; },
     mayReach: (fromThreadId, toThreadId) => !(options.confined ?? []).includes(fromThreadId) || (options.confined ?? []).includes(toThreadId),
+    ownerDriven: (_botId, threadId) => (options.ownerDriven ?? []).includes(threadId),
+    request: () => options.request ?? "line-1",
   };
   return { routing: createQuestionRouting(deps), store, rows, node, nodes, answeredNodes, answeredLive, settled, steered };
 }
@@ -93,6 +95,29 @@ describe("at Full access a question asked with an ask tool", () => {
     const theirs = world({ privateTo: "work" });
     theirs.node({ status: "running", origin: { kind: "user", request: "Sort my inbox" } });
     expect(theirs.routing.notAsked({ botId: "dachs", threadId: "work", level: "full", question: "CSV or Excel?" })).toBeUndefined();
+  });
+});
+
+describe("at Full access, in a turn the owner drove in their own chat", () => {
+  const DECIDE = "Not asked: the person wants you to decide choices like this yourself. Pick what best fits their request, what they said before and your memory, carry on, and say in one plain line what you chose so they can change it. Ask again only for something only they know that you cannot look up.";
+
+  it("answers the first reversible choice of a request with decide-and-carry-on, and lets a second ask through", () => {
+    const w = world({ ownerDriven: ["chat"] });
+    expect(w.routing.notAsked({ botId: "dachs", threadId: "chat", level: "full", question: "Table or bullet points for the summary?" })).toBe(DECIDE);
+    expect(w.routing.notAsked({ botId: "dachs", threadId: "chat", level: "full", question: "Which week do you mean, this or next?" })).toBeUndefined();
+    const next = world({ ownerDriven: ["chat"], request: "line-2" });
+    expect(next.routing.notAsked({ botId: "dachs", threadId: "chat", level: "full", question: "Formal or casual tone?" })).toBe(DECIDE);
+  });
+
+  it("still asks before deleting, spending, sending or anything only the person has, and below Full access or when the owner did not drive it", () => {
+    const w = world({ ownerDriven: ["chat"] });
+    for (const question of ["Delete the 40 old drafts?", "This can't be undone. Go ahead?", "Upgrade to the paid plan?", "Send this reply to Anna?",
+      "Post it to the team channel?", "Should I sign in to your bank?", "Which of your Gmail accounts should I use?", "Soll ich die alten Dateien löschen?"]) {
+      expect(w.routing.notAsked({ botId: "dachs", threadId: "chat", level: "full", question }), question).toBeUndefined();
+    }
+    expect(w.routing.notAsked({ botId: "dachs", threadId: "chat", level: "ask", question: "Table or bullets?" })).toBeUndefined();
+    expect(w.routing.notAsked({ botId: "dachs", threadId: "chat", level: "auto", question: "Table or bullets?" })).toBeUndefined();
+    expect(world().routing.notAsked({ botId: "dachs", threadId: "chat", level: "full", question: "Table or bullets?" })).toBeUndefined();
   });
 });
 
