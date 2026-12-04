@@ -472,6 +472,26 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect((await browser.call("GET", "/v1/me")).body.account).toBeNull();
   });
 
+  it("ends an artifacts session at its re-check once the dusk bot sign-in it came from signed out, and only that one", async () => {
+    const profile = { id: "acct_web", email: "web@qa.dusk.test", name: "Web", createdAt: Date.now() - 3 * DAY, plan: "free" as const };
+    f.accounts.set("acct_web", profile);
+    const signIn = async (code: string, session: string) => {
+      const browser = client(f);
+      const start = await browser.call("GET", "/auth/sign-in");
+      f.codes.set(code, { ...profile, session });
+      await browser.call("GET", `/auth/callback?code=${code}&state=${new URL(String(start.headers.location)).searchParams.get("state")}`);
+      expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
+      return browser;
+    };
+    const laptop = await signIn("e".repeat(43), "ses_laptop"), phone = await signIn("g".repeat(43), "ses_phone");
+    f.signedOut.add("ses_laptop");
+    expect((await laptop.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
+    f.clock.now += 11 * 60_000;
+    expect((await laptop.call("GET", "/v1/me")).body.account).toBeNull();
+    expect((await phone.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
+    expect((await f.repo.getAccount("acct_web"))?.deletedAt ?? null).toBeNull();
+  });
+
   it("keeps the session when the account service is away during a re-check", async () => {
     const browser = client(f);
     f.codes.set("d".repeat(43), { id: "acct_web", email: "web@qa.dusk.test", name: "Web", createdAt: 0, plan: "free" });

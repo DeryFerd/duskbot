@@ -61,7 +61,7 @@ export function createSessions(options: { repo: ArtifactsRepo; secret: string; s
       const token = randomBytes(32).toString("base64url");
       const at = new Date(now());
       const session: SessionRecord = { _id: `ses_${randomBytes(12).toString("base64url")}`, tokenHash: sha256(token), accountId: profile.id, createdAt: at, checkedAt: at,
-        expiresAt: new Date(at.getTime() + SESSION_DAYS * 86_400_000) };
+        expiresAt: new Date(at.getTime() + SESSION_DAYS * 86_400_000), accountSession: profile.session ?? null };
       await repo.insertSession(session);
       appendCookie(res, `${names.session}=${token}; ${flags}; Max-Age=${SESSION_DAYS * 86_400}`);
       return { csrf: csrfFor(session) };
@@ -75,8 +75,10 @@ export function createSessions(options: { repo: ArtifactsRepo; secret: string; s
       if (!account || account.deletedAt) { await repo.deleteSession(session._id); return null; }
       if (options.accounts && now() - session.checkedAt.getTime() > RECHECK_MS) {
         try {
-          const fresh = await options.accounts.account(session.accountId);
+          const fresh = await options.accounts.account(session.accountId, session.accountSession ?? undefined);
           if (!fresh) { await repo.deleteSessionsOf(session.accountId); return null; }
+          // security: signing out of dusk bot ends the artifacts session made from that sign-in, by this re-check
+          if (fresh.signedOut) { await repo.deleteSession(session._id); return null; }
           await remember(fresh);
           await repo.touchSession(session._id, new Date(now()));
           account = accountRecord(fresh, new Date(now()));

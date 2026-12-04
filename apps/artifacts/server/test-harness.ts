@@ -43,6 +43,8 @@ export interface Fixture {
   /** while true, the account service is unreachable */
   accountsDown: { value: boolean };
   codes: Map<string, AccountProfile>;
+  /** the dusk bot web sign-ins that have signed out */
+  signedOut: Set<string>;
   /** the sign-up invites the account service was asked to send */
   invites: Array<{ email: string; from: string; title: string; artifactId: string }>;
   /** the in-process live documents service, when started with `live` */
@@ -64,10 +66,15 @@ export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record
   const accounts = new Map<string, AccountProfile | null>();
   const codes = new Map<string, AccountProfile>();
   const accountsDown = { value: false };
+  const signedOut = new Set<string>();
   const invites: Fixture["invites"] = [];
   const client: AccountClient = {
     async redeem(code) { const found = codes.get(code) ?? null; codes.delete(code); return found; },
-    async account(id) { if (accountsDown.value) throw new Error("account service unreachable"); return accounts.has(id) ? accounts.get(id)! : null; },
+    async account(id, session) {
+      if (accountsDown.value) throw new Error("account service unreachable");
+      const found = accounts.get(id) ?? null;
+      return found && session && signedOut.has(session) ? { ...found, signedOut: true } : found;
+    },
     async findByEmail(email) { if (accountsDown.value) throw new Error("account service unreachable"); return [...accounts.values()].find(item => item?.email === email) ?? null; },
     async sendInvite(input) {
       if (accountsDown.value) throw new Error("account service unreachable");
@@ -86,7 +93,7 @@ export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record
   if (live) server.on("upgrade", (req, socket, head) => { if (!live.handleUpgrade(req, socket, head)) socket.destroy(); });
   await new Promise<void>(done => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { url, repo, config, app: app!, live, keys, clock, closed, purged, mail, accounts, accountsDown, codes, invites, async close() { await live?.destroy(); server.closeAllConnections(); await new Promise(done => server.close(done)); } };
+  return { url, repo, config, app: app!, live, keys, clock, closed, purged, mail, accounts, accountsDown, codes, signedOut, invites, async close() { await live?.destroy(); server.closeAllConnections(); await new Promise(done => server.close(done)); } };
 }
 
 export interface Answer { status: number; headers: Record<string, string | string[] | undefined>; body: any; raw: Buffer }

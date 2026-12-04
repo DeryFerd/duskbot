@@ -71,6 +71,8 @@ export function createArtifactsLink(options: {
   inviteMail?(message: ArtifactsInviteMail): void;
   /** "paid" raises the account's artifacts limits. */
   plan?(accountId: string): "paid" | "free";
+  /** whether the account's web sign-in `sessionId` is still signed in; an artifacts session made from it ends with it */
+  sessionLive?(sessionId: string, accountId: string): boolean;
   now?: () => number; random?: (size: number) => Buffer; fetch?: typeof fetch;
   log?: (line: string) => void;
   /** false: no retry timer (tests call retryDue). */
@@ -79,7 +81,7 @@ export function createArtifactsLink(options: {
   const now = options.now ?? Date.now, random = options.random ?? randomBytes, http = options.fetch ?? fetch, log = options.log ?? console.warn;
   let retrying = false;
   const outbox = createJsonStore(join(options.dataDir, "artifacts-link.json"), () => ({ deletions: [] as DeletionNotice[] }), validOutbox);
-  const codes = new Map<string, { accountId: string; state: string; expiresAt: number }>(), nonces = new Map<string, number>(), mailed = new Map<string, number[]>();
+  const codes = new Map<string, { accountId: string; state: string; session: string | null; expiresAt: number }>(), nonces = new Map<string, number>(), mailed = new Map<string, number[]>();
 
   const cleanup = () => {
     const at = now();
@@ -128,25 +130,31 @@ export function createArtifactsLink(options: {
       nonces.set(nonceKey, now() + 2 * HOME_SKEW_MS);
       return issue(cloud.accountId, `cloud:${cloud.id}`);
     },
-    /** The single-use code a signed-in browser carries back to the artifacts service, bound to its `state`. */
-    mintCode(accountId: string, state: string): string | null {
+    /** The single-use code a signed-in browser carries back to the artifacts service, bound to its `state` and to the web
+     * sign-in (`session`) it was minted in. */
+    mintCode(accountId: string, state: string, session: string | null = null): string | null {
       cleanup();
       if (codes.size >= MAX_CODES) return null;
       const code = random(32).toString("base64url");
-      codes.set(digest(code), { accountId, state, expiresAt: now() + HANDOFF_CODE_TTL_MS });
+      codes.set(digest(code), { accountId, state, session, expiresAt: now() + HANDOFF_CODE_TTL_MS });
       return code;
     },
-    redeem(secret: string, code: unknown, state: unknown): ReturnType<typeof profile> | "forbidden" {
+    /** The code's account, with the web sign-in it came from as `session`, which the artifacts service asks about again. */
+    redeem(secret: string, code: unknown, state: unknown): (NonNullable<ReturnType<typeof profile>> & { session?: string }) | null | "forbidden" {
       if (!sameSecret(secret, options.internalSecret)) return "forbidden";
       cleanup();
       if (typeof code !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(code)) return null;
       const key = digest(code), grant = codes.get(key);
       codes.delete(key);
       if (!grant || typeof state !== "string" || state !== grant.state) return null;
-      return profile(grant.accountId);
+      const found = profile(grant.accountId);
+      return found && grant.session ? { ...found, session: grant.session } : found;
     },
-    lookup(secret: string, accountId: string): ReturnType<typeof profile> | "forbidden" {
-      return sameSecret(secret, options.internalSecret) ? profile(accountId) : "forbidden";
+    /** The account now; asked with the web sign-in an artifacts session came from, `signedOut` once that sign-in ended. */
+    lookup(secret: string, accountId: string, session?: string | null): (NonNullable<ReturnType<typeof profile>> & { signedOut?: true }) | null | "forbidden" {
+      if (!sameSecret(secret, options.internalSecret)) return "forbidden";
+      const found = profile(accountId);
+      return found && session && options.sessionLive && !options.sessionLive(session, accountId) ? { ...found, signedOut: true } : found;
     },
     /** Whether an address belongs to a dusk bot account. Security: this tells who has an account, so only the internal
      * secret's holder may ask, and the artifacts service asks only for an artifact's owner or editors, rate-limited.

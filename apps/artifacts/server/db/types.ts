@@ -54,7 +54,8 @@ export interface VersionRecord {
   createdAt: Date;
 }
 
-export interface SessionRecord { _id: string; tokenHash: string; accountId: string; createdAt: Date; checkedAt: Date; expiresAt: Date }
+/** `accountSession`: the dusk bot web sign-in this session was made from; it ends when that sign-in does */
+export interface SessionRecord { _id: string; tokenHash: string; accountId: string; createdAt: Date; checkedAt: Date; expiresAt: Date; accountSession?: string | null }
 
 /** what this service knows of an account, from the account service at sign-in and every re-check */
 export interface AccountRecord {
