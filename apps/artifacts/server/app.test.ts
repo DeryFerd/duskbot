@@ -653,4 +653,17 @@ describe("the served shell", () => {
       }
     } finally { await f.close(); }
   });
+
+  it("answers a path with a broken percent escape with not found, never a server error", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "artifacts-shell-"));
+    writeFileSync(join(dir, "index.html"), "<!doctype html><div id=\"root\"></div>");
+    const f = await startFixture({ staticDir: dir });
+    try {
+      for (const path of ["/assets/%E0%A4%A.js", "/%", "/a/%zz"]) {
+        const answer = await client(f).call("GET", path);
+        expect(answer.status, path).toBeLessThan(500);
+        expect(answer.status, path).toBe(404);
+      }
+    } finally { await f.close(); }
+  });
 });

@@ -134,7 +134,9 @@ export function createArtifactsApp(options: AppOptions) {
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
     if (!staticRoot || (req.method !== "GET" && req.method !== "HEAD")) return false;
-    let target = normalize(join(staticRoot, decodeURIComponent(path)));
+    let decoded: string;
+    try { decoded = decodeURIComponent(path); } catch { return false; }
+    let target = normalize(join(staticRoot, decoded));
     if (target !== staticRoot && !target.startsWith(staticRoot + sep)) return false;
     let info = await stat(target).catch(() => null);
     if (!info?.isFile()) {
