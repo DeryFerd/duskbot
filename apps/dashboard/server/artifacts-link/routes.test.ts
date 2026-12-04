@@ -141,15 +141,16 @@ describe("artifacts link: web sign-in handoff", () => {
     const res = await f.go(`/v1/artifacts/handoff?state=${state}&next=/`, { headers: { cookie: "signed=in" } });
     const code = new URL(res.headers.get("location")!).searchParams.get("code")!;
     const redeemed = await f.go("/v1/internal/artifacts/redeem", { method: "POST", headers: { authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ code, state }) });
-    expect((await redeemed.json()).account).toMatchObject({ id: "acct-1", session: "ses_web" });
+    const accountOf = async (answer: Response) => ((await answer.json()) as { account: Record<string, unknown> }).account;
+    expect(await accountOf(redeemed)).toMatchObject({ id: "acct-1", session: "ses_web" });
     const ask = async (query: string, auth = SECRET) => f.go(`/v1/internal/artifacts/accounts/acct-1${query}`, { headers: { authorization: `Bearer ${auth}` } });
-    expect((await (await ask("?session=ses_web")).json()).account).not.toHaveProperty("signedOut");
-    expect((await (await ask("")).json()).account).not.toHaveProperty("signedOut");
+    expect(await accountOf(await ask("?session=ses_web"))).not.toHaveProperty("signedOut");
+    expect(await accountOf(await ask(""))).not.toHaveProperty("signedOut");
     f.liveSessions.delete("acct-1:ses_web");
-    expect((await (await ask("?session=ses_web")).json()).account).toMatchObject({ id: "acct-1", signedOut: true });
+    expect(await accountOf(await ask("?session=ses_web"))).toMatchObject({ id: "acct-1", signedOut: true });
     // another account's live sign-in id says nothing about this one
     f.liveSessions.add("acct-2:ses_web");
-    expect((await (await ask("?session=ses_web")).json()).account.signedOut).toBe(true);
+    expect((await accountOf(await ask("?session=ses_web"))).signedOut).toBe(true);
     expect((await ask("?session=ses_web", "wrong")).status).toBe(401);
   });
 
