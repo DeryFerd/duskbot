@@ -64,10 +64,9 @@ test("a restarted server gets the held token again while it is still good", asyn
   assert.equal(f.sent.length, 2);
 });
 
-test("Artifacts are off unless DUSK_ARTIFACTS is 1", () => {
-  assert.equal(artifactsEnabled({}), false);
+test("Artifacts are on unless DUSK_ARTIFACTS is 0", () => {
+  assert.equal(artifactsEnabled({}), true);
   assert.equal(artifactsEnabled({ DUSK_ARTIFACTS: "0" }), false);
-  assert.equal(artifactsEnabled({ DUSK_ARTIFACTS: "true" }), false);
   assert.equal(artifactsEnabled({ DUSK_ARTIFACTS: "1" }), true);
 });
 

@@ -12,6 +12,8 @@ import type { DocStore, DocVersionSink, LiveDocRepo, LiveGrant, LiveNote, LivePe
 /** One byte above this on a single socket message closes it; a whole document is never sent in one update this big. */
 export const LIVE_MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 export const PRESENCE_MAX_BYTES = 2048;
+/** Security: the presence entries one connection may hold; an editor has one, so a socket cannot flood a room with fake carets */
+export const PRESENCE_MAX_CLIENTS = 4;
 const PEER_COLORS = ["#E5484D", "#F76B15", "#D6A100", "#30A46C", "#12A594", "#0090FF", "#6E56CF", "#D6409F"];
 
 export interface LiveContext {
@@ -110,9 +112,11 @@ export function createLive(opts: LiveOptions): Live {
         for (const other of document.connections.keys()) if (other !== connection && (other.context as LiveContext | undefined)?.clients.has(id)) return true;
         return false;
       };
+      for (const id of removedClients) if (!ctx.clients.has(id)) removedClients.delete(id);
+      for (const id of removedClients) if (!states.has(id)) ctx.clients.delete(id);
       for (const [id, state] of states) {
         if (!ctx.clients.has(id)) {
-          if (ownedElsewhere(id)) {
+          if (ownedElsewhere(id) || ctx.clients.size >= PRESENCE_MAX_CLIENTS) {
             states.delete(id);
             continue;
           }
@@ -121,7 +125,6 @@ export function createLive(opts: LiveOptions): Live {
         state.user = ctx.user;
         if (JSON.stringify(state).length > PRESENCE_MAX_BYTES) throw new Error("presence too large");
       }
-      for (const id of removedClients) if (!ctx.clients.has(id)) removedClients.delete(id);
     },
   };
 

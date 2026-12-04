@@ -7,10 +7,12 @@ import { ARTIFACT_TOKEN } from "../../shared/artifacts.ts";
 
 export const ARTIFACTS_TOKEN_PATH = "/api/cloud/artifacts/token";
 export const ARTIFACTS_DESKTOP_PATH = "/api/cloud/desktop/services/artifacts";
-/** "1" turns Artifacts on: the bot tools and their prompt line, the harness routes and the apps' pane and card. Unset, a
- * release shows and does none of it. The desktop's main process reads the same name for its token sync and opener. */
+/** Artifacts are on unless this is "0": the bot tools and their prompt line, the harness routes and the apps' pane and
+ * card. The desktop's main process reads the same name for its token sync and opener. */
 export const ARTIFACTS_ENV = "DUSK_ARTIFACTS";
-export const artifactsEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => env[ARTIFACTS_ENV] === "1";
+export const artifactsEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => env[ARTIFACTS_ENV] !== "0";
+/** How long a Cloud home trusts the account service's "artifacts are off" before asking again. */
+export const HOME_NOT_OFFERED_MS = 15 * 60_000;
 // `*.localhost` is loopback by RFC 6761; the artifacts service runs on artifacts.localhost in development
 const loopback = (hostname: string) => ["127.0.0.1", "localhost", "[::1]"].includes(hostname) || hostname.endsWith(".localhost");
 
@@ -59,6 +61,12 @@ export function artifactTokenExpiry(token: string): number | null {
 
 let desktop: { url: string; token: string; expiresAt: number } | null = null;
 let desktopNotOffered = false;
+let homeNotOfferedAt: number | null = null;
+
+/** A Cloud home's token request answered whether the account service offers artifacts. */
+export function noteHomeOffered(offered: boolean, now = Date.now()): void {
+  homeNotOfferedAt = offered ? null : now;
+}
 
 /** `{ type: "duskbot:included-artifacts", access: { url, token } | null, offered?: false }` from the desktop's main
  * process. True when it was one (then applied), false for any other message; a malformed one throws and changes nothing. */
@@ -78,8 +86,15 @@ export function applyIncludedArtifactsMessage(message: unknown): boolean {
   return true;
 }
 
-export function artifactsNotOffered(home: unknown): boolean {
-  return !home && !desktop && desktopNotOffered;
+export function artifactsNotOffered(home: unknown, now = Date.now()): boolean {
+  if (home) return homeNotOfferedAt !== null && now - homeNotOfferedAt < HOME_NOT_OFFERED_MS;
+  return !desktop && desktopNotOffered;
+}
+
+/** Artifacts are switched on here and the account service has not said it offers none: the bot gets the tools and the
+ * apps show the pane and card. Signed out still counts as on, so the tool can tell the person to sign in. */
+export function artifactsAvailable(home: unknown, env: NodeJS.ProcessEnv = process.env): boolean {
+  return artifactsEnabled(env) && !artifactsNotOffered(home);
 }
 
 /** A Cloud home's own credential, else a signed-in desktop's; null when this server is signed in to no dusk account. */

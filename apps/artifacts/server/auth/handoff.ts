@@ -28,7 +28,7 @@ export function startHandoff(input: { next: unknown; accountUrl: string; stateCo
   return { location: location.href, cookie };
 }
 
-export type HandoffCheck = { ok: true; code: string; next: string } | { ok: false; reason: "no_state" | "state_mismatch" | "no_code" };
+export type HandoffCheck = { ok: true; code: string; state: string; next: string } | { ok: false; reason: "no_state" | "state_mismatch" | "no_code" };
 
 /** Step three: the callback's state must be the one this browser was given. */
 export function checkCallback(req: IncomingMessage, query: URLSearchParams, stateCookie: string): HandoffCheck {
@@ -41,7 +41,7 @@ export function checkCallback(req: IncomingMessage, query: URLSearchParams, stat
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(code)) return { ok: false, reason: "no_code" };
   let next = "/";
   try { next = safeNext(Buffer.from(nextB64 ?? "", "base64url").toString("utf8")); } catch { next = "/"; }
-  return { ok: true, code, next };
+  return { ok: true, code, state: saved, next };
 }
 
 export const clearStateCookie = (stateCookie: string, secure: boolean) => `${stateCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;

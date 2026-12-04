@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { extname, join, normalize, resolve, sep } from "node:path";
-import { clientIp, rateIp } from "../../dashboard/server/client-ip.ts";
+import { clientIp, networkIp, rateIp } from "../../dashboard/server/client-ip.ts";
 import type { ObjectStore } from "../../dashboard/server/pages/object-store.ts";
 import { adminRoutes } from "./admin/routes.ts";
 import { artifactRoutes } from "./artifacts/routes.ts";
@@ -57,7 +57,7 @@ export function createArtifactsApp(options: AppOptions) {
   const { config, repo } = options;
   const log = options.log ?? (line => console.warn(line));
   const now = options.now ?? Date.now;
-  const limiter = options.limiter ?? createLimiter(now);
+  const limiter = options.limiter ?? createLimiter(now, (id, windowEndsAt) => repo.hitRate(id, windowEndsAt), log);
   const sessions = createSessions({ repo, secret: config.sessionSecret, secure: config.publicUrl.startsWith("https:"), accounts: options.accounts, now, log });
   const liveTokens = createLiveTokens(config.sessionSecret, now);
   const service = createArtifactService({ repo, objects: options.objects, docs: options.docs({ cutDocVersion: (id, version) => service.cutDocVersion(id, version) }), limiter, publicUrl: config.publicUrl, secret: config.sessionSecret,
@@ -85,11 +85,13 @@ export function createArtifactsApp(options: AppOptions) {
   const usercontentMeta = `${config.usercontentMode} ${config.usercontentOrigin}`.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   function context(req: IncomingMessage, res: ServerResponse, url: URL): Ctx {
-    const ipHash = createHmac("sha256", config.sessionSecret).update(`ip:${rateIp(clientIp(req, config.trustProxy))}`).digest("base64url").slice(0, 22);
+    const ip = clientIp(req, config.trustProxy);
+    const ipHash = createHmac("sha256", config.sessionSecret).update(`ip:${rateIp(ip)}`).digest("base64url").slice(0, 22);
+    const networkHash = createHmac("sha256", config.sessionSecret).update(`net:${networkIp(ip)}`).digest("base64url").slice(0, 22);
     let signed: Promise<SignedIn | null> | null = null;
     let parsed: Promise<Record<string, unknown>> | null = null;
-    const personOf = (found: SignedIn): Viewer => ({ accountId: found.account._id, email: found.account.email, kind: "person", ipHash, account: found.account });
-    const anon: Viewer = { accountId: null, email: null, kind: "anon", ipHash };
+    const personOf = (found: SignedIn): Viewer => ({ accountId: found.account._id, email: found.account.email, kind: "person", ipHash, networkHash, account: found.account });
+    const anon: Viewer = { accountId: null, email: null, kind: "anon", ipHash, networkHash };
     const sameOrigin = () => {
       if (req.headers.origin !== config.publicUrl) fail(403, "forbidden", "Request is not allowed.");
       // a body must be JSON; a bodiless POST (restore, view) is covered by the Origin check and, signed in, the CSRF header
@@ -123,7 +125,7 @@ export function createArtifactsApp(options: AppOptions) {
           const body = await ctx.body(BOT_BODY_PREVIEW);
           if (typeof body.botName === "string") botName = body.botName.replace(/\s+/g, " ").trim().slice(0, 60) || undefined;
         }
-        return { accountId: check.payload.sub, email: account?.email || null, kind: "bot", ipHash, account, ...(botName ? { botName } : {}) };
+        return { accountId: check.payload.sub, email: account?.email || null, kind: "bot", ipHash, networkHash, account, ...(botName ? { botName } : {}) };
       },
       body: (maxBytes = 64 * 1024) => (parsed ??= Number(req.headers["content-length"] ?? 0) > 0 || req.headers["transfer-encoding"] !== undefined ? readJson(req, maxBytes) : Promise.resolve({})),
     };
@@ -132,7 +134,9 @@ export function createArtifactsApp(options: AppOptions) {
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
     if (!staticRoot || (req.method !== "GET" && req.method !== "HEAD")) return false;
-    let target = normalize(join(staticRoot, decodeURIComponent(path)));
+    let decoded: string;
+    try { decoded = decodeURIComponent(path); } catch { return false; }
+    let target = normalize(join(staticRoot, decoded));
     if (target !== staticRoot && !target.startsWith(staticRoot + sep)) return false;
     let info = await stat(target).catch(() => null);
     if (!info?.isFile()) {

@@ -5,6 +5,18 @@ component) or a `doc` (a rich document several people edit live). They edit them
 (private, invited, anyone with the link, public) and open them from a card in chat. Code: `apps/artifacts`. Contract:
 `shared/artifacts.ts` and `shared/artifacts-bridge.ts`.
 
+## Switch and stages
+
+- Artifacts are on in every build; `DUSK_ARTIFACTS=0` on the harness (or the desktop app, whose server inherits it) is
+  the off switch: no bot tools, no prompt line, no `/api/artifacts`, no pane or card.
+- Which service a build uses follows the account it signs in to: an app on `preview.dusk.bot` (`DUSK_CLOUD_STAGING=1`)
+  gets the preview service from that account service's `DUSK_ARTIFACTS_URL`, a release on `dusk.bot` gets
+  `artifacts.dusk.bot`. Nothing in the app names a host.
+- An account service without the three `DUSK_ARTIFACTS_*` names answers 404, and the apps then hide Artifacts (the
+  desktop is told `offered: false`; a Cloud home asks at start and every 15 minutes after a 404). So production stays
+  hidden, with no failing tool and no error card, until its account service gets those names, which must come after
+  `artifacts.dusk.bot` answers.
+
 ## Architecture
 
 ```
@@ -35,8 +47,8 @@ Each one has a test; a change that breaks one is a security bug.
    `allow-downloads` or `allow-modals`.
 2. No token enters a frame. The parent holds the session cookie, the CSRF value and the live token; the shim holds only
    its MessagePort; the artifact holds nothing. `dusk_ar_` tokens live only in the harness process.
-3. The shim only talks to an allowlisted parent (`artifacts.dusk.bot`, `artifacts-preview.dusk.bot`, plus
-   `DUSK_ARTIFACTS_PARENT_ORIGINS`), posts with an exact `targetOrigin`, never `*`, and checks `event.source` and a
+3. The shim only talks to an allowlisted parent (`artifacts.dusk.bot`, plus `DUSK_ARTIFACTS_PARENT_ORIGINS`, which
+   names the preview shell), posts with an exact `targetOrigin`, never `*`, and checks `event.source` and a
    128-bit nonce. Its response carries `frame-ancestors` with the same list. One exception runs the other way: in
    opaque mode the shim's origin is opaque, so the parent can only hand it the MessagePort with `targetOrigin` `"*"`
    (`bridge-host.ts`); the nonce in that message and the shim's own parent check are what hold. `site` mode posts to
@@ -59,6 +71,16 @@ Each one has a test; a change that breaks one is a security bug.
 7. The artifacts service never writes an account database: `check-env.mjs` refuses `MONGODB_DB=dusk` or `dusk_prod`.
 8. Every artifact response sends `x-robots-tag: noindex, nofollow, noarchive`; the user-content robots.txt is
    `Disallow: /`.
+
+9. Sharing waits for consent. An invite to an account is pending until that person accepts it
+   (`GET /v1/artifact-invites`, `POST /v1/artifacts/:id/invite/accept` or `/decline`, cookie and CSRF, never a bot
+   token); only accepted members have a role, appear in lists or reach a bot.
+10. A bot works on its own account's artifacts. Its list holds only those; it writes another's only when the person's
+   latest message names that artifact (`personNamed`, set by the harness, refused otherwise with `not_owner`); and
+   anything not private to the account reaches the model as an `[UNTRUSTED ARTIFACT CONTENT]` block, labelled with its
+   owner, with forged markers defused (`server/records-block.ts`).
+11. Anyone below editor (a link or public viewer, a viewer or commenter) reads one version: the pinned one, or the
+   latest. No history, no older version and no `?n=` export.
 
 Known open risks:
 
@@ -97,13 +119,22 @@ DRY_RUN=1 deploy/artifacts/deploy.sh production    # build and check the env fil
   `ARTIFACTS_DOMAIN` and `USERCONTENT_DOMAIN` override them; a bare label becomes `<label>.apps.siddz.com`.
 - The artifacts list and editor live inside the Mac and phone apps; `artifacts.dusk.bot` is the engine they load and
   the page a shared link opens.
+- Preview today: `~/.config/duskbot/artifacts-preview.env` and `usercontent-preview.env` (0600), passed as `ENV_FILE`
+  and `USERCONTENT_ENV_FILE`, because the main checkout's `deploy/env.mjs` still refuses `[artifacts]`. The preview
+  account service's three names are in dusk.env's `[preview]` section (`DUSK_ARTIFACTS_URL_PREVIEW` and so on).
 - Env: the `[artifacts]` section of `~/.config/duskbot/dusk.env`, names in `deploy/artifacts/production.env.example`.
   A name ending `_PREVIEW` or `_PRODUCTION` goes to that stage only, and a leading `ARTIFACTS_` is dropped, so
   `ARTIFACTS_MONGODB_URI_PREVIEW` reaches preview as `MONGODB_URI`. An older `deploy/env.mjs` refuses a dusk.env with
   an unknown section, so add `[artifacts]` only once every checkout that deploys (main included) has this env.mjs;
   until then pass `ENV_FILE` and `USERCONTENT_ENV_FILE` (0600 files).
 - `check-env.mjs` stops a deploy whose `DUSK_ARTIFACTS_PUBLIC_URL` or `DUSK_ARTIFACTS_USERCONTENT_ORIGIN` is not the
-  host being deployed, and `check-strip-types.mjs` stops one that Node could not load.
+  host being deployed, a shell other than `artifacts.dusk.bot` that is not in `DUSK_ARTIFACTS_PARENT_ORIGINS`, an
+  artifacts service without its account URL, verify keys or 32+ character secrets, and a production one without the R2
+  store; `check-strip-types.mjs` stops one that Node could not load.
+- Order: deploy the artifacts apps before the account service whenever the sign-in code redeem changes (the account
+  service refuses a redeem without `state`, which an older artifacts service does not send).
+- The account service upload is ~100 MB, which an `ssh -L` tunnel drops (EPIPE); the artifacts apps are smaller but
+  carry the same checkout. Retry, or deploy from the Oracle box.
 - From a network that blocks the VPS, tunnel the deploy API: `ssh -fN -L 14545:127.0.0.1:4545 contabo` and
   `DEPLOY_URL=http://127.0.0.1:14545`.
 - The account service needs `DUSK_ARTIFACTS_URL`, `DUSK_ARTIFACTS_INTERNAL_SECRET` and `DUSK_ARTIFACTS_SIGNING_KEY`
@@ -132,7 +163,9 @@ DRY_RUN=1 deploy/artifacts/deploy.sh production    # build and check the env fil
    `DUSK_BACKUP_PATHS` and `dusk_artifacts dusk_artifacts_preview` to `DUSK_BACKUP_MONGO_DBS` in
    `/etc/dusk-backup/dusk.env` (`deploy/account/backup.env.example`), then run
    `systemctl start dusk-backup@dusk.service` and check its log for both databases. A path that does not exist yet
-   fails the run, so add the folders only after the first start.
+   fails the run, so add the folders only after the first start, and a database only once it holds a collection
+   (preview is in since 2026-12-04; production's `/var/lib/dusk-artifacts` and `dusk_artifacts` go in after its first
+   artifact).
 6. Logs: deployd writes `/root/autorunner/logs/dusk-artifacts*.log` and `dusk-usercontent*.log`, which the existing
    `/etc/logrotate.d/dusk` glob (`deploy/account/logrotate.conf`) already rotates.
 
