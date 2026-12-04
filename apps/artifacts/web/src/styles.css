@@ -51,6 +51,7 @@
   /* the in-place change numbers: a label rolls in 220ms, old content leaves in 120ms, a pop overshoots on the small part only */
   --dur-roll: 220ms; /* taste-ok: label roll from the motion table (10px in 220ms) */
   --dur-leave: 120ms; /* taste-ok: old content out 0.09 to 0.16s before the new comes in */
+  --dur-wait: 60ms; /* taste-ok: new content waits 0.06 to 0.14s for the old to leave */
   --ease-pop: cubic-bezier(0.24, 1.34, 0.38, 1); /* taste-ok: the small-pop fallback curve for a part that can swell */
 }
 

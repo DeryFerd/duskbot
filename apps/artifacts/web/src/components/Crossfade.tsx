@@ -28,7 +28,7 @@ export function Crossfade({ k, pending, children, className }: { k: string; pend
       data-crossfade={leaving ? "leaving" : "shown"}
       className={cn(
         "transition-opacity ease-(--ease-out-soft)",
-        leaving ? "opacity-0 duration-(--dur-leave)" : cn("opacity-100 duration-(--dur-roll)", arrived.current && "delay-[60ms]"),
+        leaving ? "opacity-0 duration-(--dur-leave)" : cn("opacity-100 duration-(--dur-roll)", arrived.current && "delay-(--dur-wait)"),
         className,
       )}
     >
