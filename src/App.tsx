@@ -59,6 +59,7 @@ import { CloudIntent } from "@/components/CloudIntent";
 import { cloudIntentDue, cloudIntentShown, useCloudIntent } from "@/lib/cloud-intent";
 import { AddVpsHost } from "@/components/vps-link/AddVpsHost";
 import { CloudMoveHost } from "@/components/bot-panel/CloudMoveHost";
+import { ComputerLingerHost } from "@/components/bot-panel/computer-linger";
 import { WelcomeKeeper } from "@/components/cloud-welcome/WelcomeKeeper";
 import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud-welcome";
 import { engineReady } from "@/components/EngineLibrary";
@@ -397,6 +398,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       <SignInSheetHost />
       <FeedbackHost />
       <CloudMoveHost />
+      <ComputerLingerHost />
       <CloudMoveOffer cloudHome={state.config?.cloudHome === true} />
       <AnimatePresence>
         {state.shortcutsOpen && (
