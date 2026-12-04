@@ -244,9 +244,8 @@ const CSS = String.raw`
 .de-notice h2 { font: 500 17px/24px var(--de-sans); margin: 0 0 6px; }
 .de-notice p { font: 400 14px/20px var(--de-sans); color: var(--de-ink-2); margin: 0 0 16px; }
 .de-primary {
-  height: 36px; padding: 0 14px; border: 0; border-radius: 10px; cursor: pointer; color: #fff; font: 500 14px/20px var(--de-sans);
-  background: linear-gradient(180deg, color-mix(in oklab, var(--de-accent) 88%, white), var(--de-accent));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 0 0 1px var(--de-accent), 0 1px 2px rgb(0 0 0 / 0.08);
+  height: 36px; padding: 0 16px; border: 0; border-radius: 999px; cursor: pointer; color: var(--de-ground); font: 500 14px/20px var(--de-sans);
+  background: var(--de-ink);
   transition: filter var(--de-quick) var(--de-ease), scale var(--de-press) var(--de-ease);
 }
 @media (hover: hover) { .de-primary:hover { filter: brightness(1.06); } }
