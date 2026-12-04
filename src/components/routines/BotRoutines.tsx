@@ -163,7 +163,7 @@ export function BotRoutines({ bot, defaultRunOn, label = true }: { bot: Bot; def
             onEdit={(on) => setEditing(on ? automation.id : null)}
           />
         ))}
-        {followUps.map((item) => <FollowUpRow key={`${item.kind}:${item.id}`} item={item} onCancel={() => cancelFollowUp(item)} />)}
+        {followUps.map((item) => <FollowUpRow key={`${item.kind}:${item.id}`} item={item} color={bot.color} onCancel={() => cancelFollowUp(item)} />)}
         {add}
       </Card>
       {phonePush}
@@ -172,7 +172,7 @@ export function BotRoutines({ bot, defaultRunOn, label = true }: { bot: Bot; def
 }
 
 /** A follow-up the bot set itself: its name, when it fires, and Cancel. */
-function FollowUpRow({ item, onCancel }: { item: FollowUp; onCancel: () => Promise<void> }) {
+function FollowUpRow({ item, color, onCancel }: { item: FollowUp; color: Bot["color"]; onCancel: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hint = upperFirst(item.at !== undefined ? nextWhen(item.at) : t("botPanel.followUp.until", { when: nextWhen(item.kind === "wait" ? item.until : item.at) }));
@@ -185,7 +185,7 @@ function FollowUpRow({ item, onCancel }: { item: FollowUp; onCancel: () => Promi
     <div data-panel-follow-up={item.id} className="rounded-lg">
       <div className={rowCls}>
         <RowText title={<span className="block truncate">{item.name}</span>} hint={<span className="block truncate">{hint}</span>} />
-        <button type="button" className={buttonCls} disabled={busy} aria-label={t("botPanel.followUp.cancel", { name: item.name })} onClick={cancel}>{t("common.cancel")}</button>
+        <BotSwitch color={color} checked={!busy} disabled={busy} aria-label={t("botPanel.followUp.cancel", { name: item.name })} onClick={cancel} />
       </div>
       {error && <p role="alert" className="m-0 px-2 pb-1.5 text-[12px] leading-4 text-danger">{error}</p>}
     </div>
@@ -253,16 +253,14 @@ function AutomationRow({ bot, automation, routine, open, editing, phone, onOpen,
             hint={<span className={cn("block truncate", status.state === "needs-you" && "text-warning")}>{hint}</span>}
           />
         </button>
-        {!done && (
-          <BotSwitch
-            color={bot.color}
-            checked={automation.enabled}
-            aria-label={t(automation.enabled ? "botPanel.routine.pause" : "botPanel.routine.resume", { name, schedule: lowerFirst(when) })}
-            disabled={actions.busy === `toggle:${automation.id}`}
-            onClick={() => void actions.toggle(automation)}
-            className="relative z-[1]"
-          />
-        )}
+        <BotSwitch
+          color={bot.color}
+          checked={automation.enabled}
+          aria-label={t(automation.enabled ? "botPanel.routine.pause" : "botPanel.routine.resume", { name, schedule: lowerFirst(when) })}
+          disabled={actions.busy === `toggle:${automation.id}`}
+          onClick={() => (done ? actions.setError(t("automations.reason.done")) : void actions.toggle(automation))}
+          className="relative z-[1]"
+        />
       </div>
       {!open && actions.error && <p role="alert" className="m-0 px-2 pb-1.5 text-[12px] leading-4 text-danger">{actions.error}</p>}
       {!phone && (

@@ -224,13 +224,23 @@ describe("a bot's routines in its panel", () => {
     expect(row("routine-1").querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("offers no switch for a one-time routine that already happened and still shows its unseen miss", () => {
+  it("keeps the switch, off, on a one-time routine that already happened and still shows its unseen miss", () => {
     fixture.state.routines = [{ ...routine, enabled: false, nextRunAt: null, schedule: { type: "once", at: now - 60_000 } }];
     fixture.state.routineRuns = [{ id: "run-m", routineId: "routine-1", routineName: "Morning summary", target: "bot", botId: "bot-a", runOn: "maus", scheduledFor: now - 60_000, status: "missed", manual: false, createdAt: now - 60_000 }];
     mount();
-    expect(row("routine-1").querySelector("[role=switch]")).toBeNull();
+    expect(row("routine-1").querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("false");
     open("routine-1");
     expect(sheet().textContent).toContain("Its time has passed. Edit it to pick a new time.");
+  });
+
+  it("says its time has passed, without asking the server, when the switch of a one-time routine that already happened is turned on", async () => {
+    fixture.state.routines = [{ ...routine, enabled: false, nextRunAt: null, schedule: { type: "once", at: now - 60_000 } }];
+    fixture.state.routineRuns = [{ id: "run-m", routineId: "routine-1", routineName: "Morning summary", target: "bot", botId: "bot-a", runOn: "maus", scheduledFor: now - 60_000, status: "missed", manual: false, createdAt: now - 60_000 }];
+    mount();
+    flushSync(() => row("routine-1").querySelector<HTMLButtonElement>("[role=switch]")!.click());
+    expect(row("routine-1").querySelector("[role=alert]")!.textContent).toBe("Its time has passed. Edit it to pick a new time.");
+    await vi.waitFor(() => expect(row("routine-1").querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("false"));
+    expect(writes()).toEqual([]);
   });
 
   it("lists the bot's other automations too: a webhook copies its address, an app event runs through its own routes", async () => {
@@ -388,8 +398,9 @@ describe("what a bot set to happen later on its own", () => {
     expect(followUp("wait-b")).toBeNull();
     expect(followUp("other-bot")).toBeNull();
     expect([...container.querySelectorAll("[data-panel-follow-up]")].map((el) => el.getAttribute("data-panel-follow-up"))).toEqual(["wait-1", "run-again"]);
+    expect(followUp("wait-1")!.querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("true");
     flushSync(() => followUp("wait-1")!.querySelector<HTMLButtonElement>('button[aria-label="Cancel Likes on the launch post"]')!.click());
-    flushSync(() => followUp("run-again")!.querySelector<HTMLButtonElement>("button")!.click());
+    flushSync(() => followUp("run-again")!.querySelector<HTMLButtonElement>("[role=switch]")!.click());
     await settle();
     expect(writes()).toEqual([["/api/waits/wait-1/cancel", "POST", undefined], ["/api/routine-runs/run-again/cancel", "POST", undefined]]);
   });
