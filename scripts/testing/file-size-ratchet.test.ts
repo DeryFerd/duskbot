@@ -19,10 +19,10 @@ const LINES: Record<string, number> = {
   "server/store.ts": 2348,
   "src/components/Sidebar.tsx": 1446,
   "server/drivers/claude.ts": 2101,
-  "server/routines.ts": 1568,
+  "server/routines.ts": 1565,
   "src/components/ComputerPanel.tsx": 1692,
   "server/config.ts": 1272,
-  "src/components/ChatView.tsx": 1530,
+  "src/components/ChatView.tsx": 1519,
   "server/routine-requests.ts": 1469,
   "src/components/GroupView.tsx": 1182,
   "server/skills.ts": 1385,
@@ -41,7 +41,7 @@ const LINES: Record<string, number> = {
   // Raised again on 2026-11-16 to get the main gate green for release 0.2.13 while agents are still editing these
   // files: the numbers in this block are the sizes then plus a small margin, and the four files below joined the list
   // (browser-live, the viewers core, message-db and setup-import arrived over 1,000 lines). Same rules: never grow.
-  "server/index.ts": 16900,
+  "server/index.ts": 16899,
   "electron/main.mjs": 3800,
   "src/state/store.tsx": 3450,
   "server/drivers/codex.ts": 1820,
