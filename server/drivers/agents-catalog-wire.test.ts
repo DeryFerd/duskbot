@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { waitForExit } from "../testing/cleanup.ts";
+import { ARTIFACT_POINTERS } from "./agents-artifact-tools.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -201,7 +202,10 @@ describe("agents proxy tools/list golden", () => {
         if (profile.env.DUSK_CLOUD_HOME === "1" && tool.name === "select_computer") continue;
         if (profile.env.DUSK_CHIEF_OF_STAFF === "0" && CHIEF_TARGET_TOOLS.includes(tool.name)) continue;
         if (profile.env.DUSK_DEFAULT_BOT === "1" && DUSK_TOOLS.includes(tool.name)) continue;
-        expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(full.get(tool.name));
+        // the full golden has Artifacts on: without them a pointed tool is the same, less its pointer
+        const pointer = profile.env.DUSK_ARTIFACTS !== "1" ? ARTIFACT_POINTERS[tool.name] : undefined;
+        const expected = pointer ? full.get(tool.name)!.replace(JSON.stringify(pointer).slice(1, -1), "") : full.get(tool.name);
+        expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(expected);
       }
     }
   });
