@@ -104,7 +104,7 @@ export function nextMenuIndex(key: string, current: number, count: number): numb
   }
 }
 
-function MenuRows({
+export function MenuRows({
   items,
   openSubmenu,
   engaged = false,
