@@ -95,14 +95,14 @@ describe("a bot's routines in its panel", () => {
     expect(fixture.dispatch).toHaveBeenCalled();
   });
 
-  it("leaves out a one-time routine that already ran or whose time passed, keeping one still to run, running or failed unseen", () => {
+  it("leaves out a one-time routine that already ran or whose time passed, even one that failed, keeping one still to run or running", () => {
     const once = (id: string, at: number): Routine => ({ ...routine, id, name: id, schedule: { type: "once", at }, nextRunAt: at > now ? at : null });
     const ranRun = { id: "run-ran", routineId: "ran", routineName: "ran", target: "bot" as const, botId: "bot-a", runOn: "maus" as const, scheduledFor: now - 7_200_000, status: "completed" as const, manual: false, createdAt: now - 7_200_000 };
     fixture.state.routines = [routine, once("ran", now - 7_200_000), once("passed", now - 60_000), once("later", now + 3_600_000), once("running", now - 60_000), once("failed", now - 60_000)];
     fixture.state.routineRuns = [ranRun, { ...ranRun, id: "run-live", routineId: "running", status: "running" }, { ...ranRun, id: "run-failed", routineId: "failed", status: "failed" }];
     mount();
     const listed = [...container.querySelectorAll<HTMLElement>("[data-panel-routine]")].map((el) => el.dataset.panelRoutine);
-    expect(listed).toEqual(["routine-1", "later", "running", "failed"]);
+    expect(listed).toEqual(["routine-1", "later", "running"]);
   });
 
   it("names the bot's main chat as where results go once the chosen conversation is gone, never a thread that no longer exists", () => {
@@ -222,15 +222,6 @@ describe("a bot's routines in its panel", () => {
     flushSync(() => row("routine-1").querySelector<HTMLButtonElement>("[role=switch]")!.click());
     await vi.waitFor(() => expect(row("routine-1").querySelector("[role=alert]")?.textContent).toBe("The assigned bot no longer exists"));
     expect(row("routine-1").querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("false");
-  });
-
-  it("offers no switch for a one-time routine that already happened and still shows its unseen miss", () => {
-    fixture.state.routines = [{ ...routine, enabled: false, nextRunAt: null, schedule: { type: "once", at: now - 60_000 } }];
-    fixture.state.routineRuns = [{ id: "run-m", routineId: "routine-1", routineName: "Morning summary", target: "bot", botId: "bot-a", runOn: "maus", scheduledFor: now - 60_000, status: "missed", manual: false, createdAt: now - 60_000 }];
-    mount();
-    expect(row("routine-1").querySelector("[role=switch]")).toBeNull();
-    open("routine-1");
-    expect(sheet().textContent).toContain("Its time has passed. Edit it to pick a new time.");
   });
 
   it("lists the bot's other automations too: a webhook copies its address, an app event runs through its own routes", async () => {
@@ -388,8 +379,9 @@ describe("what a bot set to happen later on its own", () => {
     expect(followUp("wait-b")).toBeNull();
     expect(followUp("other-bot")).toBeNull();
     expect([...container.querySelectorAll("[data-panel-follow-up]")].map((el) => el.getAttribute("data-panel-follow-up"))).toEqual(["wait-1", "run-again"]);
+    expect(followUp("wait-1")!.querySelector("[role=switch]")!.getAttribute("aria-checked")).toBe("true");
     flushSync(() => followUp("wait-1")!.querySelector<HTMLButtonElement>('button[aria-label="Cancel Likes on the launch post"]')!.click());
-    flushSync(() => followUp("run-again")!.querySelector<HTMLButtonElement>("button")!.click());
+    flushSync(() => followUp("run-again")!.querySelector<HTMLButtonElement>("[role=switch]")!.click());
     await settle();
     expect(writes()).toEqual([["/api/waits/wait-1/cancel", "POST", undefined], ["/api/routine-runs/run-again/cancel", "POST", undefined]]);
   });

@@ -2327,7 +2327,7 @@
           },
           "follow_up": {
             "type": "string",
-            "description": "Only if something is to be done then: that request, for a run that won't see this chat. You carry it out here."
+            "description": "Only if something is to be done then: that request, written to stand alone. You come back here to do it."
           },
           "hours": {
             "type": "integer"

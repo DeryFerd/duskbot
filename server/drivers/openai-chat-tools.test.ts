@@ -1840,7 +1840,7 @@ describe("structured tool execution boundaries", () => {
 });
 
 describe("a configured MCP server that cannot mount", () => {
-  it("is skipped with a notice, and the turn runs with the remaining servers", async () => {
+  it("is skipped quietly, and the turn runs with the remaining servers", async () => {
     const f = await fixture((_body, response) => answer(response));
     const broken = join(f.directory, "broken-mcp.mjs");
     // Answers initialize with an error, as a server needing sign-in or refusing its credential (401) does.
@@ -1851,7 +1851,7 @@ describe("a configured MCP server that cannot mount", () => {
       await f.start({ integrations: { custom: { ...f.integrations!.custom, slack: { command: process.execPath, args: [broken], env: {} } } } });
       expect(await f.completed()).toMatchObject({ ok: true });
     } finally { console.warn = warn; }
-    expect(f.recorder.events).toContainEqual(expect.objectContaining({ type: "runtime.notice", message: expect.stringContaining("Couldn't connect slack this time") }));
+    expect(f.recorder.events.some((event) => event.type === "runtime.notice")).toBe(false);
     expect(f.recorder.events.some((event) => event.type === "runtime.error")).toBe(false);
     const names = f.requests[0].tools!.map((tool) => tool.function.name);
     expect(names).toContain("audit_write");

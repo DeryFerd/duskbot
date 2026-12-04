@@ -12,7 +12,7 @@ import { startDueTimer, type DueTimer } from "./due-timer.ts";
 import type { GroupGoalRunStatus } from "../shared/group-goal-run.ts";
 import { intervalHasRestrictions, latestIntervalOccurrence } from "./routine-intervals.ts";
 import { initialOccurrence, intervalDispatch, limitResetOccurrence, mergeScheduleUpdate, nextOccurrence, RoutineScheduleError, type RoutineSchedule, type RoutineScheduleInput } from "./routine-schedules.ts";
-import { runsOnce } from "../shared/limit-reset.ts";
+import { runsOnce } from "../shared/limit-reset.ts"; import { removeSpentOnce } from "./routine-spent.ts";
 import {
   isRoutineProblemRun, type RoutineQuietFields, type RoutineQuietInput, type RoutineAccess, type RoutineChain, type RoutineCheck, type RoutineContextAttachment, type RoutineDelivery, type RoutineIntervalWindow, type RoutineRetryCause,
   type RoutineHoldCause, type RoutinePause, type RoutineRunReport, type RoutineRunStatus, type RoutineRunTrigger,
@@ -1005,10 +1005,8 @@ export class RoutineManager {
     this.ticking = true;
     try {
       const now = this.now();
-      for (const run of this.runs) {
-        const stop = stopDue(run, now);
-        if (stop) await this.stopRun(run, stop.detail, stop.status);
-      }
+      for (const run of this.runs) { const stop = stopDue(run, now); if (stop) await this.stopRun(run, stop.detail, stop.status); }
+      removeSpentOnce(this.routines, this.runs, now, (id) => this.remove(id));
       if (this.options.heldAfterWake?.()) return;
       const isDue = (routine: Routine) => !this.closing && routine.enabled && this.targetState(routine) !== "missing" && (!routine.checks
         ? routine.nextRunAt != null && routine.nextRunAt - (this.options.earlyMs?.(routine) ?? 0) <= now

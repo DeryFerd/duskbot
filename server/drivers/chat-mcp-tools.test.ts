@@ -92,6 +92,8 @@ async function expectSkipped(f: ReturnType<typeof fixture>, reason: RegExp) {
     const session = await f.mount();
     expect(session.definitions).toEqual([]);
     expect(session.skipped).toEqual([{ server: "audit", reason: expect.stringMatching(reason) }]);
+    expect(chatToolNotices(session)).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('skipping MCP server "audit" for this turn'));
     expect(alive(f.read().pid)).toBe(false);
   } finally { warn.mockRestore(); }
 }

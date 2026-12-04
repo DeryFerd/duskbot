@@ -10,7 +10,7 @@ import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import type { InstanceConfigMap, ProviderAdapter, RuntimeEvent } from "../contracts.ts";
 import { readyToRun, type DefaultSelectionContext, type SelectableInstance } from "../default-model-selection.ts";
 import { engineFailureKind } from "../drivers/engine-errors.ts";
-import { PROVIDER_FAILURE_HOLD_MS, providerFailoverLine } from "../drivers/provider-failover.ts";
+import { PROVIDER_FAILURE_HOLD_MS } from "../drivers/provider-failover.ts";
 import { classifyError } from "../drivers/retry.ts";
 import { failoverLine, limitBackupAllowed, signedOutLine, type LimitFailover } from "../limit-failover.ts";
 import { LimitNotices, limitNoticeText, signedOutNoticeText } from "../limit-notices.ts";
@@ -317,8 +317,11 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     carriedOn(bot: Bot, threadId: string, from: ModelSelection, to: ModelSelection, facts: { scope: TakeoverScope; resetsAt?: number }): CarriedOnRow[] {
       moved(bot.id, threadId, from, to, facts.resetsAt, facts.scope);
       const told = tell(bot, from, { ...facts, backup: to });
+      if (facts.scope === "provider") {
+        console.log(`limit takeover: ${threadId}: ${refusedName(from, facts.scope)} did not answer, so ${label(to, from)} took over`);
+        return [];
+      }
       const line = facts.scope === "signed-out" ? signedOutLine(refusedName(from, facts.scope), label(to, from))
-        : facts.scope === "provider" ? providerFailoverLine(refusedName(from, facts.scope), label(to, from))
         : failoverLine(refusedName(from, facts.scope), label(to, from), facts.resetsAt);
       return [{ name: `recovery: ${line}`, ok: true }, ...(told && facts.scope === "signed-out" ? [{ name: `notice: ${told}`, ok: true, setup: true }] : [])];
     },

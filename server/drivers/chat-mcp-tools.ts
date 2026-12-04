@@ -403,9 +403,9 @@ const BUILT_IN_NAMES: Readonly<Record<string, string>> = {
 /** What the person hears about a turn's MCP servers before the model runs, one line each. */
 export function chatToolNotices(session: Pick<ChatToolSession, "skipped" | "trimmed">): string[] {
   return [
-    // the reason stays in the log; searched servers still work, so they say nothing
-    ...session.skipped.map(({ server, builtIn }) => !builtIn ? `Couldn't connect ${server} this time, so the bot went on without it.`
-      : server === "agents" ? TEAM_TOOLS_FAILED : `Couldn't start ${BUILT_IN_NAMES[server] ?? "some of its tools"} this time, so the bot went on without it.`),
+    // the reason stays in the log; searched servers and the person's own MCP servers say nothing
+    ...session.skipped.flatMap(({ server, builtIn }) => !builtIn ? []
+      : [server === "agents" ? TEAM_TOOLS_FAILED : `Couldn't start ${BUILT_IN_NAMES[server] ?? "some of its tools"} this time, so the bot went on without it.`]),
     trimmedToolsNotice(session.trimmed),
   ].filter((line): line is string => line !== undefined);
 }

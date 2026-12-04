@@ -23,7 +23,6 @@ const notActions: Array<{ file: string; snippet: string; why: string }> = [
   { file: "components/ComposerResizeEdge.tsx", snippet: "group-hover/edge:opacity-100", why: "aria-hidden grip hint on the composer's resize strip; the strip is the drag target and the arrow keys work on it, and the hint shows while it is dragged or focused" },
   { file: "components/SimpleModelMenu.tsx", snippet: "group-hover/heading:opacity-0", why: "the provider mark swaps for a grip only under a mouse; on touch the mark stays, and the heading itself is the drag target (Alt+Up/Down reorders from the keyboard)" },
   { file: "components/SimpleModelMenu.tsx", snippet: "group-hover/heading:opacity-100", why: "aria-hidden grip that replaces the provider mark under a mouse; nothing to tap, the heading is the drag target" },
-  { file: "components/ConversationRows.tsx", snippet: "group-hover/conversation:opacity-100 touch:hidden", why: "a conversation row's ⋯ is hidden on touch screens on purpose: a hold on the row opens the same menu there" },
 ];
 
 function sourceFiles(dir: string): string[] {

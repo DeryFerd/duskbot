@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RoutineRequestDefinition } from "../shared/routine-request.ts";
-import { duplicateOf, duplicateRefusal, endsOnReport, guardBotDefinition, jitter, jitterTime, looksOneOff, onceSiblingOf, onceSiblingRefusal, WATCH_MAX_DAYS, watchExpired } from "./routine-bot-guard.ts";
+import { duplicateOf, duplicateRefusal, endsOnReport, guardBotDefinition, jitter, jitterTime, looksOneOff, MAX_PENDING_ONCE, onceSiblingOf, onceSiblingRefusal, repeatRefusal, WATCH_MAX_DAYS, watchExpired } from "./routine-bot-guard.ts";
 
 const NOW = Date.parse("2026-11-20T10:00:00Z");
 const DAY = 24 * 60 * 60_000;
@@ -92,13 +92,40 @@ describe("one job is one automation", () => {
     expect(onceSiblingRefusal(first)).toContain("trigger_id r1");
   });
 
-  it("leaves two different reminders, other chats, other bots, repeating schedules and runs already done alone", () => {
+  it("refuses trickle runs 2 to 4 after run 1, from the same chat or from the chats earlier runs worked in", () => {
+    const routines: Parameters<typeof repeatRefusal>[0] = [first];
+    for (const [n, chat] of [[2, "t1"], [3, "run-chat-1"], [4, "run-chat-2"]] as const) {
+      const refusal = repeatRefusal(routines, "b1", chat, def({ name: `Cooked video tweet, trickle run ${n}`, instructions: `Like 2 replies. This is run ${n} of 4.`, schedule: once(NOW + n * DAY) }), NOW);
+      expect(refusal).toContain("Nothing new was set up");
+      expect(refusal).toContain("trigger_id r1");
+      expect(refusal).toContain('"type":"interval"');
+    }
+  });
+
+  it("lets a different one-time job from the same chat through", () => {
     const mom = made("r2", "Call mom", "Remind them to call mom.");
     expect(onceSiblingOf([mom], "b1", "t1", def({ name: "Call dad", instructions: "Remind them to call dad.", schedule: once(NOW + 2 * DAY) }), NOW)).toBeNull();
-    expect(onceSiblingOf([first], "b1", "t2", second, NOW)).toBeNull();
+  });
+
+  it("leaves other jobs from other chats, other bots, repeating schedules and runs already done alone", () => {
+    const mom = made("r2", "Call mom", "Remind them to call mom.");
+    expect(onceSiblingOf([mom], "b1", "t2", def({ name: "Call dad", instructions: "Remind them to call dad.", schedule: once(NOW + 2 * DAY) }), NOW)).toBeNull();
+    expect(onceSiblingOf([first], "b1", "t2", def({ name: "Weekly recap", instructions: "Sum up the week.", schedule: once(NOW + 2 * DAY) }), NOW)).toBeNull();
     expect(onceSiblingOf([first], "b2", "t1", second, NOW)).toBeNull();
     expect(onceSiblingOf([first], "b1", "t1", { ...second, schedule: { type: "daily", time: "09:00", weekdays: ALL } }, NOW)).toBeNull();
-    expect(onceSiblingOf([{ ...first, nextRunAt: null }], "b1", "t1", second, NOW)).toBeNull();
+    expect(onceSiblingOf([{ ...first, nextRunAt: null, schedule: once(NOW - DAY) }], "b1", "t1", second, NOW)).toBeNull();
     expect(onceSiblingOf([{ ...first, enabled: false }], "b1", "t1", second, NOW)).toBeNull();
+  });
+
+  it(`lets a bot hold at most ${MAX_PENDING_ONCE} one-time routines waiting to run, from any chats`, () => {
+    const jobs = ["Call mom", "Pay rent", "Renew passport", "Book dentist", "Send invoice"].map((name, i) => ({ ...made(`j${i}`, name, `Remind them: ${name}.`), sourceThreadId: `c${i}` }));
+    const next = def({ name: "Water plants", instructions: "Remind them to water the plants.", schedule: once(NOW + 3 * DAY) });
+    expect(repeatRefusal(jobs.slice(0, 2), "b1", "c9", next, NOW)).toBeNull();
+    const refusal = repeatRefusal(jobs, "b1", "c9", next, NOW);
+    expect(refusal).toContain(`${MAX_PENDING_ONCE} one-time routines waiting`);
+    expect(refusal).toContain("trigger_id j4");
+    expect(repeatRefusal(jobs, "b1", "c9", { ...next, schedule: { type: "daily", time: "09:00", weekdays: ALL } }, NOW)).toBeNull();
+    expect(repeatRefusal(jobs, "b2", "c9", next, NOW)).toBeNull();
+    expect(repeatRefusal(jobs.map((job) => ({ ...job, schedule: once(NOW - DAY), nextRunAt: null })), "b1", "c9", next, NOW)).toBeNull();
   });
 });

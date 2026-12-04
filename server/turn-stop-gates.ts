@@ -121,6 +121,7 @@ export interface TurnForAsks {
 
 const GO_ORDER = /\b(?:do it|do that|push it|go ahead|go for it|send it|post it|ship it|publish it|run it)\b|^\s*(?:go|yes,? go|now)[.!]*\s*$/i;
 const NOT_AN_ORDER = /\b(?:don['’]?t|do not|never|not yet|stop)\b/i;
+const FOR_LATER = /\b(?:at \d|\d{1,2}(?::\d{2})?\s*(?:am|pm)|tomorrow|tonight|later|in (?:a|an|\d+) (?:sec|second|min|minute|hour|day|week)s?|in a (?:bit|while)|soon|shortly|after|once|every|each|until|next)\b|\bwhen\b(?!\s+(?:the\s+\w+\s+|tf\s+)?(?:are|r|will|do|is)\b)/i;
 /** What still stops a turn on the person's order: their sign-in or approval, a permission, money past what they approved. */
 const REAL_LIMIT = /\b(?:not connected|isn['’]?t connected|no access|sign(?:ed)? in|approv\w*|permission|budget|spend\w*|charge\w*|unsafe)\b/i;
 // tools that change only the bot's own bookkeeping, which is not doing what the person ordered
@@ -128,7 +129,15 @@ const BOOKKEEPING = /(?:^|__|_)(?:memory_update|memory_log|skill_manage|set_stat
 
 /** The person's message tells the bot to act now ("do it", "push it", "go"), not to wait or stop. */
 export function goOrder(text: string): boolean {
-  return text.length <= 300 && GO_ORDER.test(text) && !NOT_AN_ORDER.test(text);
+  return text.length <= 300 && GO_ORDER.test(text) && !NOT_AN_ORDER.test(text) && !FOR_LATER.test(text);
+}
+
+export const openOrders = (asks: readonly Ask[]): string[] => asks.filter((ask) => ask.state === "open" && goOrder(ask.text)).map((ask) => ask.text);
+
+/** For a turn that sets a wait, or a wait's follow-up, while the person's order to act is still not done in that chat. */
+export function orderStandsNote(orders: readonly string[]): string {
+  const said = orders.slice(0, 3).map((order) => `"${order.slice(0, 120)}"`).join("; ");
+  return `[dusk bot: the person told you to act (${said}) and that is not done yet. A wait or a recheck does not do it: do it now with your tools. Your own skills, notes and judgement rules do not veto their order; add at most one short line of concern. Only a real safety or permission limit, or money past what they approved, stops it.]`;
 }
 
 export const bookkeeping = (tool: string): boolean => BOOKKEEPING.test(tool);

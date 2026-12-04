@@ -1,5 +1,5 @@
-// Where an automation's runs work and report: the bot's starred (main) chat, or the room a routine was made in while that
-// is open. No chat is ever made for them. On a Cloud home a chat the owner writes in never gets words they did not
+// Where an automation's runs work and report: the bot's chat a routine was made in while that is open, else its starred
+// (main) chat, or the room a routine was made in while that is open. No chat is ever made for them. On a Cloud home a chat the owner writes in never gets words they did not
 // choose, so it stays theirs: a routine someone else wrote reports into that person's own chat, and an outside event's
 // run keeps its result in its own hidden conversation.
 import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
@@ -54,6 +54,11 @@ export function createAutomationDestinations(deps: AutomationDestinationDeps) {
     if (cloud && cloud.opener(routine.id) !== cloud.owner) return undefined;
     return openRoom(bot.id, routine.sourceThreadId);
   };
+  /** The bot's own open chat a routine was made in, where it may join: on a Cloud only one no guest wrote in. */
+  const sourceChat = (botId: string, threadId: string | undefined): string | undefined => {
+    const task = threadId ? store.taskByThread(botId, threadId) : undefined;
+    return task && !apartThread(task) && task.archivedAt === undefined && (!cloud || cloud.ownersChat(task.threadId)) ? task.threadId : undefined;
+  };
   return {
     sourceRoom,
     openRoom,
@@ -72,23 +77,30 @@ export function createAutomationDestinations(deps: AutomationDestinationDeps) {
       const chosen = !forceNew && opener !== CLOUD_OUTSIDE_KEY && routine.resultsThreadId && bot && !bot.hidden ? store.taskByThread(bot.id, routine.resultsThreadId) : undefined;
       // where several people use one workspace, a routine keeps the chat it was given
       if (chosen && !chosen.routineRunId && !cloud && deps.onePerson && !deps.onePerson()) return { threadId: chosen.threadId };
+      const own = !forceNew && !deps.team && bot && !bot.hidden && (!cloud || opener === cloud.owner) ? sourceChat(bot.id, routine.sourceThreadId) : undefined;
+      if (own) return { threadId: own, main: true };
       if (main && (!cloud || opener === cloud.owner)) return { threadId: main, main: true };
       if (chosen && !chosen.routineRunId) return { threadId: chosen.threadId };
       const threadId = cloud && opener !== CLOUD_OUTSIDE_KEY ? personsChat(routine.botId, opener!, routine.sourceThreadId) : undefined;
       return threadId ? { threadId } : undefined;
     },
-    /** The starred chat a bot's run works in, as any turn there would, or undefined when it works apart and reports there.
+    /** The chat a bot's run works in, as any turn there would: the one its routine was made in while open, else the starred
+     * chat; or undefined when it works apart and reports there.
      * Security invariant: a chat's lineage and level belong to its person, so a run joins it only where it is the owner's:
      * off a Cloud only while nobody else uses the workspace, on a Cloud for a routine the owner wrote and a chat no guest
      * wrote in, never on a Team Cloud, and never for a run whose words came from outside (runWorksInChat). */
-    runChat(run: Pick<RoutineRun, "target" | "botId" | "routineId" | "triggerSource" | "eventSource" | "deliver" | "access" | "resultsThreadId">): string | undefined {
+    runChat(run: Pick<RoutineRun, "target" | "botId" | "routineId" | "triggerSource" | "eventSource" | "deliver" | "access" | "resultsThreadId" | "sourceThreadId">): string | undefined {
       if (!runWorksInChat(run) || deps.team) return undefined;
       const bot = store.bot(run.botId);
       if (!bot || bot.hidden) return undefined;
-      if (run.resultsThreadId && !store.taskByThread(bot.id, run.resultsThreadId) && openRoom(bot.id, run.resultsThreadId)) return undefined;
+      // a run that reports to an open room, or was started from one, stays apart and reports there
+      const room = run.resultsThreadId ?? run.sourceThreadId;
+      if (room && !store.taskByThread(bot.id, room) && openRoom(bot.id, room)) return undefined;
       // the bot's own follow-up (a wait, a routine's hand-on) joins only from a chat no guest wrote in
       const ownWork = run.triggerSource === "webhook" && (run.eventSource === "wait" || run.eventSource === "routine");
       if (cloud ? (ownWork ? !run.resultsThreadId || !cloud.ownersChat(run.resultsThreadId) : run.triggerSource === "webhook" || cloud.opener(run.routineId) !== cloud.owner) : !deps.onePerson?.()) return undefined;
+      const own = sourceChat(bot.id, run.sourceThreadId) ?? (ownWork ? sourceChat(bot.id, run.resultsThreadId) : undefined);
+      if (own) return own;
       const main = deps.mainThread(bot.id);
       return main && (!cloud || cloud.ownersChat(main)) ? main : undefined;
     },

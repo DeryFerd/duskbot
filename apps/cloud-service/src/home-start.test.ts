@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { CLOUD_HOME } from "../../../electron/legacy-names.mjs";
 import { homeControlScript } from "./home.ts";
 
@@ -38,18 +38,20 @@ ${answersAfterRestart ? `[ -f ${dir}/restarted ]` : `[ "$n" -ge ${answersOn} ]`}
   return { out: out.trim(), code, restarted: existsSync(join(dir, "restarted")), probes: Number(readFileSync(join(dir, "probes"), "utf8")) };
 }
 
-it("waits for a resumed home that is slow to answer instead of restarting it", () => {
-  const run = runStart({ active: true, answersOn: 3 });
-  expect(run).toMatchObject({ out: "started", code: 0, restarted: false, probes: 3 });
-});
+describe.skipIf(process.platform === "win32")("omb-home start", () => {
+  it("waits for a resumed home that is slow to answer instead of restarting it", () => {
+    const run = runStart({ active: true, answersOn: 3 });
+    expect(run).toMatchObject({ out: "started", code: 0, restarted: false, probes: 3 });
+  });
 
-it("starts a home that is not running", () => {
-  const run = runStart({ active: false, answersAfterRestart: true });
-  expect(run).toMatchObject({ out: "started", code: 0, restarted: true });
-});
+  it("starts a home that is not running", () => {
+    const run = runStart({ active: false, answersAfterRestart: true });
+    expect(run).toMatchObject({ out: "started", code: 0, restarted: true });
+  });
 
-it("restarts a running home that never answers within its patience", () => {
-  const run = runStart({ active: true, answersAfterRestart: true, patience: 2 });
-  expect(run).toMatchObject({ out: "started", code: 0, restarted: true });
-  expect(run.probes).toBeGreaterThan(1);
+  it("restarts a running home that never answers within its patience", () => {
+    const run = runStart({ active: true, answersAfterRestart: true, patience: 2 });
+    expect(run).toMatchObject({ out: "started", code: 0, restarted: true });
+    expect(run.probes).toBeGreaterThan(1);
+  });
 });

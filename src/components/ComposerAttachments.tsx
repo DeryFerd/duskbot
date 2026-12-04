@@ -308,7 +308,7 @@ export function ComposerAttachmentStrip({ items, onRemove, onRetry, onDisplayInC
               </button>
             </div>
           ) : (
-            <div key={a.id} role="listitem" aria-label={a.kind === "paste" ? t("composer.pastedText") : a.name} title={a.kind === "paste" ? a.text.slice(0, 4000) : a.path || undefined}
+            <div key={a.id} role="listitem" aria-label={a.kind === "paste" ? t("composer.pastedText") : a.name} title={a.kind === "paste" ? undefined : a.path || undefined}
               data-composer-attachment data-attachment-id={a.id} data-attachment-kind={a.kind} aria-busy={(a.kind === "file" && a.uploading) || undefined} onKeyDown={removeByKey(a.id)} className={CARD}>
               <AttachmentGlow lit={lit.ids.has(a.id)} />
               <span className="flex size-10 shrink-0 items-center justify-center">

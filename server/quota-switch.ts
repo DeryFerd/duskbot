@@ -234,7 +234,9 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     } else if (!original) {
       notice(threadId, `switched to ${name}, but your message could not be found to send again. Send it again.`, false);
     } else {
-      notice(threadId, line, true);
+      // a provider's failure moves one reply to the backup without a word in the chat: the model picker shows who answers
+      if (scope === "provider") console.log(`quota switch: ${threadId}: ${line}`);
+      else notice(threadId, line, true);
       try {
         await deps.resend(botId, threadId, original, original.replyToId ? store.messagesFor(threadId).find((message) => message.id === original.replyToId) : undefined, spokenLineFields(original.via, original.callId));
       } catch (error) {

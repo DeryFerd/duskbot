@@ -1147,7 +1147,7 @@ describe("quota switch", () => {
       return quota.turnFailed(thread(), { ...turn.event, stopReason: "exit_before_result" }, false);
     };
 
-    it("sends the person's message again on the bot's backup for this turn only, skips the failed model as a backup and says so in one quiet line", async () => {
+    it("sends the person's message again on the bot's backup for this turn only, skips the failed model as a backup and says nothing in the chat", async () => {
       const messageId = said("summarize the report");
       await failedOn(OUTAGE, { messageId });
       expect(held).toEqual([defaultSelection()]);
@@ -1156,7 +1156,7 @@ describe("quota switch", () => {
       expect(moves).toEqual([{ to: CODEX }]);
       expect(resend).toHaveBeenCalledTimes(1);
       expect(resend.mock.calls[0]![2]).toMatchObject({ id: messageId });
-      expect(notices()).toEqual([{ name: "notice: continuing on Codex because Claude did not answer", ok: true }]);
+      expect(notices()).toEqual([]);
     });
 
     it("never reruns a turn that already wrote words or ran a tool", async () => {
