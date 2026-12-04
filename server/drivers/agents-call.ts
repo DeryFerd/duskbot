@@ -804,7 +804,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const asked = q ? `matches "${q}"` : `is there since ${since}${until ? ` until ${until}` : ""}`;
     if (!hits.length && !memoryHits.length) {
       return { text: q
-        ? `Nothing of yours ${asked}: no earlier conversation and no memory file. Try fewer or different words; every word must appear.`
+        ? `Nothing of yours ${asked}: no earlier conversation and no memory file. Try other words for it.`
         : `Nothing of yours ${asked}: no message in any of your conversations in that window.` };
     }
     if (!hits.length) {
