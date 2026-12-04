@@ -13,11 +13,12 @@ import { DocPage } from "../components/DocPage";
 import { printDocument } from "../components/DocEditor";
 import { Button, Dialog, IconButton, Menu, Segmented, Spinner, buttonClass, cn, type MenuEntry } from "../components/ui";
 import { VersionSwitcher } from "../components/VersionSwitcher";
-import { ApiError } from "../lib/api";
+import { ApiError, type ArtifactWithContent } from "../lib/api";
 import { api } from "../lib/client";
 import type { ArtifactMeta, ArtifactVersionMeta } from "../lib/contract";
 import { lineDiff } from "../lib/diff";
 import { countLabel } from "../lib/format";
+import { frameUser } from "../lib/frame-user";
 import { navigate, signInUrl } from "../lib/router";
 import { useSession } from "../lib/session";
 import { useTheme } from "../lib/theme";
@@ -31,7 +32,7 @@ type Load =
   | { state: "missing" }
   | { state: "signin" }
   | { state: "failed" }
-  | { state: "ready"; artifact: ArtifactMeta; version: ArtifactVersionMeta; content: string };
+  | ({ state: "ready" } & ArtifactWithContent);
 
 export function useArtifact(id: string | null) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -302,7 +303,7 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
 
   const shown = atHead ? (isApp ? draft : headContent) : oldContent?.content ?? null;
   const previewSource = atHead && isApp ? draft : shown;
-  const user = account ? { id: account.id, name: account.name, avatar: account.avatarUrl, role: owner ? "owner" as const : "editor" as const } : null;
+  const user = frameUser(initial.viewer);
   const showCode = isApp && mode === "code";
   const split = showCode && wide && atHead;
   const shared = artifact.share.level === "link" || artifact.share.level === "public";

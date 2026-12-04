@@ -264,7 +264,7 @@ export const mockTransport: Transport = async (method, rawPath, body) => {
   const head = s.versions[s.versions.length - 1];
   const sub = parts[2];
   if (!sub) {
-    if (method === "GET") return ok({ artifact: present(s), version: strip(head), content: head.content });
+    if (method === "GET") return ok({ artifact: present(s), version: strip(head), content: head.content, viewer: { id: viewer === "anon" ? null : `p_${viewer}_${s.meta.id.slice(1, 9)}`, role: present(s).role } });
     if (method === "PATCH") { s.meta = { ...s.meta, title: String(b.title).slice(0, 120) }; return ok({ artifact: present(s) }); }
     if (method === "DELETE") { s.meta = { ...s.meta, state: "trashed" }; return ok({ ok: true }); }
   }
