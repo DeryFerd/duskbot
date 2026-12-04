@@ -124,6 +124,19 @@ describe("the chat's artifact card", () => {
     expect(title.getAttribute("dir")).toBe("auto");
   });
 
+  it("marks a card that just arrived, so its newest save pops in, and leaves one read back from history still", () => {
+    const at = (when: number) => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      act(() => { root = createRoot(host); root.render(createElement(ArtifactCard, { message: { id: "m1", role: "bot", kind: "text", text: "", at: when, artifact: doc } as never })); });
+      const arrived = host.querySelector("[data-artifact-arrived]") !== null;
+      act(() => root?.unmount());
+      return arrived;
+    };
+    expect(at(Date.now() - 400)).toBe(true);
+    expect(at(Date.now() - 3 * 60_000)).toBe(false);
+  });
+
   it("takes every transition from the motion tokens", () => {
     const host = mount(doc);
     const timed = [...host.querySelectorAll<HTMLElement>("[class*='transition-']")];

@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
@@ -7,6 +9,9 @@ import { FileKindIcon } from "../bot-panel/FileKindIcon";
 import { CopyGlyph } from "../MessageActions";
 import { VersionRun } from "./VersionRun";
 import { artifactMetaParts, openArtifact, peekLines, safeArtifactUrl, shareLabel, type ChatArtifactCard, type ShareLevel } from "./artifact-data";
+
+/** A card drawn this soon after its message was written just arrived; one read back from history did not. */
+const ARRIVAL_MS = 10_000;
 
 const SHARE_ICON: Record<ShareLevel, typeof Lock> = { private: Lock, invited: Users, link: Link, public: Globe };
 
@@ -52,11 +57,12 @@ function CopyLinkButton({ card, url }: { card: ChatArtifactCard; url: string }) 
 
 /** An app or doc the bot made, in the chat: its name, its run of versions, who can see it, a doc's opening, Open and Copy link. Neither starts a turn. */
 export function ArtifactCard({ message }: { message: Message }) {
+  const [arrived] = useState(() => Math.abs(Date.now() - message.at) < ARRIVAL_MS);
   const card = message.artifact;
   if (!card) return null;
   const url = safeArtifactUrl(card.url);
   return (
-    <div className="@container relative w-full max-w-md">
+    <div data-artifact-arrived={arrived ? "" : undefined} className="@container relative w-full max-w-md">
       <button
         type="button"
         data-artifact-card={card.id}
