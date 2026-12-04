@@ -2,6 +2,7 @@ import type { Notification } from "../shared/notification.ts";
 import { buildNotification } from "./notify.ts";
 import type { RoutineManager } from "./routines.ts";
 import type { BotRecord, Store } from "./store.ts";
+import { orderStandsNote } from "./turn-stop-gates.ts";
 import type { WaitManager, WaitManagerOptions } from "./waits.ts";
 
 export interface WaitHostDeps {
@@ -12,6 +13,8 @@ export interface WaitHostDeps {
   wrote(bot: BotRecord, threadId: string): void;
   notify(notification: Notification | null): void;
   enqueue(input: Parameters<RoutineManager["enqueueWebhook"]>[0]): { id: string };
+  /** The person's orders to act in this chat that no turn has carried out yet. */
+  orders?(threadId: string): readonly string[];
   now?: () => number;
 }
 
@@ -58,10 +61,11 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
       return true;
     },
     followUp(wait) {
+      const orders = deps.orders?.(wait.threadId) ?? [];
       deps.enqueue({
         webhookId: `wait:${wait.id}`,
         webhookName: wait.label,
-        prompt: `[Wait finished: ${wait.label}] ${wait.followUp}`,
+        prompt: `[Wait finished: ${wait.label}] ${wait.followUp}${orders.length ? `\n\n${orderStandsNote(orders)}` : ""}`,
         botId: wait.botId,
         runOn: "maus",
         deliveryId: wait.id,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bareAck, claimsDone, goOrder, MAX_STOP_GATES, TurnGates, openChecklist, promisesFollowUp, ranTool, readBackWrite, schedulesCall, schedulesWork, settleAsks, stopGateFor, stopGateNote, type Ask, type StopGate, type TurnForAsks, type TurnSoFar } from "./turn-stop-gates.ts";
+import { bareAck, claimsDone, goOrder, MAX_STOP_GATES, openOrders, orderStandsNote, TurnGates, openChecklist, promisesFollowUp, ranTool, readBackWrite, schedulesCall, schedulesWork, settleAsks, stopGateFor, stopGateNote, type Ask, type StopGate, type TurnForAsks, type TurnSoFar } from "./turn-stop-gates.ts";
 
 const turn = (over: Partial<TurnSoFar>): TurnSoFar => ({ reply: "", applied: new Set(), canSchedule: true, scheduled: false, effectful: 0, unconfirmed: null, ...over });
 
@@ -250,6 +250,14 @@ describe("settleAsks", () => {
   it("reads an order to act now, and not one to wait or stop", () => {
     for (const text of ["do it", "so when the fuck are you gonna push it??", "go", "Go ahead.", "send it now"]) expect(goOrder(text), text).toBe(true);
     for (const text of ["don't push it yet", "stop, do not send it", "what does it do", "let's go over the plan tomorrow"]) expect(goOrder(text), text).toBe(false);
+    for (const text of ["when are you gonna push it", "when tf will you post it", "push it, now"]) expect(goOrder(text), text).toBe(true);
+    for (const text of ["post it at 5pm", "push it when it hits 100 views", "send it tomorrow", "publish it in 2 hours", "post it once the video is up"]) expect(goOrder(text), text).toBe(false);
+  });
+
+  it("finds the orders still open among a chat's asks", () => {
+    const asks = [ask("a", "so when the fuck are you gonna push it??"), ask("b", "what's the view count"), { ...ask("c", "do it"), state: "delivered" as const }];
+    expect(openOrders(asks)).toEqual(["so when the fuck are you gonna push it??"]);
+    expect(orderStandsNote(openOrders(asks))).toContain('"so when the fuck are you gonna push it??"');
   });
 
   it("delivers a lone ask with any real answer, and keeps it open on an acknowledgement alone", () => {
