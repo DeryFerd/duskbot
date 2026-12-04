@@ -38,7 +38,7 @@ import { threadsOnOwnModel } from "../../shared/thread-model";
 import { ThreadModelsLine } from "./ThreadModelsLine";
 import { UsageBars } from "./EngineUsage";
 import { Select } from "./Select";
-import { answeringModel, backupLine, backupTitle, useThreadBackup } from "@/lib/thread-backup";
+import { answeringModel, backupLine, backupTitle, ownModel, useThreadBackup } from "@/lib/thread-backup";
 
 function modelLabel(instance: InstanceInfo | undefined, model: string): string {
   return instance?.models.options.find((option) => option.id === model)?.label ?? model;
@@ -398,8 +398,8 @@ export function ModelPicker({
   }
 
   const profile = state.bots.find((candidate) => candidate.id === bot.id) ?? bot;
-  const follows = threadId ? profile.tasks?.find((task) => task.threadId === threadId)?.followsBotModel : undefined;
   const backup = useThreadBackup(profile, threadId);
+  const follows = !threadId ? undefined : backup ? profile.tasks?.find((task) => task.threadId === threadId)?.followsBotModel : ownModel(profile, threadId).follows;
   const answering = threadId ? answeringModel(profile, threadId, selection) : selection;
   const shownInstance = instances.find((instance) => instance.instanceId === answering.instanceId);
   const unanswered = unansweredReason(instances, answering);
