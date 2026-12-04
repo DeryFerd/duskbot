@@ -27,23 +27,10 @@ export function cronCadence(expression: string): CronCadence | null {
   return hours !== null && atMinute !== null ? { everyMinutes: hours * 60, atMinute, weekdays } : null;
 }
 
-/** "Every minute", "Every 5 minutes", "Every hour at :15", "Every 3 hours on weekdays". */
-function cadenceLabel({ everyMinutes, atMinute, weekdays }: CronCadence): string {
-  const hours = everyMinutes / 60;
-  let label = everyMinutes === 1 ? "Every minute"
-    : everyMinutes < 60 ? `Every ${everyMinutes} minutes`
-      : hours === 1 ? (atMinute ? `Every hour at :${String(atMinute).padStart(2, "0")}` : "Every hour")
-        : `Every ${hours} hours`;
-  if (weekdays) label += " on weekdays";
-  return label;
-}
-
 /** Describe familiar presets; retain the exact expression for everything else.
  * This is presentation only, never a second parser or source of scheduling truth. */
 export function cronScheduleLabel(schedule: RoutineCronSchedule): string {
   const [minute, hour, day, month, rawWeekday] = schedule.expression.trim().split(/\s+/);
-  const cadence = cronCadence(schedule.expression);
-  if (cadence) return cadenceLabel(cadence);
   const weekday = rawWeekday?.toUpperCase().replace(/\b(SUN|MON|TUE|WED|THU|FRI|SAT)\b/g, (name) => String(DAY_NAMES.indexOf(name)));
   let label = `Cron ${schedule.expression}`;
   if (/^\d+$/.test(minute ?? "") && /^\d+$/.test(hour ?? "")) {

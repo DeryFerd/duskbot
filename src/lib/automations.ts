@@ -9,6 +9,7 @@ import type { WebhookAttempt, WebhookTrigger } from "@/lib/webhooks";
 import type { AppTrigger } from "@/lib/app-triggers";
 import { appProblem, appStatusParts, appWhen, skippedToday } from "@/lib/app-automations";
 import { limitResetWhen } from "@/lib/limit-resets";
+import { cadenceWhen } from "@/lib/schedule-label";
 import { isLimitSkip, partlyDone } from "@/lib/routine-display";
 import { plainFailureWords } from "@/lib/failed-reply";
 import { plainErrorLine } from "@/lib/plain-error";
@@ -176,15 +177,7 @@ export function plainWhen(schedule: RoutineSchedule): string {
   if (schedule.type === "cron") {
     // "Every minute" is a cron step: an interval runs at most every 5 minutes, so a bot asked for less writes this.
     const cadence = cronCadence(schedule.expression);
-    if (cadence) {
-      const { everyMinutes, atMinute } = cadence;
-      const when = everyMinutes === 1 ? t("automations.when.everyMinute")
-        : everyMinutes < 60 ? t("automations.when.everyMinutes", { count: everyMinutes })
-          : everyMinutes > 60 ? t("automations.when.everyHours", { count: everyMinutes / 60 })
-            : atMinute ? t("automations.when.everyHourAt", { minute: String(atMinute).padStart(2, "0") })
-              : t("automations.when.everyHour");
-      return cadence.weekdays ? t("automations.when.onWeekdays", { when }) : when;
-    }
+    if (cadence) return cadenceWhen(cadence);
     const daily = cronAsDaily(schedule.expression);
     if (daily) {
       const when = dailyWhen(daily.time, daily.weekdays);

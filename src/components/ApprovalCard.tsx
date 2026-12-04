@@ -8,8 +8,8 @@ import type { LocaleKey } from "@/locales";
 import { SkillRequestPreview } from "@/components/SkillRequestPreview";
 import { composioActionPhrase, outboundSummary } from "@/lib/approval-summary";
 import { ReviewRecord, showsReviewRecord } from "./ReviewCards";
-import { niceDate, niceTime, scheduleLabel } from "@/lib/schedule-label";
-import { cronScheduleLabel } from "../../shared/cron-label";
+import { cadenceWhen, niceDate, niceTime, scheduleLabel } from "@/lib/schedule-label";
+import { cronCadence, cronScheduleLabel } from "../../shared/cron-label";
 import { spellOutHiddenCharacters } from "../../shared/hidden-characters";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/profile-request";
 import { routineSetsScript, type RoutineRequestSchedule } from "../../shared/routine-request";
@@ -151,6 +151,8 @@ function plainWhen(schedule: RoutineRequestSchedule): string {
       : `${niceDate(schedule.at)}, ${niceTime(schedule.at)}`;
   }
   if (schedule.type === "cron") {
+    const cadence = cronCadence(schedule.expression);
+    if (cadence) return cadenceWhen(cadence);
     const label = cronScheduleLabel(schedule);
     return label.startsWith("Cron ") ? "" : label;
   }
