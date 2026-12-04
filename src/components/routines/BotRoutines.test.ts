@@ -90,7 +90,7 @@ describe("a bot's routines in its panel", () => {
     open("routine-1");
     expect(row("routine-1").textContent).toBe("Morning summaryEvery day at 9 AM");
     const text = sheet().textContent!;
-    for (const part of ["When", "Every day at 9 AM", "Next:", "What to do", "Send me a summary of my inbox.", "Works on", "This computer", "Results go to", "Inbox digests", "Uses", "New mail", "Recent runs", "Three new emails, none urgent."]) expect(text).toContain(part);
+    for (const part of ["When", "Every day at 9 AM", "Next:", "What to do", "Send me a summary of my inbox.", "Works on", "This computer", "Results go to", "The bot's main chat", "Uses", "New mail", "Recent runs", "Three new emails, none urgent."]) expect(text).toContain(part);
     flushSync(() => sheet().querySelector<HTMLButtonElement>("[data-routine-run]")!.click());
     expect(fixture.dispatch).toHaveBeenCalled();
   });
@@ -105,13 +105,17 @@ describe("a bot's routines in its panel", () => {
     expect(listed).toEqual(["routine-1", "later", "running"]);
   });
 
-  it("names the bot's main chat as where results go once the chosen conversation is gone, never a thread that no longer exists", () => {
-    fixture.state.routines = [{ ...routine, resultsThreadId: "thread-deleted" }];
-    mount();
-    open("routine-1");
-    const text = sheet().textContent!;
-    expect(text).toContain("The bot's main chat");
-    expect(text).not.toContain("no longer exists");
+  it("names the bot's main chat as where results go, never a conversation of the routine's own", () => {
+    for (const resultsThreadId of ["thread-r", "thread-deleted"]) {
+      fixture.state.routines = [{ ...routine, resultsThreadId }];
+      mount();
+      open("routine-1");
+      const text = sheet().textContent!;
+      expect(text).toContain("The bot's main chat");
+      expect(text).not.toContain("Inbox digests");
+      expect(text).not.toContain("no longer exists");
+      root?.unmount(); root = null; document.body.innerHTML = "";
+    }
   });
 
   it("says what a waiting run waits on; Answer opens its chat, and says so when nothing there waits on the person", () => {

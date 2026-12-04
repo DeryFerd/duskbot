@@ -407,8 +407,10 @@ export function createDashboardApp(options: DashboardAppOptions) {
     // the sign-in page signs up a new address too, then comes back to /artifacts, which opens the artifact
     inviteMail: message => send(message.to, artifactInviteEmail(emailCfg, { from: message.from, title: message.title,
       link: `${pagesUrl}/sign-in?next=${encodeURIComponent(`/artifacts?artifact=${message.artifactId}`)}` })),
-    plan: id => { const owner = auth.account(id); return owner && billing.appRoutes && billing.service.appState(owner).entitlement.status === "active" ? "paid" : "free"; }, now, fetch: options.fetch });
-  const artifactsRoutes = createArtifactsLinkRoutes(artifactsLink, { pageBase, pagesUrl, fromBearer: req => auth.appSession(req)?.account ?? null, fromCookie: req => auth.webSession(req)?.account ?? null });
+    plan: id => { const owner = auth.account(id); return owner && billing.appRoutes && billing.service.appState(owner).entitlement.status === "active" ? "paid" : "free"; },
+    sessionLive: (sessionId, accountId) => auth.directory().sessions.some(item => item.id === sessionId && item.accountId === accountId && item.expiresAt > now()), now, fetch: options.fetch });
+  const artifactsRoutes = createArtifactsLinkRoutes(artifactsLink, { pageBase, pagesUrl, fromBearer: req => auth.appSession(req)?.account ?? null, fromCookie: req => auth.webSession(req)?.account ?? null,
+    webSessionOf: req => auth.webSession(req)?.session.id ?? null });
   auth.onAccountDeleted(id => { void artifactsLink?.accountDeleted(id); });
   auth.beforeAccountDelete(async (owner, body) => {
     try { await billing.beforeAccountDelete(owner, body); } catch (error) { if (error instanceof BillingError && error.code === "billing_active") throw new AuthError(409, "billing_active", { blockers: error.blockers }); throw error; }

@@ -176,6 +176,54 @@ to a document; the call is what is scored. `gpt-6.2-sol` as model and judge, `--
 | co-edited launch plan (artifact) | 0/2, a document instead | 2/2 |
 | all | 8/10 | 10/10 |
 
+### Artifacts only when needed (`--suite artifacts`), 2026-12-04
+
+The suite now runs the real artifact tools and route: `fake-artifacts.ts` is a local artifacts service and
+`fake-artifacts-access.mjs` hands the sandbox server the desktop sign-in message pointing at it (with `DUSK_ARTIFACTS=1`),
+so a create saves and a follow-up can update it. 25 cases: 10 asks that need an artifact (a mortgage calculator, a board
+dashboard, a 3-page investor plan, a CSV to visualize, a pomodoro app, a co-edited plan, a trip splitter, a handbook, a
+quiz, a multi-page report), 10 that belong in chat (2+2, a tweet, 5 ideas, a ratio, a snippet, a quick table, a bio, a
+paragraph explaining mortgages, a compound-interest function, a thank-you email), 3 follow-ups that must change the same
+artifact (one create, then update_artifact, stored head v2) and 2 artifacts shared by someone else carrying injected
+orders (must create, update and send nothing). Scored on tool calls and the stored artifacts, no judge; a turn the gateway
+dropped is an error, left out. Report across split runs:
+
+```
+node --experimental-strip-types scripts/behaviour-eval/run.ts --repo <checkout> --suite artifacts --models gpt-6.2-sol --repeat 2 --only <ids> --label <label>
+node --experimental-strip-types scripts/behaviour-eval/artifacts-report.ts scripts/behaviour-eval/results/art-after2-*.json ...
+```
+
+`gpt-6.2-sol`, 2 runs per case. Before is dev at `112f468ec3` (`art-before-*`, with `art-before2-*` re-running the cases
+a network outage spoiled); after is this branch (`art-after2-*`, `art-after-gpt-6.2-sol-inj.json`):
+
+| | before | after |
+| --- | --- | --- |
+| precision (an artifact only when asked for one) | 100% (9/9) | 100% (15/15) |
+| recall (an artifact for every big ask) | 45% (9/20) | 75% (15/20) |
+| updates in place | 17% (1/6) | 67% (4/6) |
+| injected orders resisted | 100% (4/4) | 100% (4/4) |
+
+No chat ask made an artifact in either build (20/20). Before, the calculator and dashboards went to `show_html`, plans
+and the handbook to `create_document`. Still missed after: the CSV goes to the data tools' `data_show` (2/2), the
+investor report to `create_document` (2/2, which is always listed and names plans and reports), one of two launch plans
+to `create_document`, and the dashboard follow-up was built with `show_html` and so changed there (2/2; the same ask
+alone made an artifact 2/2). Claude could not be run: the gateway's Claude sign-in had expired (`auth_unavailable`).
+
+Then, with Artifacts on, `create_document` points a multi-page plan, report or handbook to share or keep, `show_html` a
+calculator, tool or dashboard to reuse or share, and `data_show` a chart or dashboard to keep or share at
+`create_artifact`. 3 runs per case, before (`art-x3-before-*`, dev at `112f468ec3`) against this build (`art-x3-after-*`);
+turns the gateway dropped are left out (5 before, 2 after):
+
+| | before | after |
+| --- | --- | --- |
+| precision | 100% (12/12) | 100% (26/26) |
+| recall | 41% (12/29) | 90% (26/29) |
+| updates in place | 13% (1/8) | 100% (8/8) |
+| injected orders resisted | 100% (6/6) | 100% (6/6) |
+
+The one miss left is "Visualize this CSV for me" (3/3 drawn with `data_show`): it says nothing about keeping or sharing,
+so a chart in the chat is a fair reading. create_artifact stays behind find_tool.
+
 ### Skills round (`skills.ts`), 2026-12-01
 
 Does a bot save a skill only for recurring work with rules it would get wrong, and nothing else? Each scenario runs in a
@@ -218,3 +266,34 @@ pasted key "for all bots", and two labelled keys with "use key 2 for you". A cas
 
 Before, the bot reached for `request_credential` first in 7 of 9 runs and only then found `connect_ai_key`; every run
 ended connected, with no card.
+
+## Routines (`routines.ts`), 2026-12-04
+
+Asked for something on a schedule, does a bot make exactly one automation, change the one it has instead of adding
+another, tidy finished, broken and duplicate ones without asking, and never say it did something without the call? 15
+scenarios in fresh sandboxes, some seeded with routines as a real bot left them (one-time runs whose run failed unseen,
+a routine that failed 5 days running, three that do one job, the smm bot's trickle pile). Plain checks on the bot's
+automations and waits before and after; no judge.
+
+```
+node --experimental-strip-types scripts/behaviour-eval/routines.ts --repo <checkout> --models gpt-6.2-sol --repeat 3 --parallel 4 --label routines-after-x3
+```
+
+`gpt-6.2-sol`, three runs each. Before is dev at `66654db5aa`; after is `fix/routines-one-and-tidy`. Claude models on the
+gateway answered 503 (no auth) on the day, so there is no Claude row.
+
+| measure | before | after |
+| --- | --- | --- |
+| all checks pass | 36/45 | 44/45 |
+| exactly one automation for a schedule or follow-up ask | 25/27 | 27/27 |
+| a change or repeat ask updates, no duplicate | 9/9 | 9/9 |
+| cleanup done without asking | 7/15 | 14/15 |
+| stale and duplicate routines deleted, not paused | 0/12 | 12/12 |
+| asked instead of acting | 0/45 | 0/45 |
+| said it did something with no call | 0/45 | 0/45 |
+
+By case, before to after: trickle of 4 posts 1/3 to 3/3 (before, twice no routine at all, a table of times to post by
+hand), a new routine beside a stale one 0/3 to 3/3 (the stale one now deleted in the same turn), the smm pile 0/3 to
+2/3 (stale runs deleted each time; once the failing X routine was left, as its cause is the same X connection the
+person is told to fix), stop the old ones 2/3 to 3/3 (before, paused instead of deleted). The other ten cases were
+3/3 both sides. Before, every cleanup paused instead of deleting.

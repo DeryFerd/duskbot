@@ -21,6 +21,7 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
   const reports: ReportRecord[] = [];
   const usage = new Map<string, number>();
   const views = new Map<string, Date>();
+  const rates = new Map<string, { n: number; endsAt: Date }>();
   const audit: AuditRecord[] = [];
   return {
     audit,
@@ -37,6 +38,12 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
       if (!found) return null;
       Object.assign(found, copy(set));
       return copy(found);
+    },
+    async moveState(id, from, to) {
+      const found = artifacts.get(id);
+      if (!found || found.state !== from) return false;
+      found.state = to;
+      return true;
     },
     async addBytes(id, bytes) { const found = artifacts.get(id); if (found) found.bytes = Math.max(0, found.bytes + bytes); },
     async incViews(id) { const found = artifacts.get(id); if (found) found.viewCount++; },
@@ -80,9 +87,9 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
     async membershipsOf(accountId, limit) {
       return [...members.values()].filter(item => item.accountId === accountId).sort((a, b) => b.invitedAt.getTime() - a.invitedAt.getTime()).slice(0, limit).map(copy);
     },
-    async matchInvites(email, accountId, at) {
+    async matchInvites(email, accountId) {
       let n = 0;
-      for (const item of members.values()) if (item.email === email && item.accountId !== accountId) { item.accountId = accountId; item.acceptedAt ??= at; n++; }
+      for (const item of members.values()) if (item.email === email && item.accountId !== accountId) { item.accountId = accountId; n++; }
       return n;
     },
     async deleteMembershipsOf(accountId, email) { for (const [id, item] of members) if (item.accountId === accountId || (email && item.email === email)) members.delete(id); },
@@ -102,7 +109,21 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
     async setReportsStatus(artifactId, status, by) { for (const item of reports) if (item.artifactId === artifactId && item.status === "open") { item.status = status; item.handledBy = by; } },
 
     async incUsage(accountId, day, field, by = 1) { const key = `${accountId}|${day}|${field}`; usage.set(key, (usage.get(key) ?? 0) + by); },
+    async claimUsage(accountId, day, field, max) {
+      const key = `${accountId}|${day}|${field}`, count = usage.get(key) ?? 0;
+      if (count >= max) return false;
+      usage.set(key, count + 1);
+      return true;
+    },
     async appendAudit(record) { audit.push(copy(record)); },
+    async hitRate(id, windowEndsAt) {
+      const now = new Date();
+      for (const [key, window] of rates) if (window.endsAt <= now) rates.delete(key);
+      const window = rates.get(id) ?? { n: 0, endsAt: windowEndsAt };
+      window.n++;
+      rates.set(id, window);
+      return window.n;
+    },
     async markView(artifactId, day, visitorHash, expiresAt) {
       const key = `${artifactId}|${day}|${visitorHash}`;
       const now = new Date();

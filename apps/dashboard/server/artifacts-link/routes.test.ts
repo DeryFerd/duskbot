@@ -31,18 +31,21 @@ async function setup(options: { off?: boolean; clouds?: Record<string, StoredClo
   let clock = Date.now();
   const now = options.now ?? (() => clock);
   const mailed: ArtifactsInviteMail[] = [];
+  const liveSessions = new Set(["acct-1:ses_web"]);
   const link = options.off ? null : createArtifactsLink({ url: ART, internalSecret: SECRET, signer, dataDir: options.dataDir ?? dataDir(), timer: false, clouds: { get: (id) => (options.clouds ?? { cl_1: cloud() })[id] ?? null },
     unseal: (v) => v.slice(6), account: (id) => id === "acct-1" ? { id, email: "sid@example.test", name: "Sid", avatarUrl: null, createdAt: 1_700_000_000_000 } : null, plan: () => "paid", now,
     accountByEmail: (email) => email === "sid@example.test" ? { id: "acct-1", email, name: "Sid", createdAt: 1_700_000_000_000 } : null, inviteMail: (message) => { mailed.push(message); },
+    sessionLive: (id, accountId) => liveSessions.has(`${accountId}:${id}`),
     ...(options.fetch ? { fetch: options.fetch } : {}), log: () => {} });
   const routes = createArtifactsLinkRoutes(link, { pageBase: "/dashboard", pagesUrl: "https://dusk.test/dashboard",
     fromBearer: (req: IncomingMessage) => req.headers.authorization === `Bearer omc_${"o".repeat(43)}` ? { id: "acct-1" } as never : null,
-    fromCookie: (req: IncomingMessage) => req.headers.cookie === "signed=in" ? { id: "acct-1" } as never : null });
+    fromCookie: (req: IncomingMessage) => req.headers.cookie === "signed=in" ? { id: "acct-1" } as never : null,
+    webSessionOf: (req: IncomingMessage) => req.headers.cookie === "signed=in" ? "ses_web" : null });
   server = createServer(async (req, res) => { if (!(await routes.handle(req, res, new URL(req.url!, "http://x")))) { res.writeHead(418); res.end(); } });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
   const go = (path: string, init: RequestInit = {}) => fetch(`${base}${path}`, { redirect: "manual", ...init });
-  return { go, link: link!, mailed, tick: (ms: number) => { clock += ms; } };
+  return { go, link: link!, mailed, liveSessions, tick: (ms: number) => { clock += ms; } };
 }
 
 const payloadOf = (token: string) => JSON.parse(Buffer.from(token.slice(8, token.indexOf(".")), "base64url").toString("utf8"));
@@ -126,6 +129,29 @@ describe("artifacts link: web sign-in handoff", () => {
     const redeem = (secret: string, body: unknown) => f.go("/v1/internal/artifacts/redeem", { method: "POST", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     expect((await redeem("wrong", { code, state })).status).toBe(401);
     expect((await redeem(SECRET, { code, state: "t".repeat(24) })).status).toBe(410);
+    // a code redeemed with no state at all is refused too, and is spent
+    const bare = f.link.mintCode("acct-1", state)!;
+    expect((await redeem(SECRET, { code: bare })).status).toBe(410);
+    expect((await redeem(SECRET, { code: bare, state })).status).toBe(410);
+    expect((await redeem(SECRET, { code: f.link.mintCode("acct-1", state)!, state })).status).toBe(200);
+  });
+
+  it("binds the code to the browser's web sign-in, and says when that sign-in has signed out", async () => {
+    const f = await setup();
+    const res = await f.go(`/v1/artifacts/handoff?state=${state}&next=/`, { headers: { cookie: "signed=in" } });
+    const code = new URL(res.headers.get("location")!).searchParams.get("code")!;
+    const redeemed = await f.go("/v1/internal/artifacts/redeem", { method: "POST", headers: { authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ code, state }) });
+    const accountOf = async (answer: Response) => ((await answer.json()) as { account: Record<string, unknown> }).account;
+    expect(await accountOf(redeemed)).toMatchObject({ id: "acct-1", session: "ses_web" });
+    const ask = async (query: string, auth = SECRET) => f.go(`/v1/internal/artifacts/accounts/acct-1${query}`, { headers: { authorization: `Bearer ${auth}` } });
+    expect(await accountOf(await ask("?session=ses_web"))).not.toHaveProperty("signedOut");
+    expect(await accountOf(await ask(""))).not.toHaveProperty("signedOut");
+    f.liveSessions.delete("acct-1:ses_web");
+    expect(await accountOf(await ask("?session=ses_web"))).toMatchObject({ id: "acct-1", signedOut: true });
+    // another account's live sign-in id says nothing about this one
+    f.liveSessions.add("acct-2:ses_web");
+    expect((await accountOf(await ask("?session=ses_web"))).signedOut).toBe(true);
+    expect((await ask("?session=ses_web", "wrong")).status).toBe(401);
   });
 
   it("redeems a code once, and not after a minute", async () => {
@@ -188,10 +214,25 @@ describe("artifacts link: sharing with dusk bot accounts", () => {
     expect(f.mailed).toHaveLength(INVITE_MAILS_PER_ADDRESS + 1);
   });
 
+  it("keeps each address's invite count across a restart", () => {
+    const dir = dataDir(), sent: ArtifactsInviteMail[] = [];
+    const start = () => createArtifactsLink({ url: ART, internalSecret: SECRET, signer, dataDir: dir, timer: false, clouds: { get: () => null }, unseal: (v) => v,
+      account: () => null, accountByEmail: () => null, inviteMail: (message) => { sent.push(message); }, log: () => {} });
+    const invite = (link: ReturnType<typeof start>) => link.sendInvite(SECRET, { email: "new@qa.dusk.test", from: "Sid", title: "Plan", artifactId: ID });
+    const before = start();
+    for (let i = 0; i < INVITE_MAILS_PER_ADDRESS; i++) expect(invite(before)).toEqual({ status: "sent" });
+    before.close();
+    const after = start();
+    expect(invite(after)).toEqual({ status: "limited" });
+    expect(after.sendInvite(SECRET, { email: "other@qa.dusk.test", from: "Sid", title: "Plan", artifactId: ID })).toEqual({ status: "sent" });
+    after.close();
+    expect(sent).toHaveLength(INVITE_MAILS_PER_ADDRESS + 1);
+  });
+
   it("renders the invite email with the owner's words as plain text and the sign-up link", () => {
     const email = artifactInviteEmail(emailConfig({}, { publicUrl: "https://preview.dusk.bot", pageBase: "/dashboard" }),
       { from: "Sid **<b>R</b>**", title: "Launch [plan](https://evil.test)", link: "https://preview.dusk.bot/dashboard/sign-in?next=%2Fartifacts%3Fartifact%3Dabc" });
-    expect(email.subject).toBe('Sid bR/b shared "Launch plan(https://evil.test)" with you on dusk bot');
+    expect(email.subject).toBe('Sid bR/b shared "Launch" with you on dusk bot');
     expect(email.html).toContain('href="https://preview.dusk.bot/dashboard/sign-in?next=%2Fartifacts%3Fartifact%3Dabc"');
     expect(email.html).not.toContain("<b>R</b>");
     expect(email.transactional).toBe(true);

@@ -1,5 +1,5 @@
 import { ARTIFACT_ID, ARTIFACT_ROUTES, type ArtifactFormat, type ArtifactKind, type ArtifactMeta } from "../../shared/artifacts.ts";
-import { artifactTokenExpiry, artifactsHomeHeaders, artifactsServiceUrl, type ArtifactsAccess } from "./access.ts";
+import { artifactTokenExpiry, artifactsHomeHeaders, artifactsServiceUrl, noteHomeOffered, type ArtifactsAccess } from "./access.ts";
 
 export type ArtifactsFailure = {
   ok: false;
@@ -53,6 +53,7 @@ const versionOf = (value: unknown, artifact: ArtifactMeta) => Number.isSafeInteg
 export function createArtifactsClient(options: { access: () => ArtifactsAccess | null; notOffered?: () => boolean; selfHosted?: boolean; fetch?: typeof fetch; now?: () => number }) {
   const http = options.fetch ?? fetch, now = options.now ?? Date.now;
   let minted: { machineId: string; url: string; token: string; expiresAt: number } | null = null;
+  let minting: { machineId: string; done: Promise<unknown> } | null = null;
 
   const credential = async (call: ArtifactsCall): Promise<{ url: string; token: string; desktop: boolean } | ArtifactsFailure> => {
     const access = options.access();
@@ -64,9 +65,19 @@ export function createArtifactsClient(options: { access: () => ArtifactsAccess |
       // the desktop renews its token before it ends; one that ran out means the app is offline or signed out meanwhile
       return access.expiresAt - EXPIRY_MARGIN_MS > now() ? { url: access.url, token: access.token, desktop: true } : fail("unavailable", UNAVAILABLE);
     }
-    if (minted && minted.machineId === access.machineId && minted.expiresAt - EXPIRY_MARGIN_MS > now()) return { url: minted.url, token: minted.token, desktop: false };
-    const body = "{}";
+    const held = () => minted && minted.machineId === access.machineId && minted.expiresAt - EXPIRY_MARGIN_MS > now() ? { url: minted.url, token: minted.token, desktop: false } : null;
+    if (minting?.machineId === access.machineId) await minting.done.catch(() => {});
+    const reuse = held();
+    if (reuse) return reuse;
     call.assertActive?.();
+    let finish = () => {};
+    const mine = { machineId: access.machineId, done: new Promise<void>((resolve) => { finish = resolve; }) };
+    minting = mine;
+    try { return await mint(access, call); } finally { finish(); if (minting === mine) minting = null; }
+  };
+
+  const mint = async (access: Extract<ArtifactsAccess, { kind: "home" }>, call: ArtifactsCall): Promise<{ url: string; token: string; desktop: boolean } | ArtifactsFailure> => {
+    const body = "{}";
     let response: Response;
     try {
       response = await http(access.tokenUrl, { method: "POST", redirect: "error", signal: callSignal(call, TOKEN_TIMEOUT_MS), body,
@@ -75,10 +86,11 @@ export function createArtifactsClient(options: { access: () => ArtifactsAccess |
       return fail("unavailable", UNAVAILABLE);
     }
     const answer = await readJson(response);
-    if (response.status === 404) return fail("unavailable", NOT_TURNED_ON);
+    if (response.status === 404) { noteHomeOffered(false, now()); return fail("unavailable", NOT_TURNED_ON); }
     const url = artifactsServiceUrl(answer.url), token = typeof answer.token === "string" ? answer.token : "", expiresAt = artifactTokenExpiry(token);
     if (!response.ok || answer.cloudContractVersion !== 1 || !url || expiresAt === null) return fail("unavailable", UNAVAILABLE);
     minted = { machineId: access.machineId, url, token, expiresAt };
+    noteHomeOffered(true);
     return { url, token, desktop: false };
   };
 
@@ -120,10 +132,14 @@ export function createArtifactsClient(options: { access: () => ArtifactsAccess |
   const one = (id: string) => ARTIFACT_ROUTES.botOne.replace(":id", id);
 
   return {
+    /** Asks for a credential without using it, so a Cloud home learns early whether the account service offers artifacts. */
+    async check(call: ArtifactsCall = {}): Promise<boolean> {
+      return !("ok" in await credential(call));
+    },
     create(input: { title: string; kind: ArtifactKind; format: ArtifactFormat; content: string; botName: string }, call: ArtifactsCall = {}) {
       return request(call, ARTIFACT_ROUTES.botCreate, { method: "POST", body: input, write: true }).then(saved);
     },
-    update(id: string, input: { content?: string; title?: string; baseVersion?: number; note?: string; botName: string }, call: ArtifactsCall = {}) {
+    update(id: string, input: { content?: string; title?: string; baseVersion?: number; note?: string; botName: string; personNamed?: true }, call: ArtifactsCall = {}) {
       return request(call, one(id), { method: "PUT", body: input, write: true }).then(saved);
     },
     async read(id: string, call: ArtifactsCall = {}): Promise<Read | ArtifactsFailure> {

@@ -1,8 +1,9 @@
 import {
   ARTIFACT_ROUTES, type ArtifactFormat, type ArtifactKind, type ArtifactListItem, type ArtifactMeta, type ArtifactShare,
   type ArtifactVersionMeta, type ListTab, type MeResponse, type Member, type MemberRole, type ReportReason,
-  type ArtifactInviteResult, type ArtifactLookupResult, type ArtifactSignupInviteResult,
+  type ArtifactInviteResult, type ArtifactLookupResult, type ArtifactSignupInviteResult, type PendingInvite,
 } from "./contract";
+import type { ArtifactViewer } from "./frame-user";
 
 export interface Reply { status: number; data: unknown }
 export type Transport = (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<Reply>;
@@ -37,7 +38,7 @@ export function route(template: string, params: Record<string, string | number>)
   return template.replace(/:(\w+)/g, (_, key: string) => encodeURIComponent(String(params[key])));
 }
 
-export interface ArtifactWithContent { artifact: ArtifactMeta; version: ArtifactVersionMeta; content: string }
+export interface ArtifactWithContent { artifact: ArtifactMeta; version: ArtifactVersionMeta; content: string; viewer?: ArtifactViewer }
 export interface SaveResult { artifact: ArtifactMeta; version: ArtifactVersionMeta }
 
 export function createApi(transport: Transport) {
@@ -86,6 +87,10 @@ export function createApi(transport: Transport) {
     /** Counts a non-owner view; only the owner ever sees the count. */
     view: (id: string) => call<{ ok: true }>("POST", route(ARTIFACT_ROUTES.view, { id })),
     liveToken: (id: string) => call<{ token: string; expiresAt: number }>("POST", route(ARTIFACT_ROUTES.liveToken, { id }), {}),
+    /** Offers that wait for this person's answer; an invite's `id` is its artifact's. */
+    pending: () => call<{ invites: PendingInvite[] }>("GET", ARTIFACT_ROUTES.invites),
+    acceptInvite: (id: string) => call<{ artifact: ArtifactListItem }>("POST", route(ARTIFACT_ROUTES.inviteAccept, { id }), {}),
+    declineInvite: (id: string) => call<{ ok: true }>("POST", route(ARTIFACT_ROUTES.inviteDecline, { id }), {}),
     exportUrl: (id: string, as: "md" | "docx" | "html", n?: number) =>
       `${route(ARTIFACT_ROUTES.exportFile, { id })}?as=${as}${n ? `&n=${n}` : ""}`,
   };

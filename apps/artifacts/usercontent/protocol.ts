@@ -21,6 +21,8 @@ export const ARTIFACT_SANDBOX = {
   inner: "allow-scripts allow-forms",
 } as const;
 export const ARTIFACT_FRAME_ALLOW = "fullscreen; clipboard-write";
+/** Security: the artifact itself gets neither; nothing of ours needs them inside the frame */
+export const ARTIFACT_INNER_ALLOW = "fullscreen 'none'; clipboard-write 'none'";
 
 export type UsercontentMode = "site" | "opaque";
 

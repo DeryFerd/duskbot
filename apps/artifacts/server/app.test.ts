@@ -48,7 +48,7 @@ describe("shell headers", () => {
 
 describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
   let f: Fixture;
-  beforeEach(async () => { f = await startFixture({ repo: await makeRepo() }); });
+  beforeEach(async () => { f = await startFixture({ repo: await makeRepo(), env: { DUSK_TRUST_PROXY: "1" } }); });
   afterEach(async () => { await f.close(); });
 
   async function owner(id = "acct_owner", extra: Parameters<ReturnType<typeof client>["signIn"]>[1] = {}) {
@@ -149,18 +149,24 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
 
   const known = (id: string, name = id, email = `${id.replace(/^acct_/, "")}@qa.dusk.test`) => f.accounts.set(id, { id, name, email, createdAt: Date.now() - 7 * DAY, plan: "free" });
 
-  it("adds a dusk bot account by email at once, and it opens the artifact under shared", async () => {
+  it("invites a dusk bot account by email, and once they accept it opens the artifact under shared", async () => {
     known("acct_friend", "Friend");
     const person = await owner();
     const id = await makeApp(person);
     const invited = await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "Friend@qa.dusk.test", role: "editor" } });
     expect(invited.status).toBe(201);
-    expect(invited.body).toMatchObject({ status: "added", member: { email: "friend@qa.dusk.test", role: "editor", accepted: true, name: "Friend" } });
-    expect(invited.body.members).toEqual([expect.objectContaining({ email: "friend@qa.dusk.test", role: "editor", accepted: true })]);
+    expect(invited.body).toMatchObject({ status: "added", member: { email: "friend@qa.dusk.test", role: "editor", accepted: false, name: "Friend" } });
+    expect(invited.body.members).toEqual([expect.objectContaining({ email: "friend@qa.dusk.test", role: "editor", accepted: false })]);
     expect((await person.call("GET", `/v1/artifacts/${id}`)).body.artifact.share.level).toBe("invited");
     expect(f.invites).toEqual([]);
     const friend = client(f);
     await friend.signIn("acct_friend", { email: "friend@qa.dusk.test", name: "Friend" });
+    expect((await friend.call("GET", `/v1/artifacts/${id}`)).status).toBe(404);
+    expect((await friend.call("GET", "/v1/artifacts?tab=all")).body.artifacts).toEqual([]);
+    expect((await friend.call("GET", "/v1/artifact-invites")).body.invites).toEqual([
+      expect.objectContaining({ id, title: "Site", kind: "app", role: "editor", owner: { name: "acct_owner" }, invitedBy: { name: "acct_owner" } })]);
+    expect((await friend.call("POST", `/v1/artifacts/${id}/invite/accept`, { body: {} })).body.artifact).toMatchObject({ id, role: "editor" });
+    expect((await friend.call("GET", "/v1/artifact-invites")).body.invites).toEqual([]);
     expect((await person.call("GET", `/v1/artifacts/${id}/members`)).body.members[0]).toMatchObject({ accepted: true, name: "Friend" });
     const shared = await friend.call("GET", "/v1/artifacts?tab=shared");
     expect(shared.body.artifacts.map((item: { id: string }) => item.id)).toEqual([id]);
@@ -196,12 +202,45 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
 
     known("acct_stranger", "Stranger");
     await stranger.signIn("acct_stranger", { email: "stranger@qa.dusk.test", name: "Stranger" });
+    expect((await stranger.call("GET", "/v1/artifacts?tab=shared")).body.artifacts).toEqual([]);
+    expect((await stranger.call("POST", `/v1/artifacts/${id}/invite/accept`, { body: {} })).status).toBe(200);
     expect((await stranger.call("GET", "/v1/artifacts?tab=shared")).body.artifacts.map((item: { id: string }) => item.id)).toEqual([id]);
     expect((await stranger.call("GET", `/v1/artifacts/${id}`)).body.artifact.role).toBe("viewer");
     // once they have an account, the invite route adds them like any account
     const later = await person.call("POST", `/v1/artifacts/${id}/members/invite`, { body: { email: "stranger@qa.dusk.test", role: "editor" } });
     expect(later.body).toMatchObject({ status: "added", member: { role: "editor", accepted: true } });
     expect(f.invites).toHaveLength(1);
+  });
+
+  it("sends sign-up invites only from accounts a day old, and at most ten a day, counted in the store", async () => {
+    const young = await owner("acct_young", { createdAt: Date.now() - 3_600_000 });
+    const youngApp = await makeApp(young);
+    const gated = await young.call("POST", `/v1/artifacts/${youngApp}/members/invite`, { body: { email: "stranger@qa.dusk.test" } });
+    expect(gated.status).toBe(403);
+    expect(gated.body.error).toBe("share_gate");
+    expect(gated.body.until).toBeGreaterThan(Date.now());
+    expect(f.invites).toEqual([]);
+    expect(await f.repo.listMembers(youngApp)).toEqual([]);
+    // an address that has an account is added at once, whatever the account's age
+    known("acct_friend", "Friend");
+    expect((await young.call("POST", `/v1/artifacts/${youngApp}/members/invite`, { body: { email: "friend@qa.dusk.test" } })).body.status).toBe("added");
+
+    const person = await owner();
+    const id = await makeApp(person);
+    const invite = (email: string) => person.call("POST", `/v1/artifacts/${id}/members/invite`, { body: { email } });
+    for (let i = 0; i < 10; i++) expect((await invite(`s${i}@qa.dusk.test`)).status).toBe(201);
+    const capped = await invite("s10@qa.dusk.test");
+    expect(capped.status).toBe(429);
+    expect(capped.body.message).toContain("10 invite emails a day");
+    expect(f.invites).toHaveLength(10);
+    expect((await f.repo.listMembers(id)).map(item => item.email)).not.toContain("s10@qa.dusk.test");
+    // a later press for an address already mailed this week sends nothing and so is not capped
+    expect((await invite("s0@qa.dusk.test")).body).toMatchObject({ status: "invited", mailed: false });
+    // the count lives in the store, so a new process on it still refuses
+    expect(await f.repo.claimUsage("acct_owner", new Date(f.clock.now).toISOString().slice(0, 10), "signupMails", 10)).toBe(false);
+    known("acct_owner", "acct_owner", "acct_owner@qa.dusk.test");
+    f.clock.now += DAY;
+    expect((await invite("s10@qa.dusk.test")).body).toMatchObject({ status: "invited", mailed: true });
   });
 
   it("lets only the owner and editors look an address up, rate-limited, and only the owner invite", async () => {
@@ -217,6 +256,7 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "ed@qa.dusk.test", role: "editor" } });
     await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "vee@qa.dusk.test", role: "viewer" } });
     const ed = await owner("acct_ed", { email: "ed@qa.dusk.test" }), vee = await owner("acct_vee", { email: "vee@qa.dusk.test" }), outsider = await owner("acct_out");
+    for (const who of [ed, vee]) expect((await who.call("POST", `/v1/artifacts/${id}/invite/accept`, { body: {} })).status).toBe(200);
     expect((await look(ed, "friend@qa.dusk.test")).body.status).toBe("user");
     expect((await look(vee, "friend@qa.dusk.test")).status).toBe(403);
     expect((await look(outsider, "friend@qa.dusk.test")).status).toBe(404);
@@ -228,6 +268,24 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     for (let i = 0; i < 60; i++) last = (await look(person, `n${i}@qa.dusk.test`)).status;
     expect(last).toBe(429);
     expect((await person.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "friend@qa.dusk.test" } })).status).toBe(429);
+  });
+
+  it("keeps rate limits in the store, so a restarted service still refuses", async () => {
+    known("acct_friend", "Friend");
+    const person = await owner();
+    const id = await makeApp(person);
+    const look = (who: ReturnType<typeof client>) => who.call("POST", `/v1/artifacts/${id}/members/lookup`, { body: { email: "friend@qa.dusk.test" } });
+    for (let i = 0; i < 60; i++) expect((await look(person)).status).toBe(200);
+    expect((await look(person)).status).toBe(429);
+    const restarted = await startFixture({ repo: f.repo, env: { DUSK_TRUST_PROXY: "1" } });
+    try {
+      const again = client(restarted);
+      await again.signIn("acct_owner", { email: "acct_owner@qa.dusk.test", name: "acct_owner" });
+      restarted.accounts.set("acct_friend", f.accounts.get("acct_friend")!);
+      // the first hit after a restart goes by memory while the store answers; from then on the store's count holds
+      expect((await look(again)).status).toBe(200);
+      expect((await look(again)).status).toBe(429);
+    } finally { await restarted.close(); }
   });
 
   it("adds nobody and says so plainly while the account service cannot answer", async () => {
@@ -268,20 +326,34 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect(await f.repo.versionsOf(id)).toEqual([]);
   });
 
-  it("holds a link artifact for review after three reporters in a day, and mails the inbox", async () => {
+  it("holds a link artifact for review after three day-old reporters on different networks in a day, and mails the inbox and the owner", async () => {
     const person = await owner("acct_owner", { createdAt: Date.now() - 2 * DAY });
     const id = await makeApp(person);
     await person.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "link" } });
-    const reporters = [client(f), client(f), client(f)];
-    await reporters[0]!.signIn("acct_r1");
-    await reporters[1]!.signIn("acct_r2");
-    for (const [i, reporter] of reporters.entries()) {
-      const sent = await reporter.call("POST", `/v1/artifacts/${id}/report`, { body: { reason: "phishing", details: `report ${i}` } });
+    const report = async (who: ReturnType<typeof client>, ip: string) => {
+      const sent = await who.call("POST", `/v1/artifacts/${id}/report`, { body: { reason: "phishing", details: `from ${ip}` }, headers: { "x-forwarded-for": ip } });
       expect(sent.status).toBe(201);
-    }
-    expect(f.mail.filter(item => item.to === "mod@qa.dusk.test")).toHaveLength(3);
-    expect(f.mail.at(-1)!.subject).toContain("held for review");
+    };
+    const state = async () => (await person.call("GET", `/v1/artifacts/${id}`)).body.artifact.state;
+    // fresh accounts, each on its own network, never hold it
+    for (const [i, ip] of ["198.51.1.7", "198.51.2.7", "198.51.3.7"].entries()) await report(await owner(`acct_new${i}`, { createdAt: Date.now() - 3_600_000 }), ip);
+    // day-old accounts sharing one /24 count once, and so do those sharing one IPv6 /48
+    for (const [i, ip] of ["203.0.113.4", "203.0.113.5", "203.0.113.6"].entries()) await report(await owner(`acct_v4_${i}`), ip);
+    for (const [i, ip] of ["2001:db8:7::1", "2001:db8:7:1::1"].entries()) await report(await owner(`acct_v6_${i}`), ip);
+    // anonymous reports do not count
+    await report(client(f), "192.0.2.10");
+    expect(await state()).toBe("active");
+    expect(f.closed).not.toContain(id);
+    expect(f.mail.at(-1)!.text).toContain("counted toward the hold (accounts a day old, different networks): 2");
+    expect(f.mail.filter(item => item.to === "acct_owner@qa.dusk.test")).toEqual([]);
+    await report(await owner("acct_far"), "192.0.2.20");
+    expect(f.mail.filter(item => item.to === "mod@qa.dusk.test")).toHaveLength(10);
+    expect(f.mail.filter(item => item.to === "mod@qa.dusk.test").at(-1)!.subject).toContain("held for review");
     expect(f.closed).toContain(id);
+    const toOwner = f.mail.filter(item => item.to === "acct_owner@qa.dusk.test");
+    expect(toOwner).toHaveLength(1);
+    expect(toOwner[0]!.subject).toBe("Your dusk bot artifact is hidden while it is reviewed");
+    expect(toOwner[0]!.text).toContain('Several people reported your artifact "Site"');
     const anon = await client(f).call("GET", `/v1/artifacts/${id}`);
     expect(anon.status).toBe(403);
     expect(anon.body.error).toBe("under_review");
@@ -427,6 +499,26 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect((await browser.call("GET", "/v1/me")).body.account).toBeNull();
   });
 
+  it("ends an artifacts session at its re-check once the dusk bot sign-in it came from signed out, and only that one", async () => {
+    const profile = { id: "acct_web", email: "web@qa.dusk.test", name: "Web", createdAt: Date.now() - 3 * DAY, plan: "free" as const };
+    f.accounts.set("acct_web", profile);
+    const signIn = async (code: string, session: string) => {
+      const browser = client(f);
+      const start = await browser.call("GET", "/auth/sign-in");
+      f.codes.set(code, { ...profile, session });
+      await browser.call("GET", `/auth/callback?code=${code}&state=${new URL(String(start.headers.location)).searchParams.get("state")}`);
+      expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
+      return browser;
+    };
+    const laptop = await signIn("e".repeat(43), "ses_laptop"), phone = await signIn("g".repeat(43), "ses_phone");
+    f.signedOut.add("ses_laptop");
+    expect((await laptop.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
+    f.clock.now += 11 * 60_000;
+    expect((await laptop.call("GET", "/v1/me")).body.account).toBeNull();
+    expect((await phone.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
+    expect((await f.repo.getAccount("acct_web"))?.deletedAt ?? null).toBeNull();
+  });
+
   it("keeps the session when the account service is away during a re-check", async () => {
     const browser = client(f);
     f.codes.set("d".repeat(43), { id: "acct_web", email: "web@qa.dusk.test", name: "Web", createdAt: 0, plan: "free" });
@@ -470,6 +562,25 @@ describe("docs through the live documents service", () => {
   beforeEach(async () => { f = await startFixture({ live: true }); });
   afterEach(async () => { await f.close(); });
 
+  it("opening, reading and leaving a doc with no edits adds no version", async () => {
+    const owner = client(f);
+    await owner.signIn("acct_owner", { email: "owner@qa.dusk.test", name: "Owner" });
+    const id = (await owner.call("POST", "/v1/artifacts", { body: { title: "Plan", kind: "doc", format: "pm", content: "# Plan\n\nDraft.\n" } })).body.artifact.id;
+    const head = async () => (await owner.call("GET", `/v1/artifacts/${id}/versions`)).body.versions.map((v: { n: number }) => v.n);
+    const before = await head();
+    const bearer = { authorization: `Bearer ${f.keys.token("acct_owner")}` };
+    for (let i = 0; i < 3; i++) {
+      expect((await owner.call("GET", `/v1/artifacts/${id}`)).status).toBe(200);
+      expect((await owner.call("POST", `/v1/artifacts/${id}/live-token`, { body: {} })).status).toBe(200);
+      expect((await client(f).call("GET", `/v1/bot/artifacts/${id}`, { headers: bearer })).status).toBe(200);
+      // the document leaves memory between opens, as it does once the last tab closes
+      const loaded = f.live!.hocuspocus.documents.get(`doc:${id}`);
+      if (loaded) await f.live!.hocuspocus.unloadDocument(loaded);
+    }
+    expect(await head()).toEqual(before);
+    expect((await owner.call("GET", `/v1/artifacts/${id}`)).body.artifact.head).toBe(before[0]);
+  });
+
   it("keeps what a person typed after the bot read the doc when the bot writes on that read", async () => {
     const auth = { authorization: `Bearer ${f.keys.token("acct_owner")}` };
     const bot = client(f);
@@ -500,6 +611,7 @@ describe("docs through the live documents service", () => {
     expect((await sid.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "link" } })).status).toBe(200);
     const maya = client(f);
     await maya.signIn("acct_maya", { name: "Maya Rao", email: "maya@qa.dusk.test" });
+    expect((await maya.call("POST", `/v1/artifacts/${id}/invite/accept`, { body: {} })).status).toBe(200);
     const anon = client(f);
 
     const providers: { provider: HocuspocusProvider; socket: HocuspocusProviderWebsocket }[] = [];
@@ -605,6 +717,19 @@ describe("the served shell", () => {
         expect(page.raw.toString()).toContain(`<meta name="dusk-usercontent" content="site https://dusk-usercontent.test">`);
         expect(page.headers["content-security-policy"]).toContain("frame-src https://dusk-usercontent.test");
         expect(page.headers["x-robots-tag"]).toBe("noindex, nofollow, noarchive");
+      }
+    } finally { await f.close(); }
+  });
+
+  it("answers a path with a broken percent escape with not found, never a server error", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "artifacts-shell-"));
+    writeFileSync(join(dir, "index.html"), "<!doctype html><div id=\"root\"></div>");
+    const f = await startFixture({ staticDir: dir });
+    try {
+      for (const path of ["/assets/%E0%A4%A.js", "/%", "/a/%zz"]) {
+        const answer = await client(f).call("GET", path);
+        expect(answer.status, path).toBeLessThan(500);
+        expect(answer.status, path).toBe(404);
       }
     } finally { await f.close(); }
   });

@@ -2,6 +2,140 @@
   "v": 1,
   "releases": [
     {
+      "version": "0.2.42",
+      "date": "2026-12-04",
+      "title": "One main chat and smarter routines",
+      "items": [
+        {
+          "text": "Everything a bot does on its own, routines and follow-ups included, now happens in your starred main chat. Use /new when you want another chat.",
+          "area": "all",
+          "kind": "better",
+          "icon": "chat"
+        },
+        {
+          "text": "A routine learns from the chat: tell the bot a link or a fix once and the next run uses it.",
+          "area": "all",
+          "kind": "better",
+          "icon": "check"
+        },
+        {
+          "text": "One job is one routine. A bot updates the routine it already has instead of adding more, and clears out finished, broken or duplicate ones by itself.",
+          "area": "all",
+          "kind": "better",
+          "icon": "check"
+        },
+        {
+          "text": "A key or token you give for a routine goes to your Vault, and the routine names it instead of showing it.",
+          "area": "all",
+          "kind": "better",
+          "icon": "key"
+        },
+        {
+          "text": "After a run fails, the next one is told why and tries another way instead of repeating it.",
+          "area": "all",
+          "kind": "better",
+          "icon": "check"
+        },
+        {
+          "text": "Bots can change your other bots and app settings for you when you ask, and they decide small things themselves instead of asking. They still ask before deleting, spending or messaging other people.",
+          "area": "all",
+          "kind": "new",
+          "icon": "bolt"
+        },
+        {
+          "text": "Bots can install skills on your other bots, and a skill folder dropped into a bot's folder shows up in its Skills tab.",
+          "area": "all",
+          "kind": "new",
+          "icon": "spark"
+        },
+        {
+          "text": "The model menu and the Backup row always show the model that is actually answering.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "spark"
+        },
+        {
+          "text": "An update to your dusk cloud is no longer undone because one of your routines could not finish its own job.",
+          "area": "server",
+          "kind": "fixed",
+          "icon": "check"
+        }
+      ]
+    },
+    {
+      "version": "0.2.41",
+      "date": "2026-12-04",
+      "title": "Tidier routines, Mac notifications, and fixes",
+      "items": [
+        {
+          "text": "Mac notifications are back: a bot's reply shows as a banner, and dusk bot is listed in System Settings so you can turn them off.",
+          "area": "desktop",
+          "kind": "fixed",
+          "icon": "check"
+        },
+        {
+          "text": "Every routine has an on and off switch, one-time ones included, and a one-time routine leaves the list once it has run.",
+          "area": "all",
+          "kind": "better",
+          "icon": "check"
+        },
+        {
+          "text": "A routine works and reports in the chat it was made in instead of opening new chats.",
+          "area": "all",
+          "kind": "better",
+          "icon": "chat"
+        },
+        {
+          "text": "A bot no longer piles up many one-time routines for one job.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "check"
+        },
+        {
+          "text": "When you tell a bot to go ahead, a scheduled check does what you said instead of holding back again.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "chat"
+        },
+        {
+          "text": "When a model fails once, only that reply uses the backup; the next message goes back to the model you chose, and the model menu shows the one answering.",
+          "area": "all",
+          "kind": "better",
+          "icon": "spark"
+        },
+        {
+          "text": "Switching to a backup model no longer adds lines to your chat.",
+          "area": "all",
+          "kind": "better",
+          "icon": "chat"
+        },
+        {
+          "text": "Conversation rows lose the extra dots menu (right click or hold for it), and the search field is quieter.",
+          "area": "desktop",
+          "kind": "better",
+          "icon": "chat"
+        },
+        {
+          "text": "The Files menu opens fully above the app, with no tooltip over it.",
+          "area": "desktop",
+          "kind": "fixed",
+          "icon": "file"
+        },
+        {
+          "text": "Hovering a pasted text chip no longer covers the screen with its contents.",
+          "area": "desktop",
+          "kind": "fixed",
+          "icon": "file"
+        },
+        {
+          "text": "Skills cards in Settings have the same rounded corners as the rest.",
+          "area": "desktop",
+          "kind": "fixed",
+          "icon": "check"
+        }
+      ]
+    },
+    {
       "version": "0.2.40",
       "date": "2026-12-03",
       "title": "Shorter replies, keys from chat, and fixes",

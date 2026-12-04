@@ -151,6 +151,16 @@ export function watchExpired(routine: WatchFacts, now: number): boolean {
   return endsOnReport(routine) && now - routine.createdAt >= WATCH_MAX_DAYS * DAY_MS;
 }
 
+/** Two automations' names and instructions that read as one job: the same name apart from a place in a series, or
+ * at least half their words in common. */
+export function similarJob(a: { name: string; prompt: string }, b: { name: string; prompt: string }): boolean {
+  const stem = nameStem(a.name);
+  if (stem !== "" && stem === nameStem(b.name)) return true;
+  const left = significant(`${a.name} ${a.prompt}`), right = significant(`${b.name} ${b.prompt}`);
+  const shared = [...left].filter((word) => right.has(word)).length;
+  return shared / (left.size + right.size - shared || 1) >= 0.5;
+}
+
 const SEQUENCE_WORDS = new Set(["run", "runs", "part", "batch", "round", "step", "wave", "pass", "phase", "no", "of", "first", "second", "third", "fourth", "fifth", "next", "last", "final", "one", "two", "three", "four", "five"]);
 const tokens = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word && !/^\d+(?:st|nd|rd|th)?$/.test(word));
 /** A name without its place in a series: "Cooked video tweet, trickle run 2" and "... run 3" share one. */

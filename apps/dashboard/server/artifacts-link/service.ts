@@ -28,6 +28,12 @@ const validOutbox = (value: unknown): value is { deletions: DeletionNotice[] } =
   const list = (value as { deletions?: unknown } | null)?.deletions;
   return Array.isArray(list) && list.every(n => n && typeof n.accountId === "string" && [n.at, n.tries, n.nextAt].every(Number.isSafeInteger));
 };
+/** The sign-up invites each address got in the last day, by the address's digest: kept, so a restart hands out no fresh ones. */
+interface InviteLog { mailed: Record<string, number[]> }
+const validInviteLog = (value: unknown): value is InviteLog => {
+  const mailed = (value as { mailed?: unknown } | null)?.mailed;
+  return !!mailed && typeof mailed === "object" && Object.values(mailed).every(times => Array.isArray(times) && times.every(Number.isSafeInteger));
+};
 
 export interface ArtifactsAccount { id: string; name?: string | null; email: string; avatarUrl?: string | null; createdAt: number }
 export interface ArtifactsInviteMail { to: string; from: string; title: string; artifactId: string }
@@ -71,6 +77,8 @@ export function createArtifactsLink(options: {
   inviteMail?(message: ArtifactsInviteMail): void;
   /** "paid" raises the account's artifacts limits. */
   plan?(accountId: string): "paid" | "free";
+  /** whether the account's web sign-in `sessionId` is still signed in; an artifacts session made from it ends with it */
+  sessionLive?(sessionId: string, accountId: string): boolean;
   now?: () => number; random?: (size: number) => Buffer; fetch?: typeof fetch;
   log?: (line: string) => void;
   /** false: no retry timer (tests call retryDue). */
@@ -79,13 +87,15 @@ export function createArtifactsLink(options: {
   const now = options.now ?? Date.now, random = options.random ?? randomBytes, http = options.fetch ?? fetch, log = options.log ?? console.warn;
   let retrying = false;
   const outbox = createJsonStore(join(options.dataDir, "artifacts-link.json"), () => ({ deletions: [] as DeletionNotice[] }), validOutbox);
-  const codes = new Map<string, { accountId: string; state: string; expiresAt: number }>(), nonces = new Map<string, number>(), mailed = new Map<string, number[]>();
+  const invites = createJsonStore<InviteLog>(join(options.dataDir, "artifacts-invites.json"), () => ({ mailed: {} }), validInviteLog);
+  const codes = new Map<string, { accountId: string; state: string; session: string | null; expiresAt: number }>(), nonces = new Map<string, number>();
 
   const cleanup = () => {
     const at = now();
     for (const [key, item] of codes) if (item.expiresAt <= at) codes.delete(key);
     for (const [key, expiry] of nonces) if (expiry <= at) nonces.delete(key);
-    for (const [key, times] of mailed) if (times.every(time => time <= at - INVITE_WINDOW_MS)) mailed.delete(key);
+    const mailed = invites.state.mailed;
+    for (const key of Object.keys(mailed)) if (mailed[key]!.every(time => time <= at - INVITE_WINDOW_MS)) delete mailed[key];
   };
   const issue = (accountId: string, src: string): ArtifactsTokenAnswer => {
     const minted = signArtifactToken(options.signer, { accountId, src, now: now(), jti: random(16).toString("base64url") });
@@ -128,25 +138,31 @@ export function createArtifactsLink(options: {
       nonces.set(nonceKey, now() + 2 * HOME_SKEW_MS);
       return issue(cloud.accountId, `cloud:${cloud.id}`);
     },
-    /** The single-use code a signed-in browser carries back to the artifacts service, bound to its `state`. */
-    mintCode(accountId: string, state: string): string | null {
+    /** The single-use code a signed-in browser carries back to the artifacts service, bound to its `state` and to the web
+     * sign-in (`session`) it was minted in. */
+    mintCode(accountId: string, state: string, session: string | null = null): string | null {
       cleanup();
       if (codes.size >= MAX_CODES) return null;
       const code = random(32).toString("base64url");
-      codes.set(digest(code), { accountId, state, expiresAt: now() + HANDOFF_CODE_TTL_MS });
+      codes.set(digest(code), { accountId, state, session, expiresAt: now() + HANDOFF_CODE_TTL_MS });
       return code;
     },
-    redeem(secret: string, code: unknown, state: unknown): ReturnType<typeof profile> | "forbidden" {
+    /** The code's account, with the web sign-in it came from as `session`, which the artifacts service asks about again. */
+    redeem(secret: string, code: unknown, state: unknown): (NonNullable<ReturnType<typeof profile>> & { session?: string }) | null | "forbidden" {
       if (!sameSecret(secret, options.internalSecret)) return "forbidden";
       cleanup();
       if (typeof code !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(code)) return null;
       const key = digest(code), grant = codes.get(key);
       codes.delete(key);
-      if (!grant || (state !== undefined && state !== grant.state)) return null;
-      return profile(grant.accountId);
+      if (!grant || typeof state !== "string" || state !== grant.state) return null;
+      const found = profile(grant.accountId);
+      return found && grant.session ? { ...found, session: grant.session } : found;
     },
-    lookup(secret: string, accountId: string): ReturnType<typeof profile> | "forbidden" {
-      return sameSecret(secret, options.internalSecret) ? profile(accountId) : "forbidden";
+    /** The account now; asked with the web sign-in an artifacts session came from, `signedOut` once that sign-in ended. */
+    lookup(secret: string, accountId: string, session?: string | null): (NonNullable<ReturnType<typeof profile>> & { signedOut?: true }) | null | "forbidden" {
+      if (!sameSecret(secret, options.internalSecret)) return "forbidden";
+      const found = profile(accountId);
+      return found && session && options.sessionLive && !options.sessionLive(session, accountId) ? { ...found, signedOut: true } : found;
     },
     /** Whether an address belongs to a dusk bot account. Security: this tells who has an account, so only the internal
      * secret's holder may ask, and the artifacts service asks only for an artifact's owner or editors, rate-limited.
@@ -166,10 +182,11 @@ export function createArtifactsLink(options: {
       if (!to || !from || !title || typeof input.artifactId !== "string" || !ARTIFACT_ID.test(input.artifactId) || !options.inviteMail) return null;
       if (byEmail(to)) return { status: "user" };
       cleanup();
-      const key = digest(to), at = now(), recent = (mailed.get(key) ?? []).filter(time => time > at - INVITE_WINDOW_MS);
-      if (recent.length >= INVITE_MAILS_PER_ADDRESS || (!mailed.has(key) && mailed.size >= MAX_INVITE_ADDRESSES)) return { status: "limited" };
-      // counted before the send, so a send that dies part way never earns the address an extra mail
-      mailed.set(key, [...recent, at]);
+      const mailed = invites.state.mailed, key = digest(to), at = now(), recent = (mailed[key] ?? []).filter(time => time > at - INVITE_WINDOW_MS);
+      if (recent.length >= INVITE_MAILS_PER_ADDRESS || (!Object.hasOwn(mailed, key) && Object.keys(mailed).length >= MAX_INVITE_ADDRESSES)) return { status: "limited" };
+      // counted and stored before the send, so neither a send that dies part way nor a restart earns the address an extra mail
+      mailed[key] = [...recent, at];
+      invites.commit();
       options.inviteMail({ to, from, title, artifactId: input.artifactId });
       return { status: "sent" };
     },
@@ -185,7 +202,7 @@ export function createArtifactsLink(options: {
     /** Sends every notice whose retry time has come; run at start and every minute. */
     retryDue,
     pendingDeletions: () => outbox.state.deletions.map(n => ({ ...n })),
-    close() { if (timer) clearInterval(timer); outbox.close(); },
+    close() { if (timer) clearInterval(timer); outbox.close(); invites.close(); },
   };
 
   /** True once the artifacts service confirmed (or the notice could never succeed and was dropped). */

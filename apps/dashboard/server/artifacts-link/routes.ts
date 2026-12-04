@@ -12,6 +12,7 @@ export const ARTIFACTS_HANDOFF_PATH = "/v1/artifacts/handoff";
 export const ARTIFACTS_REDEEM_PATH = ARTIFACT_ACCOUNT_ROUTES.redeem;
 const ACCOUNT_PATH = /^\/v1\/internal\/artifacts\/accounts\/([A-Za-z0-9_-]{1,128})$/;
 const STATE = /^[A-Za-z0-9_-]{16,128}$/;
+const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 async function readBody(req: IncomingMessage, limit: number): Promise<string | null> {
   if (Number(req.headers["content-length"]) > limit) { req.resume(); return null; }
@@ -42,6 +43,8 @@ export function createArtifactsLinkRoutes(link: ArtifactsLink | null, deps: {
   pageBase: string; pagesUrl: string;
   fromBearer: (req: IncomingMessage) => AccountRef | null;
   fromCookie: (req: IncomingMessage) => AccountRef | null;
+  /** the id of the web sign-in the cookie belongs to */
+  webSessionOf?: (req: IncomingMessage) => string | null;
 }) {
   const landing = `${deps.pageBase}/artifacts`;
   const paths = new Set([ARTIFACTS_DESKTOP_PATH, ARTIFACTS_TOKEN_PATH, ARTIFACTS_HANDOFF_PATH, ARTIFACTS_REDEEM_PATH, ARTIFACT_ACCOUNT_ROUTES.lookup, ARTIFACT_ACCOUNT_ROUTES.invites, landing]);
@@ -80,7 +83,7 @@ export function createArtifactsLinkRoutes(link: ArtifactsLink | null, deps: {
             redirect(res, `${deps.pagesUrl}/sign-in?next=${encodeURIComponent(back)}`);
             return true;
           }
-          const code = link.mintCode(account.id, state);
+          const code = link.mintCode(account.id, state, deps.webSessionOf?.(req) ?? null);
           if (!code) { send(res, 503, { error: "unavailable" }); return true; }
           redirect(res, `${link.url}/auth/callback?${new URLSearchParams({ code, state }).toString()}`);
           return true;
@@ -95,7 +98,8 @@ export function createArtifactsLinkRoutes(link: ArtifactsLink | null, deps: {
           return true;
         }
         if (accountMatch && method === "GET") {
-          const found = link.lookup(bearer(req), accountMatch[1]!);
+          const session = url.searchParams.get("session");
+          const found = link.lookup(bearer(req), accountMatch[1]!, session && SESSION_ID.test(session) ? session : null);
           if (found === "forbidden") { send(res, 401, { error: "invalid_token" }); return true; }
           send(res, found ? 200 : 404, found ? { account: found } : { error: "not_found" });
           return true;
