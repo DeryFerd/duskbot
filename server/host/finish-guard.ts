@@ -83,7 +83,7 @@ export function planSignature(plan: PlanSteps): string {
 const endsOnQuestion = (text: string) => /\?\s*[)"'”]?\s*$/.test(text.trim());
 
 /** Why a finished turn should carry on, or null. */
-export function finishReason(turn: { text: string; tools: number; plan: PlanSteps | null; toolsAfterText?: number; cut?: boolean; scheduled?: boolean; effectful?: number; gated?: readonly string[]; unread?: string | null; asks?: readonly string[]; evidence?: ReadonlySet<string>; card?: boolean }): FinishReason | null {
+export function finishReason(turn: { text: string; tools: number; plan: PlanSteps | null; toolsAfterText?: number; cut?: boolean; scheduled?: boolean; effectful?: number; gated?: readonly string[]; unread?: string | null; asks?: readonly string[]; evidence?: ReadonlySet<string>; card?: boolean; recap?: boolean }): FinishReason | null {
   if (!turn.text.trim()) return null;
   if (turn.cut) return { kind: "cut" };
   if (turn.asks?.some(goOrder) && !turn.gated?.includes("open_items")) return { kind: "asks", items: [...turn.asks] };
@@ -94,7 +94,7 @@ export function finishReason(turn: { text: string; tools: number; plan: PlanStep
   if (endsOnQuestion(turn.text)) return null;
   if (turn.plan && turn.plan.open > 0) return { kind: "plan", ...turn.plan };
   if (!turn.scheduled && !turn.gated?.includes("follow_up") && promisesFollowUp(turn.text)) return { kind: "promise" };
-  const deeds = turn.evidence && !turn.gated?.includes("unbacked_claim") ? unbackedDeeds(claimedDeeds(turn.text), turn.evidence) : [];
+  const deeds = turn.evidence && !turn.recap && !turn.gated?.includes("unbacked_claim") ? unbackedDeeds(claimedDeeds(turn.text), turn.evidence) : [];
   if (deeds.length) return { kind: "claim", deeds };
   const items = turn.effectful && !turn.gated?.includes("checklist") ? openChecklist(turn.text) : null;
   if (items) return { kind: "checklist", items };
@@ -106,10 +106,16 @@ export function finishReason(turn: { text: string; tools: number; plan: PlanStep
   return null;
 }
 
+/** The person already reads the reply the claim is in, so a rewrite of it would be a second answer to one message. */
+function shownClaimNote(deeds: readonly Deed[]): string {
+  return unbackedClaimNote(deeds).replace(/ Otherwise rewrite the reply to say plainly (.+?), without claiming it is done\./,
+    " Otherwise say in one short line $1. Your reply is already in front of the person: never answer it again or restate it.");
+}
+
 export function continueNote(reason: FinishReason): string {
   if (reason.kind === "promise") return stopGateNote("follow_up");
   if (reason.kind === "cut") return CUT_OFF_NOTE;
-  if (reason.kind === "claim") return unbackedClaimNote(reason.deeds);
+  if (reason.kind === "claim") return shownClaimNote(reason.deeds);
   if (reason.kind === "checklist") return stopGateNote("checklist", { items: reason.items });
   if (reason.kind === "unread") return stopGateNote("unconfirmed_write", { tool: reason.tool });
   if (reason.kind === "asks") return reason.items.some(goOrder) ? orderHeldNote(reason.items) : stopGateNote("open_items", { items: reason.items });
@@ -129,6 +135,9 @@ export interface FinishGuardDeps {
   /** Something waits on the person, a message of theirs is queued, the thread is busy again, or it waits on teammates'
    * answers, which resume it (a carry-on there would take that turn's place and could not reach them). */
   held(threadId: string): boolean;
+  /** The person's message only asks where things stand: a reply recapping earlier turns' work is not held to this
+   * turn's tool calls. Asked when the turn starts. */
+  recap?(threadId: string): boolean;
   /** Starts the next turn with a note only the bot reads. */
   carryOn(botId: string, threadId: string, note: string): Promise<unknown>;
   /** The quiet line the person sees, "Continuing: 2 of 5 steps left". */
@@ -141,7 +150,7 @@ export interface FinishGuardDeps {
   review?: (botId: string, threadId: string, turn: { said: readonly string[]; startedAt: number }) => Promise<string[] | null>;
 }
 
-interface Turn { text: string; said: string[]; tools: number; toolsAfterText: number; plan: PlanSteps | null; carriable: boolean; scheduled: boolean; handedOff: boolean; effectful: number; acted: number; unread: string | null; made: boolean; card: boolean; startedAt: number;
+interface Turn { text: string; said: string[]; recap: boolean; tools: number; toolsAfterText: number; plan: PlanSteps | null; carriable: boolean; scheduled: boolean; handedOff: boolean; effectful: number; acted: number; unread: string | null; made: boolean; card: boolean; startedAt: number;
   calls: Map<string, { title?: string; input?: string; summary?: string }>; evidence: Set<string> }
 
 export function createFinishGuard(deps: FinishGuardDeps) {
@@ -166,7 +175,7 @@ export function createFinishGuard(deps: FinishGuardDeps) {
         const state = carried.get(threadId);
         if (state?.ours) state.ours = false;
         else carried.delete(threadId);
-        turns.set(threadId, { text: "", said: [], tools: 0, toolsAfterText: 0, plan: null, carriable: deps.botOf(threadId) !== null, scheduled: false, handedOff: false, effectful: 0, acted: 0, unread: null, made: false, card: false, startedAt: Date.now(), calls: new Map(), evidence: new Set() });
+        turns.set(threadId, { text: "", said: [], recap: deps.recap?.(threadId) === true, tools: 0, toolsAfterText: 0, plan: null, carriable: deps.botOf(threadId) !== null, scheduled: false, handedOff: false, effectful: 0, acted: 0, unread: null, made: false, card: false, startedAt: Date.now(), calls: new Map(), evidence: new Set() });
         return;
       }
       const turn = turns.get(threadId);
