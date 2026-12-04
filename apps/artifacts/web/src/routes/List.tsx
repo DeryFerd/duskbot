@@ -282,8 +282,8 @@ export function List() {
               width={208}
               items={newItems}
               trigger={({ ref, toggle, ...aria }) => (
-                <Button ref={ref} tone="primary" size="sm" onClick={toggle} disabled={creating} {...aria} className="ps-2.5">
-                  <Plus size={15} aria-hidden="true" />New
+                <Button ref={ref} tone="primary" size="sm" onClick={toggle} disabled={creating} {...aria} className="ps-2.5 max-[359px]:px-2">
+                  <Plus size={15} aria-hidden="true" /><span className="max-[359px]:sr-only">New</span>
                 </Button>
               )}
             />
