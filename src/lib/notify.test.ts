@@ -13,7 +13,6 @@ import {
   readOnArrival,
   requestNotificationPermission,
   showNotification,
-  systemNotificationsAllowed,
   type NotifyFrame,
 } from "./notify";
 
@@ -59,24 +58,22 @@ it("reads a notification as it lands only for the chat in front of the person", 
 });
 
 describe("the desktop app on a Mac", () => {
-  it("never posts a system notification or asks for the permission, and keeps the app's own ping", async () => {
-    const { notices, requestPermission } = installNotification("granted");
-    const show = vi.fn(async () => true);
+  it("posts a system notification through main when a bot finishes while the window is not focused", async () => {
+    const { notices } = installNotification("granted", false);
+    const show = vi.fn(async (_note: object) => true);
     vi.stubGlobal("window", { focus: vi.fn(), duskDesktop: { platform: "darwin", desktopNotifications: { show } } });
-    expect(systemNotificationsAllowed()).toBe(false);
-    showNotification(frame, vi.fn());
-    showNotification({ ...frame, kind: "approval" }, vi.fn());
+    showNotification(frame, vi.fn(), "/avatars/bot-1.png", "thread-1");
+    await vi.waitFor(() => expect(uiSounds.play).toHaveBeenCalledOnce());
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "Maus finished", body: "All done", botId: "bot-1", threadId: "thread-1", picture: "/avatars/bot-1.png" }));
+    expect(show.mock.calls[0][0]).not.toHaveProperty("ask");
     expect(notices).toHaveLength(0);
-    expect(show).not.toHaveBeenCalled();
-    expect(uiSounds.play).toHaveBeenCalledTimes(2);
-    expect(await requestNotificationPermission()).toBeNull();
-    expect(requestPermission).not.toHaveBeenCalled();
   });
 
-  it("still shows them on Windows and Linux", () => {
-    expect(systemNotificationsAllowed("win32")).toBe(true);
-    expect(systemNotificationsAllowed("linux")).toBe(true);
-    expect(systemNotificationsAllowed(undefined)).toBe(true);
+  it("asks for the permission from the switch, as every other platform does", async () => {
+    const { requestPermission } = installNotification("default");
+    vi.stubGlobal("window", { focus: vi.fn(), duskDesktop: { platform: "darwin" } });
+    await expect(requestNotificationPermission()).resolves.toBe("granted");
+    expect(requestPermission).toHaveBeenCalledOnce();
   });
 });
 
