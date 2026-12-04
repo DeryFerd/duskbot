@@ -17,7 +17,31 @@ const good = {
   MONGODB_URI: "mongodb://u:p@127.0.0.1:29018/dusk_artifacts_preview",
   MONGODB_DB: "dusk_artifacts_preview",
   DUSK_ARTIFACTS_DATA: "/var/lib/dusk-artifacts-preview",
+  DUSK_ARTIFACTS_PARENT_ORIGINS: `https://${ART}`,
+  DUSK_ARTIFACTS_ACCOUNT_URL: "https://preview.dusk.bot",
+  DUSK_ARTIFACTS_INTERNAL_SECRET: "i".repeat(40),
+  DUSK_ARTIFACTS_SECRET: "s".repeat(40),
+  DUSK_ARTIFACTS_VERIFY_KEYS: "kid:x",
 };
+
+test("an artifacts service missing its secrets, keys or production blob store is refused", () => {
+  const without = (name) => Object.fromEntries(Object.entries(good).filter(([key]) => key !== name));
+  for (const name of ["DUSK_ARTIFACTS_ACCOUNT_URL", "DUSK_ARTIFACTS_INTERNAL_SECRET", "DUSK_ARTIFACTS_SECRET", "DUSK_ARTIFACTS_VERIFY_KEYS"]) {
+    assert.match(problems("artifacts", "preview", without(name), ART, UC).join(), new RegExp(`${name} is not set`));
+  }
+  assert.match(problems("artifacts", "preview", { ...good, DUSK_ARTIFACTS_SECRET: "short" }, ART, UC).join(), /shorter than 32/);
+  const prod = { ...good, DUSK_ARTIFACTS_PUBLIC_URL: "https://artifacts.dusk.bot", DUSK_ARTIFACTS_USERCONTENT_ORIGIN: "https://usercontent.dusk.bot",
+    DUSK_ARTIFACTS_PARENT_ORIGINS: "https://artifacts.dusk.bot", MONGODB_DB: "dusk_artifacts" };
+  assert.match(problems("artifacts", "production", prod, "artifacts.dusk.bot", "usercontent.dusk.bot").join(), /STORE is not s3/);
+  assert.match(problems("artifacts", "production", { ...prod, DUSK_ARTIFACTS_STORE: "s3" }, "artifacts.dusk.bot", "usercontent.dusk.bot").join(), /S3_BUCKET is not set/);
+});
+
+test("a shell other than artifacts.dusk.bot has to be named as the shim's parent", () => {
+  const { DUSK_ARTIFACTS_PARENT_ORIGINS: _named, ...unnamed } = good;
+  assert.match(problems("usercontent", "preview", unnamed, ART, UC).join(), /must name/);
+  assert.doesNotMatch(problems("usercontent", "production", { ...unnamed, DUSK_ARTIFACTS_PUBLIC_URL: "https://artifacts.dusk.bot", DUSK_ARTIFACTS_USERCONTENT_ORIGIN: "https://usercontent.dusk.bot" },
+    "artifacts.dusk.bot", "usercontent.dusk.bot").join(), /must name/);
+});
 
 test("a matching preview env passes", () => {
   assert.deepEqual(problems("artifacts", "preview", good, ART, UC), []);
@@ -30,13 +54,13 @@ test("an account database is refused", () => {
 
 test("origins must be the hosts being deployed", () => {
   const bad = problems("artifacts", "preview", good, "x.apps.siddz.com", "y.apps.siddz.com");
-  assert.equal(bad.length, 2);
+  assert.equal(bad.filter((line) => / is not https:\/\//.test(line)).length, 2);
   assert.match(problems("artifacts", "preview", { ...good, DUSK_ARTIFACTS_PARENT_ORIGINS: "https://other" }, ART, UC).join(), /PARENT_ORIGINS/);
   assert.match(problems("artifacts", "preview", { ...good, DUSK_ARTIFACTS_USERCONTENT_MODE: "site" }, ART, UC).join(), /registrable domain/);
 });
 
 test("the usercontent host gets no secrets", () => {
-  const uc = { DUSK_ARTIFACTS_PUBLIC_URL: good.DUSK_ARTIFACTS_PUBLIC_URL, DUSK_ARTIFACTS_USERCONTENT_ORIGIN: good.DUSK_ARTIFACTS_USERCONTENT_ORIGIN, DUSK_ARTIFACTS_USERCONTENT_MODE: "opaque" };
+  const uc = { DUSK_ARTIFACTS_PUBLIC_URL: good.DUSK_ARTIFACTS_PUBLIC_URL, DUSK_ARTIFACTS_USERCONTENT_ORIGIN: good.DUSK_ARTIFACTS_USERCONTENT_ORIGIN, DUSK_ARTIFACTS_USERCONTENT_MODE: "opaque", DUSK_ARTIFACTS_PARENT_ORIGINS: `https://${ART}` };
   assert.deepEqual(problems("usercontent", "preview", uc, ART, UC), []);
   assert.match(problems("usercontent", "preview", { ...uc, MONGODB_URI: "x", DUSK_ARTIFACTS_SECRET: "y" }, ART, UC).join(), /MONGODB_URI.*DUSK_ARTIFACTS_SECRET/);
 });
