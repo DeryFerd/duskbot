@@ -77,7 +77,7 @@ export function ArtifactRow({ a, index = 0, now = Date.now() }: { a: ListedArtif
     >
       <ArtifactKindTile format={a.format} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span dir="auto" className="truncate text-[13px] font-medium leading-[18px] text-ink">{a.title}</span>
+        <span dir="auto" className="max-w-full self-start truncate text-[13px] font-medium leading-[18px] text-ink">{a.title}</span>
         <span className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-tertiary">
           <span className="truncate">{madeByLine(a)}</span>
           <span aria-hidden="true">·</span>
