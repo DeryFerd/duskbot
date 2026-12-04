@@ -26,3 +26,12 @@ export interface Account { id: string; name: string; email: string; avatarUrl?: 
 export interface MeResponse { account: Account | null; csrf?: string; shareGate?: { until: number | null } | null; admin?: boolean }
 
 export type ListTab = "all" | "mine" | "shared" | "bots";
+
+/** An invite to someone else's artifact that waits for this person to accept or decline it. */
+export interface PendingInvite {
+  id: string;
+  artifact: { id: string; title: string; kind: ArtifactMeta["kind"]; format: ArtifactMeta["format"] };
+  from: { name: string };
+  role: MemberRole;
+  createdAt: number;
+}

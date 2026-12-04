@@ -15,7 +15,7 @@ import { USAGE_LIMITS_TOOL_DEFINITION } from "./agents-usage-tool.ts";
 import { CHECKLIST_TOOL_DEFINITION } from "./agents-checklist-tool.ts";
 import { REACT_TOOL, REACT_TOOL_DEFINITION } from "./agents-react-tool.ts";
 import { PURCHASE_TOOL_DEFINITIONS } from "./agents-purchase-tools.ts";
-import { DOCUMENT_TOOL_DEFINITIONS } from "./agents-document-tools.ts"; import { ARTIFACT_TOOL_DEFINITIONS, ARTIFACT_TOOL_NAMES } from "./agents-artifact-tools.ts";
+import { DOCUMENT_TOOL_DEFINITIONS } from "./agents-document-tools.ts"; import { ARTIFACT_TOOL_DEFINITIONS, ARTIFACT_TOOL_NAMES, withArtifactPointers } from "./agents-artifact-tools.ts";
 import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts";
 import { JOB_TOOL, JOB_TOOL_DEFINITION } from "./agents-job-tools.ts";
 import { DUSK_TOOL_DEFINITIONS } from "./agents-dusk-tools.ts";
@@ -659,7 +659,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "trigger_info",
     description:
-      "Read this bot's triggers (was list_triggers / list_trigger_events). list: its routines (schedules), app events and webhooks: ids, when they fire, on or paused, next run or last fire, problems, and the computer's authoritative current time and timezone, then its jobs and waits; trigger_id gives one trigger with its last 10 fires, and with include_address a webhook's or routine's private address (a post runs it: beats a frequent schedule), to paste into the setup of the app that sends to it. After pausing one, read it back (enabled=false, nextRunAt=null). events: before a when=app_event trigger, the connected apps you may use, with their accounts and events, and popular apps not connected yet. usage: each automation's 7- and 30-day use.",
+      "Read this bot's triggers (was list_triggers / list_trigger_events). list: its routines (schedules), app events and webhooks: ids, when they fire, on or paused, next run or last fire, problems, and the computer's authoritative current time and timezone, then its jobs and waits; trigger_id gives one trigger with its last 10 fires, and with include_address a webhook's or routine's private address (a post runs it: beats a frequent schedule), to paste into the setup of the app that sends to it. events: before a when=app_event trigger, the connected apps you may use, with their accounts and events, and popular apps not connected yet. usage: each automation's 7- and 30-day use.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -709,7 +709,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "delete_trigger",
     description:
-      "Delete a trigger for good: one the person wants gone, or your own finished, broken, superseded or duplicate one (never ask; say so in a line). Pause with trigger to stop one for now. Has Undo.",
+      "Delete a trigger for good: one the person wants gone, or your own finished, broken or duplicate one (never ask; say so). Pause one to stop it for now. Has Undo.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -996,5 +996,5 @@ function catalogTools(profile: CatalogProfile) {
       return { ...tool, description: tool.description.replace(CHIEF_PROFILE_TARGET, ""), inputSchema: { ...tool.inputSchema, properties } };
     });
   const READ_TOOLS = profile.readsOtherChats === true ? ROLE_TOOLS : ROLE_TOOLS.map((tool) => tool.name === "session_search" ? withoutOtherChats(tool) : tool);
-  return [...READ_TOOLS, ...(profile.dusk === true ? DUSK_TOOL_DEFINITIONS : [])];
+  return [...(profile.artifacts === true ? withArtifactPointers(READ_TOOLS) : READ_TOOLS), ...(profile.dusk === true ? DUSK_TOOL_DEFINITIONS : [])];
 }

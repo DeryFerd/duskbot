@@ -180,7 +180,7 @@
     },
     {
       "name": "create_document",
-      "description": "Save a long structured result (plan, report, draft, a table over ~15 rows) as a document the person can open, edit and download: a file card here, kept in your panel under Files. Then reply in a line or two, never repeating it. Short answers and small tables stay in your message.",
+      "description": "Save a long structured result (plan, report, draft, a table over ~15 rows) as a document the person can open, edit and download: a file card here, kept in your panel under Files. Then reply in a line or two, never repeating it. Short answers and small tables stay in your message. A multi-page plan, report or handbook to share or keep goes in create_artifact instead.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -634,7 +634,7 @@
     },
     {
       "name": "trigger_info",
-      "description": "Read this bot's triggers (was list_triggers / list_trigger_events). list: its routines (schedules), app events and webhooks: ids, when they fire, on or paused, next run or last fire, problems, and the computer's authoritative current time and timezone, then its jobs and waits; trigger_id gives one trigger with its last 10 fires, and with include_address a webhook's or routine's private address (a post runs it: beats a frequent schedule), to paste into the setup of the app that sends to it. After pausing one, read it back (enabled=false, nextRunAt=null). events: before a when=app_event trigger, the connected apps you may use, with their accounts and events, and popular apps not connected yet. usage: each automation's 7- and 30-day use.",
+      "description": "Read this bot's triggers (was list_triggers / list_trigger_events). list: its routines (schedules), app events and webhooks: ids, when they fire, on or paused, next run or last fire, problems, and the computer's authoritative current time and timezone, then its jobs and waits; trigger_id gives one trigger with its last 10 fires, and with include_address a webhook's or routine's private address (a post runs it: beats a frequent schedule), to paste into the setup of the app that sends to it. events: before a when=app_event trigger, the connected apps you may use, with their accounts and events, and popular apps not connected yet. usage: each automation's 7- and 30-day use.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1023,7 +1023,7 @@
     },
     {
       "name": "delete_trigger",
-      "description": "Delete a trigger for good: one the person wants gone, or your own finished, broken, superseded or duplicate one (never ask; say so in a line). Pause with trigger to stop one for now. Has Undo.",
+      "description": "Delete a trigger for good: one the person wants gone, or your own finished, broken or duplicate one (never ask; say so). Pause one to stop it for now. Has Undo.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

@@ -52,7 +52,7 @@ export function VersionSwitcher({ versions, head, viewing, onView, onRestore, op
         {!compact && <><span aria-hidden="true">·</span><span className="max-w-[96px] truncate">{authorLabel(current)}</span></>}
         <ChevronDown size={13} aria-hidden="true" className="shrink-0 opacity-70" />
       </button>
-      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} align="start" width={340}>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} align="start" width={340} className="max-sm:fixed max-sm:inset-x-2 max-sm:top-[52px] max-sm:mt-0 max-sm:w-auto! max-sm:max-w-none">
         <VersionList versions={versions} head={head} viewing={viewing} onView={(n) => { onView(n); }} onRestore={onRestore ? (n) => { setOpen(false); onRestore(n); } : undefined} />
       </Popover>
     </div>

@@ -21,6 +21,18 @@ export function artifactMetaLine(card: Pick<ChatArtifactCard, "change" | "versio
   return artifactMetaParts(card).map(part => part.text).join(" · ");
 }
 
+const HEADING_MAX = 48;
+
+/**
+ * A doc's opening lines for the card, without the title it already shows. The lines come with their markdown removed, so
+ * a short line with no closing punctuation is read as a heading.
+ */
+export function peekLines(card: Pick<ChatArtifactCard, "title" | "lines">): Array<{ text: string; heading: boolean }> {
+  const lines = [...(card.lines ?? [])];
+  if (lines[0] && lines[0].trim().toLowerCase() === card.title.trim().toLowerCase()) lines.shift();
+  return lines.map((text) => ({ text, heading: text.length <= HEADING_MAX && !/[.!?:;,…)"”]$/.test(text.trim()) }));
+}
+
 /** The card's link, only when it is a web page: https anywhere, http only on this computer for development. */
 export function safeArtifactUrl(url: string | undefined): string | null {
   if (!url) return null;
