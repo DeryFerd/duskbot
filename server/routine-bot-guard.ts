@@ -161,7 +161,7 @@ function sameSteps(a: string, b: string): boolean {
   return shared / (left.size + right.size - shared || 1) >= 0.9;
 }
 
-export interface OnceSibling { id: string; name: string; prompt: string; botId: string; enabled: boolean; schedule: { type: string; at?: number }; nextRunAt: number | null; sourceThreadId?: string }
+export interface OnceSibling { id: string; name: string; prompt: string; botId: string; enabled: boolean; schedule: { type: string; at?: number | null }; nextRunAt: number | null; sourceThreadId?: string }
 
 /** How many one-time routines one bot may have waiting to run; past that a job is one repeating routine. */
 export const MAX_PENDING_ONCE = 5;
