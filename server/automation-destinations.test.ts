@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createAutomationDestinations, type AutomationDestinationDeps } from "./automation-destinations.ts";
 import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
-import type { Routine } from "./routines.ts";
+import type { Routine, RoutineRun } from "./routines.ts";
 
 function world(writer: string) {
   const tasks = new Map<string, { threadId: string; title: string; createdAt: number; updatedAt?: number; archivedAt?: number; background?: true }>([
@@ -152,5 +152,21 @@ describe("where a routine made in a room reports", () => {
     expect(inRoom([]).routine(made("room-main"), false)).toEqual({ threadId: "main", main: true });
     expect(inRoom([room]).routine(made("room-main", "left"), false)).toEqual({ threadId: "main", main: true });
     expect(inRoom([{ ...room, dm: true }]).routine(made("room-main"), false)).toEqual({ threadId: "main", main: true });
+  });
+
+  it("keeps a run from an open room apart, even one stored before it carried where it reports", () => {
+    const run = { target: "bot", botId: "bot", routineId: "r", triggerSource: "schedule" } as RoutineRun;
+    const store = {
+      bot: (id: string) => ({ id }),
+      taskByThread: () => undefined,
+      groupByThread: (threadId: string) => room.tasks.some((task) => task.threadId === threadId) ? room : undefined,
+      roomThreadOf: (threadId: string) => threadId,
+      groupTaskByThread: (_: string, threadId: string) => room.tasks.find((task) => task.threadId === threadId),
+    } as unknown as AutomationDestinationDeps["store"];
+    const destinations = createAutomationDestinations({ store, mainThread: () => "main", cloud: null, onePerson: () => true });
+    expect(destinations.runChat({ ...run, resultsThreadId: "room-main" })).toBeUndefined();
+    expect(destinations.runChat({ ...run, sourceThreadId: "room-side" })).toBeUndefined();
+    expect(destinations.runChat({ ...run, sourceThreadId: "room-old" })).toBe("main");
+    expect(destinations.runChat(run)).toBe("main");
   });
 });
