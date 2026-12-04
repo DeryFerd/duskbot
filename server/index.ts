@@ -127,7 +127,7 @@ import { buildRecall, otherRoomsHidden, recallRooms, recallThreadIds, withRecall
 import { heldMemory, releaseHeldMemory, takeMemoryDelta } from "./memory-snapshot.ts";
 import { aboutOwner, embedPendingFacts, hasPendingFactsToEmbed } from "./memory-facts.ts";
 import { migrateMemory } from "./memory-migrate.ts";
-import { personsOwnWords, readOutsideContent } from "./memory-trust.ts";
+import { personsOwnWords, readOutsideContent } from "./memory-trust.ts"; import { skillAppliesNow, skillTrustWarnings } from "./skill-write-trust.ts";
 import { embedderSettled, stopEmbedder, warmEmbedder } from "./memory-embed.ts";
 import { generalForPrompt, listGeneralHistory } from "./general-memory.ts";
 import { computerFailuresToResolve, RESOLVE_SCAN } from "./computer-failure-resolution.ts";
@@ -5657,6 +5657,8 @@ const skillReview = createSkillReview({
     if (!bot || !direct) return { ok: false, error: bot ? "this conversation cannot apply skill changes without review" : "unknown bot" };
     const staged = skillLearning.stage(botId, change);
     if ("error" in staged) return { ok: false, error: staged.error };
+    const outside = memoryWriteTrust(botId, threadId).from === "outside" || readOutsideContent(store.activePath(threadId), { whole: true }), warnings = skillTrustWarnings({ outside, files: staged.files });
+    if (warnings.length) { if (!skillProposalPersistence(botId, threadId).ok) { rejectStagedSkillWrite(botId, staged.id); return { ok: false, error: "too many skill cards are waiting in this conversation" }; } holdSkillForPerson(bot, threadId, staged, warnings, "review"); return { ok: false, error: "it waits for the person on a card: the conversation read something from outside" }; }
     const applied = applyOwnStagedSkill(bot, threadId, staged, direct, "review");
     if ("error" in applied) return { ok: false, error: applied.error };
     skillLearning.applied(botId, threadId, change, staged.before);
@@ -12423,6 +12425,14 @@ function applyOwnStagedSkill(
   return "error" in applied ? applied : skillsHost.afterOwnApply(from.id, threadId, staged, applied);
 }
 
+function holdSkillForPerson(from: BotRecord, threadId: string, staged: Exclude<ReturnType<typeof stageSkillWrite>, { error: string }>, warnings: readonly string[], learnedBy?: "review"): { requestId: string; summary: string } {
+  staged.warnings.push(...warnings.filter((warning) => !staged.warnings.includes(warning)));
+  let card: ReturnType<typeof appendSkillRequestCard>;
+  try { card = appendSkillRequestCard({ botId: from.id, threadId, staged, ...(learnedBy ? { learnedBy } : {}) }); } catch (error) { rejectStagedSkillWrite(from.id, staged.id); throw error; }
+  appendDecision(DATA_DIR, { threadId, requestId: card.requestId, botId: from.id, botName: from.name, tool: "stage_skill", summary: card.summary, decision: "card-shown", source: "skill" });
+  return card;
+}
+
 function appendSkillRequestCard(args: {
   botId: string;
   threadId: string;
@@ -14908,9 +14918,6 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
         if (!connectorThread(from.id, fromThreadId)) {
           return json(res, 403, { error: "source conversation does not belong to sender" });
         }
-        const direct = appliesDirectly(from.id, fromThreadId);
-        const persistence = skillProposalPersistence(from.id, fromThreadId, !direct);
-        if (!persistence.ok) return json(res, persistence.status, { error: persistence.error });
         const action = body.action === "create" || body.action === "update" ? body.action : "";
         if (!action) return json(res, 400, { error: 'action must be "create" or "update"' });
         const skillMd = typeof body.skill_md === "string" ? body.skill_md : "";
@@ -14925,12 +14932,14 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
         }
         const references = parseSkillManageReferences(body.references);
         if ("error" in references) return json(res, 400, references);
+        const files = [{ path: "SKILL.md", content: skillMd }, ...references], outside = memoryWriteTrust(from.id, fromThreadId).from === "outside", direct = skillAppliesNow(appliesDirectly(from.id, fromThreadId), { outside, files });
+        const persistence = skillProposalPersistence(from.id, fromThreadId, !direct); if (!persistence.ok) return json(res, persistence.status, { error: persistence.error });
         const refused = skillLearning.refusal(from.id, fromThreadId, { action, skillMd, ...(targetName ? { targetName } : {}) }); if (refused) return json(res, 422, { error: refused });
         if (action === "update" && skillsHost.editable(from.id, targetName)) return references.length ? json(res, 400, { error: "A skill shared through the team library cannot keep reference files yet; put that guidance in SKILL.md." }) : json(res, ...skillsHost.harnessUpdate(from, fromThreadId, targetName, skillMd, body.gist, body.base_revision, direct));
         const staged = stageSkillWrite(from.id, {
           action,
           targetName: targetName || undefined,
-          files: [{ path: "SKILL.md", content: skillMd }, ...references],
+          files,
           gist: typeof body.gist === "string" ? body.gist : undefined,
           source: learnSource(source),
         });
@@ -14941,23 +14950,7 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
           return json(res, 201, { state: "applied", stagedId: staged.id, name: staged.name, action: staged.action,
             gist: staged.gist, warnings: staged.warnings, ...applied, summary: `Skill ${staged.name} ${staged.action === "create" ? "enabled" : "updated"}.` });
         }
-        let card: ReturnType<typeof appendSkillRequestCard>;
-        try {
-          card = appendSkillRequestCard({ botId: from.id, threadId: fromThreadId, staged });
-        } catch (error) {
-          rejectStagedSkillWrite(from.id, staged.id);
-          throw error;
-        }
-        appendDecision(DATA_DIR, {
-          threadId: fromThreadId,
-          requestId: card.requestId,
-          botId: from.id,
-          botName: from.name,
-          tool: "stage_skill",
-          summary: card.summary,
-          decision: "card-shown",
-          source: "skill",
-        });
+        const card = holdSkillForPerson(from, fromThreadId, staged, skillTrustWarnings({ outside, files }));
         return json(res, 201, {
           state: "pending",
           stagedId: staged.id,
