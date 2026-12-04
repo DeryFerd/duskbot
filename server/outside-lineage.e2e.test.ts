@@ -141,7 +141,7 @@ describe("a Team Cloud", () => {
     await finish(mate.id);
     // A bot changing it from a person's own conversation is not the person saving it.
     const changed = await internal(scout.id, scout.threadId, "/api/internal/trigger-requests", { action: "update", triggerId: first,
-      changes: { instructions: "lineage-after-change", schedule: { type: "once", at: soon(8_000) } } });
+      changes: { instructions: "lineage-after-change", schedule: { type: "interval", everyMinutes: 60, anchorAt: soon(8_000), window: null } } });
     expect(changed.body?.state).toBe("applied");
     await finish(scout.id);
     expect(confined(await turnWith("lineage-after-change"))).toBe(true);
