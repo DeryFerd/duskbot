@@ -258,7 +258,7 @@ function AutomationRow({ bot, automation, routine, open, editing, phone, onOpen,
           checked={automation.enabled}
           aria-label={t(automation.enabled ? "botPanel.routine.pause" : "botPanel.routine.resume", { name, schedule: lowerFirst(when) })}
           disabled={actions.busy === `toggle:${automation.id}`}
-          onClick={() => (done ? actions.setError(t("automations.reason.done")) : void actions.toggle(automation))}
+          onClick={() => void actions.toggle(automation)}
           className="relative z-[1]"
         />
       </div>
@@ -334,7 +334,6 @@ function AutomationDetail({ id, bot, automation, routine, actions, focusEdit, on
       : t("routines.results.main");
   const notes = [
     status.state === "needs-you" ? status.reason : null,
-    status.state === "done" ? t("automations.reason.done") : null,
     routine?.warning,
     routine && !routine.enabled && routine.pausedFor ? pauseLine(routine.pausedFor) : null,
   ].filter((note): note is string => Boolean(note));
