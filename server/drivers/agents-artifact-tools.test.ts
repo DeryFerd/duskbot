@@ -54,7 +54,7 @@ describe("artifact tools", () => {
     expect(AGENTS_MCP_ENV).toContain("DUSK_ARTIFACTS");
   });
 
-  it("follow DUSK_ARTIFACTS on the server, off unless it is 1", () => {
-    expect([artifactsEnabled({}), artifactsEnabled({ DUSK_ARTIFACTS: "0" }), artifactsEnabled({ DUSK_ARTIFACTS: "1" })]).toEqual([false, false, true]);
+  it("follow DUSK_ARTIFACTS on the server, on unless it is 0", () => {
+    expect([artifactsEnabled({}), artifactsEnabled({ DUSK_ARTIFACTS: "0" }), artifactsEnabled({ DUSK_ARTIFACTS: "1" })]).toEqual([true, false, true]);
   });
 });

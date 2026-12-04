@@ -2,8 +2,8 @@
 // fetched from the account service and handed to the local server over the private parent port
 // (server/artifacts/access.ts), then fetched again before it ends. Kept in memory only; a sign-out clears it.
 
-/** DUSK_ARTIFACTS=1 turns Artifacts on; the local server reads the same switch from the environment it inherits. */
-export const artifactsEnabled = (env = process.env) => env.DUSK_ARTIFACTS === "1";
+/** Artifacts are on unless DUSK_ARTIFACTS is "0"; the local server reads the same switch from the environment it inherits. */
+export const artifactsEnabled = (env = process.env) => env.DUSK_ARTIFACTS !== "0";
 
 const signedInDevice = (state) => state?.status === "connected" && typeof state.deviceId === "string" ? state.deviceId : null;
 const RENEW_BEFORE_MS = 10 * 60_000, RETRY_MS = 60_000, MIN_WAIT_MS = 30_000;

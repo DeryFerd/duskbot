@@ -124,8 +124,8 @@ export function quickUpdatesEnabled(config: FeatureFlagConfig | null | undefined
   return config?.features?.quickUpdates !== false;
 }
 
-/** Artifacts (Settings > Artifacts, the bot panel's Artifacts line, the chat's artifact card): on only when the server
- * runs with DUSK_ARTIFACTS=1. */
+/** Artifacts (Settings > Artifacts, the bot panel's Artifacts line, the chat's artifact card): on when the server reports
+ * them (on unless DUSK_ARTIFACTS=0, and hidden while the account service offers none). */
 export function artifactsEnabled(config: FeatureFlagConfig | null | undefined): boolean {
   return config?.features?.artifacts === true;
 }
