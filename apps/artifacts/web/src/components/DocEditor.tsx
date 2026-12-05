@@ -123,6 +123,20 @@ export function DocEditor({ id, role, title }: DocEditorProps) {
     return () => clearTimeout(t);
   }, [live.synced]);
 
+  if (live.status === "denied" && live.denial === "busy") {
+    return (
+      <div className="de-root">
+        <div className="de-notice" role="alert">
+          <h2>Too many people have this open right now</h2>
+          <p>Try again in a minute.</p>
+          <button type="button" className="de-primary" onClick={() => session.retry()}>
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (live.status === "denied") {
     return (
       <div className="de-root">
