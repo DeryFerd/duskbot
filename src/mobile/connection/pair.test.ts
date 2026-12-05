@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mobileLinkUrl, pairingFromPayload, type MobileLinkPayload, type MobilePairingPayload, type MobileRedeemResponse } from "../../../shared/mobile-link";
 import type { MobilePlatform } from "../platform";
 import { connectToWorkspace, createConnectionStore, PlaceGoneError } from "./connections";
-import { LINK_DEADLINE_MS, linkDeadline, PairError, parseTypedPairing, readScanned, redeemPairing, resolveTypedCode } from "./pair";
+import { LINK_DEADLINE_MS, linkDeadline, PairError, pairError, parseTypedPairing, readScanned, redeemPairing, resolveTypedCode } from "./pair";
 import { MOBILE_LINK_VERSION, universalPairLink, universalSignInLink } from "../../../shared/mobile-link";
 import * as relay from "../transport/relay";
-import { createRelaySecrets } from "../transport/link-crypto";
+import * as linkCrypto from "../transport/link-crypto";
+import { createRelaySecrets, UnsupportedCryptoError } from "../transport/link-crypto";
+import { installAbortSignalAny } from "../abort-any";
 import { registerPushForConnection } from "./push";
 import { outboxKey } from "./active";
 
@@ -328,8 +330,16 @@ describe("v2 pairing", () => {
     await expect(redeemPairing(pairingFromPayload(v2Payload()), fakePlatform().platform)).rejects.toMatchObject({ code: "unreachable" });
   });
 
-  it("keeps direct pairing available without X25519 and refuses relay-only pairing", async () => {
+  it("still offers the relay keys when WebCrypto has no X25519 (Chromium before 133)", async () => {
     vi.spyOn(crypto.subtle, "generateKey").mockRejectedValue(new Error("not supported"));
+    const fetcher = vi.fn().mockResolvedValue(response(v2Answer()));
+    vi.stubGlobal("fetch", fetcher);
+    await redeemPairing(pairingFromPayload(v2Payload()), fakePlatform().platform);
+    expect(Buffer.from(JSON.parse(fetcher.mock.calls[0][1].body).relay.pub, "base64url")).toHaveLength(32);
+  });
+
+  it("keeps direct pairing available when no relay keys can be made and refuses relay-only pairing", async () => {
+    vi.spyOn(linkCrypto, "createRelaySecrets").mockRejectedValue(new UnsupportedCryptoError());
     const answer = { ...v2Answer(), relay: undefined };
     const fetcher = vi.fn().mockResolvedValue(response(answer));
     vi.stubGlobal("fetch", fetcher);
@@ -659,5 +669,53 @@ describe("a link attempt never spins forever", () => {
   it("the guard passes a result or a failure that comes in time through as it is", async () => {
     await expect(linkDeadline(Promise.resolve("ok"), 50)).resolves.toBe("ok");
     await expect(linkDeadline(Promise.reject(new PairError("used")), 50)).rejects.toMatchObject({ code: "used" });
+  });
+});
+
+describe("why a pairing failed", () => {
+  const lan = { kind: "companion", url: "http://192.168.1.20:8810", net: "lan", priority: 0 } as const;
+  const android = () => { const fake = fakePlatform(); fake.platform.kind = "android"; return fake; };
+
+  it("tells a missing page API apart from a network failure", () => {
+    expect(pairError(new TypeError("AbortSignal.any is not a function")).code).toBe("unsupported");
+    expect(pairError(new TypeError("AbortSignal.any is not a function. (In 'AbortSignal.any([a, b])', 'AbortSignal.any' is undefined)")).code).toBe("unsupported");
+    expect(pairError(new ReferenceError("structuredClone is not defined")).code).toBe("unsupported");
+    for (const message of ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource.", "offline"]) expect(pairError(new TypeError(message)).code).toBe("unreachable");
+    expect(pairError(new DOMException("signal timed out", "TimeoutError")).code).toBe("unreachable");
+    expect(pairError(new PairError("used")).code).toBe("used");
+  });
+
+  it("says the web view is too old, not that the computer is unreachable, when it lacks AbortSignal.any", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(v2Answer())));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const native = AbortSignal.any;
+    Reflect.deleteProperty(AbortSignal, "any");
+    try {
+      await expect(redeemPairing(pairingFromPayload(v2Payload()), fakePlatform().platform)).rejects.toMatchObject({ code: "unsupported" });
+      installAbortSignalAny();
+      await expect(redeemPairing(pairingFromPayload(v2Payload()), fakePlatform().platform)).resolves.toMatchObject({ token: "dusk_sess_test" });
+    } finally { Object.defineProperty(AbortSignal, "any", { value: native, writable: true, configurable: true }); }
+  });
+
+  it("keeps the relay's \"unsupported\" when a route tried after it only could not be reached", async () => {
+    vi.spyOn(linkCrypto, "createRelaySecrets").mockRejectedValue(new UnsupportedCryptoError());
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const opened = vi.spyOn(relay, "open");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    // on Android the relay goes before the computer's wi-fi address, which is tried last
+    const source = pairingFromPayload({ ...v2Payload(), via: [lan, { kind: "https", url: "https://workspace.test" }, grantRoute] });
+    await expect(redeemPairing(source, android().platform)).rejects.toMatchObject({ code: "unsupported" });
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("still says unreachable on a web page, whose companion route is never usable", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const fake = fakePlatform();
+    fake.platform.kind = "web";
+    fake.platform.native = false;
+    const source = pairingFromPayload({ ...v2Payload(), via: [lan, { kind: "https", url: "https://workspace.test" }] });
+    await expect(redeemPairing(source, fake.platform)).rejects.toMatchObject({ code: "unreachable" });
+    await expect(redeemPairing(pairingFromPayload({ ...v2Payload(), via: [lan] }), fake.platform)).rejects.toMatchObject({ code: "unsupported" });
   });
 });

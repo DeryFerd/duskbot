@@ -209,8 +209,14 @@ async function redeemLegacyPairing(payload: MobilePairingPayload, platform: Mobi
   }
 }
 
+/** a page API this web view lacks (`AbortSignal.any is not a function`); fetch rejects with a TypeError too, never one saying this */
+const missingApi = (error: unknown) => error instanceof ReferenceError || error instanceof TypeError && /\bis not a (?:function|constructor)\b/.test(error.message);
+
 export function pairError(error: unknown): PairError {
-  return error instanceof PairError ? error : new PairError(error instanceof UnsupportedCryptoError ? "unsupported" : "unreachable");
+  if (error instanceof PairError) return error;
+  if (error instanceof UnsupportedCryptoError) return new PairError("unsupported");
+  console.warn("Pairing failed", error);
+  return new PairError(missingApi(error) ? "unsupported" : "unreachable");
 }
 
 async function resolveTypedCodeResult(code: string, relayBase = DEFAULT_MOBILE_RELAY): Promise<MobilePairingPayload> {
@@ -334,7 +340,10 @@ async function redeemPairingResult(payload: MobilePairingPayload, platform: Mobi
     const result = await raceRoutes(ordered, { headStart: (route) => routeHeadStart(route, via, platform.kind), attempt, signal: signal ?? new AbortController().signal });
     if ("won" in result) return result.won;
     const final = result.outcomes.findIndex((outcome) => outcome?.kind === "final");
-    throw errors[final >= 0 ? final : errors.length - 1] ?? new PairError("unreachable");
+    if (final >= 0 && errors[final]) throw errors[final];
+    // a web page never has a companion route, so its "unsupported" there names no cause
+    const telling = errors.findIndex((error, index) => error && error.code !== "unreachable" && !(ordered[index].kind === "companion" && !platform.native));
+    throw errors[telling >= 0 ? telling : errors.length - 1] ?? new PairError("unreachable");
   } catch (error) { throw pairError(error); }
 }
 
