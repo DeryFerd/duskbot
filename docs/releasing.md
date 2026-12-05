@@ -87,7 +87,12 @@ It downloads the release, checks every installer against the run's signed `SHA25
 the public `DuskBotAI/duskbot-releases` release (stable `/releases/latest/download/` names that
 dusk.bot/download links to), then puts `latest.json` and `SHA256SUMS` on dusk.bot through the deployd landing site.
 Desktop apps read `https://dusk.bot/releases/latest.json` (every 30 minutes) and accept it only when a pinned release key
-signed it. To also put the release on dusk clouds and own servers, with a canary and a staged desktop rollout, run
+signed it.
+Every landing or preview deploy (`apps/site/deploy.sh`) first runs `scripts/site-release-files.ts`, which moves the
+checkout's `latest.json`, its `SHA256SUMS`, `update-policy.json` and `releases.json` up to the newest release dusk.bot or
+the downloads repo announce under a pinned key, so a deploy from a checkout that did not publish the release never
+announces an older one. It never moves a file backwards and stops the deploy when neither answers
+(`DUSK_RELEASE_SYNC=0` skips it). Commit what it changed. To also put the release on dusk clouds and own servers, with a canary and a staged desktop rollout, run
 [`scripts/release-all.ts`](releases-auto-update.md) instead: it runs this script as one of its steps.
 
 ### The Mac browser part
