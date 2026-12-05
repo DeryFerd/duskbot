@@ -40,7 +40,7 @@ describe("artifact ids", () => {
 describe("shell headers", () => {
   it("frames only the user-content origin, allows no inline script and is never framed", () => {
     expect(shellCsp({ publicUrl: "https://artifacts.dusk.bot", usercontentOrigin: "https://usercontent.dusk.bot" })).toBe(
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://dusk.bot; font-src 'self'; "
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://dusk.bot https://lh3.googleusercontent.com; font-src 'self'; "
       + "connect-src 'self' wss://artifacts.dusk.bot; frame-src https://usercontent.dusk.bot; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; "
       + "form-action 'self' https://dusk.bot; frame-ancestors 'none'; upgrade-insecure-requests");
   });
