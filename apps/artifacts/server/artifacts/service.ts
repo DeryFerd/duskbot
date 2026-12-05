@@ -291,8 +291,7 @@ export function createArtifactService(options: ServiceOptions) {
   }
 
   /** a doc's state written as a version: the ProseMirror JSON, its Markdown and the Yjs state under one prefix */
-  async function storeDoc(id: string, n: number, doc: { pm: JSONContent; markdown: string; ydoc: Uint8Array }) {
-    const prefix = `art/${id}/v${n}-${randomBytes(6).toString("hex")}`;
+  async function storeDoc(prefix: string, doc: { pm: JSONContent; markdown: string; ydoc: Uint8Array }) {
     const pmText = JSON.stringify(doc.pm);
     await Promise.all([objects.put(`${prefix}/pm.json`, Buffer.from(pmText), { contentType: "application/json" }),
       objects.put(`${prefix}/doc.md`, Buffer.from(doc.markdown), { contentType: "text/markdown; charset=utf-8" }),
@@ -315,47 +314,54 @@ export function createArtifactService(options: ServiceOptions) {
   }
 
   /**
-   * One new version. The head is claimed first, so two saves on the same base never both win; content is written after,
-   * under a key no other save uses. A save that dies after its claim leaves a gap the next save skips, and reads use the
-   * newest version that exists.
+   * One new version. Content is written first, under a key no other save uses, and the head is claimed only once it is
+   * stored, so a failed write leaves the head where it was. The claim keeps two saves on the same base from both winning.
+   * A save that dies between its claim and its version record leaves a gap the next save skips, and reads use the newest
+   * version that exists.
    */
   async function writeVersion(record: ArtifactRecord, input: { actor: Actor; via: VersionRecord["via"]; baseVersion?: number; content?: string; doc?: { pm: JSONContent; markdown: string; ydoc: Uint8Array };
     note?: string; name?: string; title?: string }): Promise<{ record: ArtifactRecord; version: VersionRecord }> {
+    if (input.baseVersion !== undefined && input.baseVersion !== record.head) fail(409, "conflict", "Someone saved a newer version first.", { head: record.head });
+    if (record.kind === "doc" && !input.doc) throw new Error("a doc version needs its content");
+    const contentKey = `art/${record._id}/v${record.head + 1}-${randomBytes(6).toString("hex")}`;
+    const keys = record.kind === "doc" ? docKeys(contentKey) : [contentKey];
+    const drop = () => objects.delete(keys).catch(error => log(`versions: unused content of ${record._id} not deleted (${(error as Error).message})`));
+    let stored: { contentKey: string; sha256: string; bytes: number };
+    try {
+      if (record.kind === "app") {
+        const body = Buffer.from(input.content ?? "");
+        await objects.put(contentKey, body, { contentType: record.format === "jsx" ? "text/plain; charset=utf-8" : "text/html; charset=utf-8" });
+        stored = { contentKey, sha256: sha256(body), bytes: body.length };
+      } else stored = await storeDoc(contentKey, input.doc!);
+    } catch (error) { await drop(); throw error; }
+
     let claimed: ArtifactRecord | null = null;
     let current = record;
-    for (let attempt = 0; attempt < 5 && !claimed; attempt++) {
-      if (input.baseVersion !== undefined && input.baseVersion !== current.head) fail(409, "conflict", "Someone saved a newer version first.", { head: current.head });
-      claimed = await repo.claimHead(current._id, current.head, LIVE_STATES, { updatedAt: new Date(now()), lastEditedBy: input.actor, ...(input.title ? { title: input.title } : {}) });
-      if (!claimed) {
-        const fresh = await repo.getArtifact(current._id);
-        if (!fresh || !LIVE_STATES.includes(fresh.state)) fail(404, "not_found", "This artifact does not exist or is not shared with you.");
-        current = fresh!;
+    try {
+      for (let attempt = 0; attempt < 5 && !claimed; attempt++) {
+        if (input.baseVersion !== undefined && input.baseVersion !== current.head) fail(409, "conflict", "Someone saved a newer version first.", { head: current.head });
+        claimed = await repo.claimHead(current._id, current.head, LIVE_STATES, { updatedAt: new Date(now()), lastEditedBy: input.actor, ...(input.title ? { title: input.title } : {}) });
+        if (!claimed) {
+          const fresh = await repo.getArtifact(current._id);
+          if (!fresh || !LIVE_STATES.includes(fresh.state)) fail(404, "not_found", "This artifact does not exist or is not shared with you.");
+          current = fresh!;
+        }
       }
-    }
-    if (!claimed) return fail(409, "conflict", "Someone saved a newer version first.", { head: current.head });
-    const n = claimed.head;
-    let stored: { contentKey: string; sha256: string; bytes: number };
-    if (record.kind === "app") {
-      const body = Buffer.from(input.content ?? "");
-      const contentKey = `art/${record._id}/v${n}-${randomBytes(6).toString("hex")}`;
-      await objects.put(contentKey, body, { contentType: record.format === "jsx" ? "text/plain; charset=utf-8" : "text/html; charset=utf-8" });
-      stored = { contentKey, sha256: sha256(body), bytes: body.length };
-    } else {
-      if (!input.doc) throw new Error("a doc version needs its content");
-      stored = await storeDoc(record._id, n, input.doc);
-      await repo.updateArtifact(record._id, { peek: docPeek(input.doc.pm) });
-    }
+      if (!claimed) fail(409, "conflict", "Someone saved a newer version first.", { head: current.head });
+    } catch (error) { await drop(); throw error; }
+    const n = claimed!.head;
+    if (input.doc) await repo.updateArtifact(record._id, { peek: docPeek(input.doc.pm) });
     const version: VersionRecord = { _id: `${record._id}:v${n}`, artifactId: record._id, n, via: input.via,
       author: { accountId: input.actor.accountId, ...(input.actor.botName ? { botName: input.actor.botName } : {}) },
       ...(input.note ? { note: input.note } : {}), ...(input.name ? { name: input.name } : {}), ...stored, createdAt: new Date(now()) };
     try { await repo.insertVersion(version); } catch (error) {
-      if (error instanceof DuplicateError) { await objects.delete(record.kind === "doc" ? docKeys(stored.contentKey) : [stored.contentKey]); fail(409, "conflict", "Someone saved a newer version first.", { head: n }); }
+      if (error instanceof DuplicateError) { await drop(); fail(409, "conflict", "Someone saved a newer version first.", { head: n }); }
       throw error;
     }
     await repo.addBytes(record._id, stored.bytes);
     await repo.incUsage(input.actor.accountId, day(now()), "versions");
     await prune(record._id).catch(error => log(`versions: pruning ${record._id} failed (${(error as Error).message})`));
-    return { record: { ...claimed, bytes: claimed.bytes + stored.bytes }, version };
+    return { record: { ...claimed!, bytes: claimed!.bytes + stored.bytes }, version };
   }
 
   /**
@@ -368,8 +374,8 @@ export function createArtifactService(options: ServiceOptions) {
         const read = await docs.checkout(record._id, docAuthor(writer));
         return { version: read.version, content: read.markdown, pm: read.pm };
       }
-      const [pm, content] = await Promise.all([docs.readPm(record._id), docs.readMarkdown(record._id)]);
-      return { version: record.head, content, pm };
+      const [pm, content, latest] = await Promise.all([docs.readPm(record._id), docs.readMarkdown(record._id), repo.latestVersion(record._id, record.head)]);
+      return { version: latest?.n ?? 0, content, pm };
     }
     const version = n === undefined ? await repo.latestVersion(record._id, record.head) : await repo.getVersion(record._id, n);
     if (!version) {
@@ -459,7 +465,14 @@ export function createArtifactService(options: ServiceOptions) {
       await repo.incUsage(viewer.accountId, day(now()), "creates");
       if (viewer.kind === "bot") await repo.incUsage(viewer.accountId, day(now()), "botWrites");
       const via = viewer.kind === "bot" ? "bot" : "editor";
-      const written = pm ? await writeDoc(record, actor, pm, via, cleanNote(input.note)) : await writeVersion(record, { actor, via, content, note: cleanNote(input.note) });
+      let written: Awaited<ReturnType<typeof writeVersion>> | Awaited<ReturnType<typeof writeDoc>>;
+      try {
+        written = pm ? await writeDoc(record, actor, pm, via, cleanNote(input.note)) : await writeVersion(record, { actor, via, content, note: cleanNote(input.note) });
+      } catch (error) {
+        // an artifact whose first version failed has nothing to open, so it goes
+        await purge(record._id).catch(purgeError => log(`create: removing ${record._id} after a failed first version failed (${(purgeError as Error).message})`));
+        throw error;
+      }
       await audit(viewer.accountId, "create", record._id, { kind, format, via: viewer.kind });
       return { record: written.record, version: { n: written.version.n }, role: "owner" as Role };
     },
