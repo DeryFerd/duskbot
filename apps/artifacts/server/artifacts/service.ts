@@ -12,13 +12,14 @@ import type { Limiter, RateAction } from "../rate.ts";
 import type { AccountClient, AccountProfile } from "../auth/account-client.ts";
 import { accountRecord } from "../auth/session.ts";
 import { cleanEmail } from "../../../../shared/email-address.ts";
+import { LIVE_MAX_MESSAGE_BYTES } from "../live/hocuspocus.ts";
 
 const DAY_MS = 86_400_000;
 /** storage per owner across every version kept; the artifact counts per plan are ARTIFACT_LIMITS */
 export const STORAGE_LIMITS = { free: 200 * 1024 * 1024, paid: 5 * 1024 * 1024 * 1024 } as const;
 /** the largest object a version writes: a doc's live state passes its limit by up to one live message before it is
  * marked full, and its ProseMirror JSON can be longer than that state */
-export const OBJECT_MAX_BYTES = 2 * Math.max(ARTIFACT_LIMITS.docStateBytes, ARTIFACT_LIMITS.appSourceBytes);
+export const OBJECT_MAX_BYTES = 2 * Math.max(ARTIFACT_LIMITS.docStateBytes + LIVE_MAX_MESSAGE_BYTES, ARTIFACT_LIMITS.appSourceBytes);
 export const SHARE_GATE_ACCOUNT_AGE_MS = DAY_MS;
 export const TAKEDOWN_KEEP_DAYS = 90;
 export const AUTO_HOLD = { reports: 3, windowMs: DAY_MS } as const;
