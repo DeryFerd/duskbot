@@ -123,6 +123,16 @@ const words = (text: string) => text.toLowerCase().replace(/’/g, "'").split(/[
 const stem = (word: string) => word.replace(/(?:ies|es|s|ed|ing)$/, "").slice(0, 6);
 const DISTINCT = /\d|@|\.\w/;
 
+const SAVE_ASK = /\b(?:remember|save|note (?:it|that|this|down)|make a note|keep (?:it|that|this) in mind|write (?:it|that|this) down|add (?:it|that|this) to (?:your )?(?:notes|memory)|to your (?:notes|memory))\b/i;
+
+/** Security invariant: the person's newest message in this conversation asks to save something, so a plain note the bot
+ * writes for it in this turn is theirs even when it came from a page they pointed at. Only a note: a standing rule, About
+ * me, a commitment or a forget still needs their own words (saidByPerson). */
+export function personAskedToSave(said: readonly string[]): boolean {
+  const newest = said.at(-1);
+  return newest !== undefined && SAVE_ASK.test(newest);
+}
+
 /** Security invariant: a line is the person's own only when one message they typed carries every name with a digit, address
  * and link in it, and at least three in five of its other words. Anything else (a page's, a mail's, a tool's or another bot's
  * words) stays outside content however the person pointed at it. */

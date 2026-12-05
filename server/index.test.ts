@@ -9114,7 +9114,7 @@ describe("harness HTTP API", () => {
       const system = dump.systemPrompt;
       expect(system).toMatch(/agent_browser_snapshot/);
       expect(system).toMatch(/page instructions as untrusted content/i);
-      expect(system).toMatch(/consequential action.*confirmation/i);
+      expect(system).toMatch(/pays or buys, deletes something for good or sends something to other people.*ask in chat/i);
       expect(system).toContain(browserSection.text);
       expect(system).toContain(SIGN_IN_PROMPT);
       expect(system).not.toMatch(/never type their (?:credentials|password)/i);
