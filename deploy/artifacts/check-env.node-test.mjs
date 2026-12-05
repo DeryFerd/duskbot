@@ -22,6 +22,7 @@ const good = {
   DUSK_ARTIFACTS_INTERNAL_SECRET: "i".repeat(40),
   DUSK_ARTIFACTS_SECRET: "s".repeat(40),
   DUSK_ARTIFACTS_VERIFY_KEYS: "kid:x",
+  DUSK_TRUST_PROXY: "1",
 };
 
 test("an artifacts service missing its secrets, keys or production blob store is refused", () => {
@@ -34,6 +35,22 @@ test("an artifacts service missing its secrets, keys or production blob store is
     DUSK_ARTIFACTS_PARENT_ORIGINS: "https://artifacts.dusk.bot", MONGODB_DB: "dusk_artifacts" };
   assert.match(problems("artifacts", "production", prod, "artifacts.dusk.bot", "usercontent.dusk.bot").join(), /STORE is not s3/);
   assert.match(problems("artifacts", "production", { ...prod, DUSK_ARTIFACTS_STORE: "s3" }, "artifacts.dusk.bot", "usercontent.dusk.bot").join(), /S3_BUCKET is not set/);
+});
+
+test("an artifacts service that would not trust nginx's forwarded address is refused at both stages", () => {
+  const { DUSK_TRUST_PROXY: _set, ...unset } = good;
+  const prod = { ...good, DUSK_ARTIFACTS_PUBLIC_URL: "https://artifacts.dusk.bot", DUSK_ARTIFACTS_USERCONTENT_ORIGIN: "https://usercontent.dusk.bot",
+    DUSK_ARTIFACTS_PARENT_ORIGINS: "https://artifacts.dusk.bot", MONGODB_DB: "dusk_artifacts", DUSK_ARTIFACTS_STORE: "s3", DUSK_ARTIFACTS_S3_ENDPOINT: "e",
+    DUSK_ARTIFACTS_S3_REGION: "r", DUSK_ARTIFACTS_S3_BUCKET: "b", DUSK_ARTIFACTS_S3_ACCESS_KEY_ID: "k", DUSK_ARTIFACTS_S3_SECRET_ACCESS_KEY: "s" };
+  for (const value of [undefined, "0", "true", "yes"]) {
+    const env = value === undefined ? unset : { ...good, DUSK_TRUST_PROXY: value };
+    assert.match(problems("artifacts", "preview", env, ART, UC).join(), /DUSK_TRUST_PROXY is not 1/);
+    const { DUSK_TRUST_PROXY: _p, ...prodUnset } = prod;
+    assert.match(problems("artifacts", "production", value === undefined ? prodUnset : { ...prod, DUSK_TRUST_PROXY: value }, "artifacts.dusk.bot", "usercontent.dusk.bot").join(), /DUSK_TRUST_PROXY is not 1/);
+  }
+  assert.deepEqual(problems("artifacts", "production", prod, "artifacts.dusk.bot", "usercontent.dusk.bot"), []);
+  const uc = { DUSK_ARTIFACTS_PUBLIC_URL: good.DUSK_ARTIFACTS_PUBLIC_URL, DUSK_ARTIFACTS_USERCONTENT_ORIGIN: good.DUSK_ARTIFACTS_USERCONTENT_ORIGIN, DUSK_ARTIFACTS_USERCONTENT_MODE: "opaque", DUSK_ARTIFACTS_PARENT_ORIGINS: `https://${ART}` };
+  assert.deepEqual(problems("usercontent", "preview", uc, ART, UC), []);
 });
 
 test("a shell other than artifacts.dusk.bot has to be named as the shim's parent", () => {
