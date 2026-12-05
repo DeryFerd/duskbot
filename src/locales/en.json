@@ -10350,6 +10350,7 @@
   "settings.advancedTab.trace.hint": "A link to the full trace on each finished turn.",
   "settings.advancedTab.plans": "Agent plans as steps",
   "settings.advancedTab.plans.hint": "An agent that plans its work shows the plan as a step.",
+  "settings.advancedTab.needs": "Needs {name}, so turning this on turns it on too.",
   "advanced.workingFor": "Working for {elapsed}",
   "advanced.context": "{tokens} tokens in context",
   "advanced.contextOf": "{tokens} of {window} tokens",
