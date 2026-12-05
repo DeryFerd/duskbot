@@ -702,8 +702,13 @@ export function createMobileLink(deps: MobileLinkDeps) {
       }
       if (path === "/api/mobile/device" && method === "GET") {
         const device = deviceOf(auth);
-        // `delivering`: whether a push for its registration can leave this server at all (its own keys, or a push relay)
-        json(res, device ? 200 : 404, device ? { device: publicDevice(device), delivering: device.push ? push.delivers?.(device.push.service) ?? push.configured.includes(device.push.service) : null } : { error: "this session is not a paired phone", code: NOT_PAIRED });
+        // `delivering`: whether a push for its registration can leave this server at all (its own keys, or a push relay).
+        // `previewKey`: whether its registration holds a key to seal previews to; never the key itself
+        json(res, device ? 200 : 404, device ? {
+          device: publicDevice(device),
+          delivering: device.push ? push.delivers?.(device.push.service) ?? push.configured.includes(device.push.service) : null,
+          previewKey: device.push ? Boolean(device.push.previewKey) : null,
+        } : { error: "this session is not a paired phone", code: NOT_PAIRED });
         return true;
       }
       if (path === "/api/mobile/device" && method === "POST") { const answer = adoptSelf(auth, await body()); json(res, answer.status, answer.body); return true; }
