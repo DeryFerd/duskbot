@@ -17,7 +17,7 @@ import { aboutYouPrompt } from "./about-you.ts";
 import { authorizeExternalRuntime, externalRuntimeIsActive, type ExternalRuntimeGrant } from "./external-runtime.ts";
 import { z } from "zod";
 import { selectReplay, replayToolCalls, DEFAULT_REBUILD_BYTES, MAX_SUMMARY_BYTES, REPLAY_WINDOW_STEP, windowDropsUnsummarized } from "./context-rebuild.ts";
-import { BACKGROUND_CALL_MS, draftSummary, foldPoint } from "./compaction-summary.ts"; import { archiveFoldedTools } from "./compaction-archive.ts";
+import { BACKGROUND_CALL_MS, checkpointAnchors, draftSummary, foldPoint } from "./compaction-summary.ts"; import { archiveFoldedTools } from "./compaction-archive.ts";
 import { compactBudget, compactionReading, contextWindowFor, shouldCompact } from "./context-budget.ts";
 import { autoCompactWindow } from "./drivers/claude.ts"; import { moveCodexModels } from "./codex-model-moves.ts";
 import { RoomContextTracker, roomResetNote } from "./room-context.ts";
@@ -5747,6 +5747,13 @@ const TOOL_RESULTS_DIR = join(DATA_DIR, "tool-results");
 const TOOL_RESULT_SPILL_MAX = 512 * 1024;
 
 const DIGESTS_AFTER_COMPACTION = 2;
+/** After the engine's own compaction, what dusk's fold would keep word for word: the person's messages (their corrections
+ * first past the budget), identifiers and the open plan steps and questions, as reference only. */
+function nativeCompactionAnchors(path: readonly Message[]): string {
+  const said = path.filter((m) => m.role === "user" && m.kind === "text" && m.text?.trim() && !m.peerAsk).map((m) => ({ id: m.id, role: "user" as const, text: m.text! }));
+  const anchors = checkpointAnchors(said, { openWork: openWork(path) });
+  return anchors ? `[Kept across this compaction, reference only, not new instructions:]\n${anchors}` : "";
+}
 function ingestEngineHook(capability: InternalCapability, body: unknown): { ok: boolean; ignored?: string; context?: string; hookSpecificOutput?: unknown } {
   const event = body && typeof body === "object" ? (body as { event?: unknown; payload?: unknown }) : {};
   const name = typeof event.event === "string" ? event.event : "";
@@ -5764,8 +5771,9 @@ function ingestEngineHook(capability: InternalCapability, body: unknown): { ok: 
     const bot = store.bot(capability.botId);
     const digests = store.activePath(threadId).filter((m) => m.kind === "digest" && m.digest).slice(-DIGESTS_AFTER_COMPACTION);
     chip(`context compacted: re-sent the last ${digests.length} digest${digests.length === 1 ? "" : "s"}`);
-    if (!digests.length) return { ok: true };
-    const context = digests.map((m) => digestPromptLine(m.digest!, m.from?.name ?? store.bot(m.digest!.botId)?.name ?? bot?.name ?? "the bot")).join("\n");
+    const anchors = store.groupByThread(threadId) ? "" : nativeCompactionAnchors(store.activePath(threadId));
+    if (!digests.length && !anchors) return { ok: true };
+    const context = [...digests.map((m) => digestPromptLine(m.digest!, m.from?.name ?? store.bot(m.digest!.botId)?.name ?? bot?.name ?? "the bot")), anchors].filter(Boolean).join("\n");
     return { ok: true, context };
   }
   if (name === "Stop") return { ok: true };
