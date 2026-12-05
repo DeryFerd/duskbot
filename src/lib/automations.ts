@@ -41,6 +41,11 @@ export interface Automation {
   addressId?: string;
 }
 
+/** A run of it, not a test, is queued or working, so Run now has nothing to start. */
+export function runUnderway(automation: Pick<Automation, "runs">): boolean {
+  return automation.runs.some((run) => !run.dryRun && (run.status === "queued" || run.status === "running" || run.status === "waiting"));
+}
+
 const runTime = (run: RoutineRun) => run.startedAt ?? run.scheduledFor ?? run.createdAt;
 const newestFirst = (left: RoutineRun, right: RoutineRun) => runTime(right) - runTime(left);
 

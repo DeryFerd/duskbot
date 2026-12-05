@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { Check, Copy } from "../../icons";
 
 import { useBotFollowUps, type FollowUp } from "@/lib/bot-follow-ups";
-import { automationSentence, automationsFrom, automationStatus, AUTOMATION_FIX_LABEL, lastWhen, nextWhen, plainWhen, runLine, type Automation, type AutomationFix } from "@/lib/automations";
+import { automationSentence, automationsFrom, automationStatus, AUTOMATION_FIX_LABEL, lastWhen, nextWhen, plainWhen, runLine, runUnderway, type Automation, type AutomationFix } from "@/lib/automations";
 import { appWhen } from "@/lib/app-automations";
 import { useAppTriggers } from "@/lib/app-triggers";
 import { botAccentScope } from "@/lib/bot-accent";
@@ -452,7 +452,7 @@ function AutomationDetail({ id, bot, automation, routine, actions, focusEdit, on
           </>
         ) : (
           <>
-            <button type="button" data-routine-action="run" disabled={busy} onClick={() => void actions.runNow(automation)} className={buttonCls}>
+            <button type="button" data-routine-action="run" disabled={busy || (automation.kind === "schedule" && runUnderway(automation))} onClick={() => void actions.runNow(automation)} className={buttonCls}>
               {upperFirst(actions.busy === `run:${automation.id}` ? t("automations.starting") : t("automations.runNow"))}
             </button>
             <button type="button" data-routine-action="edit" autoFocus={focusEdit} onClick={onEdit} className={buttonCls}>{upperFirst(t("automations.edit"))}</button>

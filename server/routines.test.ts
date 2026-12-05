@@ -187,6 +187,36 @@ describe("bounded scheduled overlap and run health", () => {
     expect(h.manager.listRuns().map(run => run.triggerSource).sort()).toEqual(["manual", "schedule"]);
   });
 
+  it("answers a person's Run now with the run already under way, scheduled or manual, instead of starting another", async () => {
+    const h = harness(start);
+    const routine = h.manager.create({ ...input(), overlap: "queue" });
+    h.setNow(start + 5 * 60_000); await h.manager.tick();
+    const scheduled = h.manager.listRuns()[0]!;
+    expect(h.manager.runNowOnce(routine.id)?.id).toBe(scheduled.id); await h.manager.tick();
+    expect(h.started).toHaveLength(1);
+    expect(h.manager.listRuns().map(run => run.triggerSource)).toEqual(["schedule"]);
+  });
+
+  it("starts one run for three quick Run now presses, and a new one once it ends", async () => {
+    const h = harness(start);
+    const routine = h.manager.create({ ...input(), enabled: false });
+    const presses = [h.manager.runNowOnce(routine.id), h.manager.runNowOnce(routine.id), h.manager.runNowOnce(routine.id)];
+    await h.manager.tick();
+    expect(new Set(presses.map(run => run?.id)).size).toBe(1);
+    expect(h.manager.listRuns()).toHaveLength(1);
+    expect(h.started).toHaveLength(1);
+    expect(h.manager.runNowOnce(routine.id)?.id).toBe(presses[0]!.id);
+    const test = h.manager.runNowOnce(routine.id, true);
+    expect(test?.id).not.toBe(presses[0]!.id);
+    expect(h.manager.runNowOnce(routine.id, true)?.id).toBe(test!.id);
+    finish(h, "thread-1", true);
+    expect(h.manager.listRuns().find(run => run.id === presses[0]!.id)).toMatchObject({ status: "completed" });
+    await h.manager.cancelRun(test!.id);
+    expect(h.manager.runNowOnce(routine.id)?.id).not.toBe(presses[0]!.id);
+    expect(h.manager.listRuns().filter(run => !run.dryRun)).toHaveLength(2);
+    expect(h.manager.runNowOnce("no-such-routine")).toBeNull();
+  });
+
   it("rolls the skip counter and scheduler cursor back together on a failed write", async () => {
     const h = harness(start);
     h.manager.create(input());
