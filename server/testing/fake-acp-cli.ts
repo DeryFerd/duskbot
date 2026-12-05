@@ -1245,7 +1245,8 @@ function handle(msg: any) {
         complete();
         return;
       }
-      const promptText = String(msg.params?.prompt?.[0]?.text ?? "");
+      // the teammates' work list quotes what the person said to other bots; their test keywords are not this turn's
+      const promptText = String(msg.params?.prompt?.[0]?.text ?? "").replace(/^- [^\n]* · they said: [^\n]*$/gm, "");
       // A hand-off result wake is synthesized: the mode's usual flow would loop on an unprompted turn.
       const runtimeReport = /\[From @[^\]\n·]* \(bot\) · report on assignment [^\]\n·]*?: ([a-z_]+)/.exec(promptText);
       const wokeFromDelegation = promptText.includes("[A delegated task just completed]")
