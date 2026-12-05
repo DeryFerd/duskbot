@@ -122,7 +122,8 @@ it("a script check asked for after the turn read a web page applies at once, in 
     await f.idle();
     const lines = await f.transcript();
     expect(lines.some((message) => message.tool?.name === "WebFetch")).toBe(true);
-    expect(lines.find((message) => message.card?.routineRequest)).toBeUndefined();
+    // the receipt of a routine that applied: nothing to confirm
+    expect(lines.filter((message) => message.card?.routineRequest).map((message) => message.card.options)).toEqual([[]]);
     const routine = (await f.api("GET", "/api/routines")).routines.find((one: any) => one.name === "Status watch");
     expect(routine).toMatchObject({ probe: { kind: "script", command } });
     expect(routine.probe.access).not.toBe("full");
