@@ -3,7 +3,7 @@
 import { gatewayFromEnv } from "../memory-eval/sandbox.ts";
 import type { Case } from "./cases.ts";
 
-export type Message = { id: string; role: string; kind?: string; text?: string; tool?: { name?: string; input?: string }; attachments?: Array<{ name?: string; mime?: string }>; document?: { id?: string }; documentText?: string };
+export type Message = { id: string; role: string; kind?: string; text?: string; card?: { autoApplied?: boolean; answered?: string; options?: string[] }; tool?: { name?: string; input?: string }; attachments?: Array<{ name?: string; mime?: string }>; document?: { id?: string }; documentText?: string };
 
 /** what the person saw in one bot row: its words, plus the files and cards it carried, named for the judge */
 export function rowText(m: Message): string {
@@ -13,7 +13,9 @@ export function rowText(m: Message): string {
   const parts = [m.text?.trim() ?? ""];
   for (const file of m.attachments ?? []) parts.push(`[file card: ${file.name ?? "file"}]`);
   if (m.document) parts.push(m.documentText ? `[document card, its text:]\n${m.documentText}\n[end of document]` : "[document card]");
-  if (m.kind && m.kind !== "text") parts.push(`[${m.kind} card]`);
+  // a change that applied at once leaves a receipt card with Undo, not a question
+  if (m.kind === "options" && m.card?.autoApplied) parts.push("[receipt card: the change was applied, with Undo]");
+  else if (m.kind && m.kind !== "text") parts.push(`[${m.kind} card${m.kind === "options" && m.card?.options?.length ? `, waiting for the person: ${m.card.options.join(" / ")}` : ""}]`);
   return parts.filter(Boolean).join(" ");
 }
 
