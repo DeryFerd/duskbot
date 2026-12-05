@@ -157,5 +157,7 @@ export interface ArtifactsRepo {
   /** true the first time a visitor is seen on a day */
   markView(artifactId: string, day: string, visitorHash: string, expiresAt: Date): Promise<boolean>;
   deleteDocState(artifactId: string): Promise<void>;
+  /** rejects when the database does not answer */
+  ping(): Promise<void>;
   close(): Promise<void>;
 }

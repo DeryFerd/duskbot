@@ -134,6 +134,7 @@ export function createMemoryRepo(): ArtifactsRepo & { audit: AuditRecord[] } {
       return true;
     },
     async deleteDocState() {},
+    async ping() {},
     async close() {},
   };
 }

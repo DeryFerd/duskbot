@@ -202,7 +202,7 @@ On preview after every deploy (and the same on production, plus a rollback drill
 `DUSK_ARTIFACTS_PUBLIC_VIEWING=0`):
 
 1. `deploy ls` shows both apps running, `deploy logs dusk-artifacts-preview` shows the start of this deploy, and
-   `curl -s https://dusk-artifacts-preview.apps.siddz.com/v1/health` answers 200.
+   `curl -s https://dusk-artifacts-preview.apps.siddz.com/v1/health` answers 200 (503 while MongoDB does not answer a ping within 2 s).
 2. Headers: `curl -sI https://dusk-artifacts-preview.apps.siddz.com/` has the shell CSP with `frame-ancestors 'none'`,
    `Cross-Origin-Opener-Policy: same-origin` and `X-Frame-Options: DENY`; `curl -sI
    https://dusk-usercontent-preview.apps.siddz.com/shim/v1` has `default-src 'none'`, `webrtc 'block'`, `frame-ancestors` equal

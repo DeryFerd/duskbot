@@ -24,6 +24,9 @@ import { reportRoutes } from "./reports/routes.ts";
 import { ROBOTS_TAG, SHELL_ROBOTS_TXT, setBaseHeaders, setShellHeaders, shellCsp } from "./security/headers.ts";
 import { shareRoutes } from "./share/routes.ts";
 
+/** /v1/health answers 503 when the database takes longer than this to answer a ping */
+export const HEALTH_PING_TIMEOUT_MS = 2_000;
+
 export type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 export type RequestHandler = (req: IncomingMessage, res: ServerResponse) => void;
 
@@ -155,11 +158,25 @@ export function createArtifactsApp(options: AppOptions) {
     return true;
   }
 
+  async function databaseAnswers(): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([repo.ping(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${HEALTH_PING_TIMEOUT_MS} ms`)), HEALTH_PING_TIMEOUT_MS); })]);
+      return true;
+    } catch (error) {
+      log(`health: database ping failed (${(error as Error).message})`);
+      return false;
+    } finally { clearTimeout(timer); }
+  }
+
   async function handleShell(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", config.publicUrl);
     const path = url.pathname;
     setBaseHeaders(res);
-    if (path === "/v1/health" && req.method === "GET") return send(res, 200, { ok: true, version: options.version ?? null, store: config.mongo ? "mongodb" : "memory" });
+    if (path === "/v1/health" && req.method === "GET") {
+      if (!await databaseAnswers()) return send(res, 503, { ok: false, error: "The database is not answering." });
+      return send(res, 200, { ok: true, version: options.version ?? null, store: config.mongo ? "mongodb" : "memory" });
+    }
     if (path === "/robots.txt") return sendBytes(res, 200, SHELL_ROBOTS_TXT, { "content-type": "text/plain; charset=utf-8" });
     const found = match(routes, req.method ?? "GET", path);
     if (found === "method") return send(res, 405, { error: "invalid", message: "Method not allowed." });

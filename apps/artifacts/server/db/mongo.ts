@@ -135,6 +135,7 @@ export async function openMongoRepo(options: { uri: string; db: string; client?:
       try { await views.insertOne({ _id: `${artifactId}|${day}|${visitorHash}`, expiresAt }); return true; } catch (error) { if (duplicate(error)) return false; throw error; }
     },
     async deleteDocState(artifactId) { await docs.deleteMany({ _id: { $in: [`doc:${artifactId}`, `room:${artifactId}`] } }); },
+    async ping() { await db.command({ ping: 1 }); },
     async close() { if (!options.client) await client.close(); },
   };
 }
