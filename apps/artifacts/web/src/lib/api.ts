@@ -38,7 +38,7 @@ export function route(template: string, params: Record<string, string | number>)
   return template.replace(/:(\w+)/g, (_, key: string) => encodeURIComponent(String(params[key])));
 }
 
-export interface ArtifactWithContent { artifact: ArtifactMeta; version: ArtifactVersionMeta; content: string; viewer?: ArtifactViewer }
+export interface ArtifactWithContent { artifact: ArtifactMeta; version: ArtifactVersionMeta | null; content: string; viewer?: ArtifactViewer }
 export interface SaveResult { artifact: ArtifactMeta; version: ArtifactVersionMeta }
 
 export function createApi(transport: Transport) {
@@ -82,7 +82,7 @@ export function createApi(transport: Transport) {
     setRole: (id: string, memberId: string, role: MemberRole) =>
       call<{ member: Member; members: Member[] }>("PATCH", route(ARTIFACT_ROUTES.member, { id, memberId }), { role }),
     removeMember: (id: string, memberId: string) => call<{ ok: true }>("DELETE", route(ARTIFACT_ROUTES.member, { id, memberId })),
-    report: (id: string, input: { reason: ReportReason; details?: string; version: number }) =>
+    report: (id: string, input: { reason: ReportReason; details?: string; version?: number }) =>
       call<{ ok: true }>("POST", route(ARTIFACT_ROUTES.report, { id }), input),
     /** Counts a non-owner view; only the owner ever sees the count. */
     view: (id: string) => call<{ ok: true }>("POST", route(ARTIFACT_ROUTES.view, { id })),

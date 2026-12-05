@@ -18,7 +18,7 @@ import { PreviewWell } from "../components/PreviewWell";
 import { DocEditor, type PreviewFrameHandle } from "../seams";
 import { GatePage, StatePage, useArtifact } from "./Editor";
 
-type Ready = { state: "ready"; artifact: ArtifactMeta; version: ArtifactVersionMeta; content: string };
+type Ready = { state: "ready"; artifact: ArtifactMeta; version: ArtifactVersionMeta | null; content: string };
 
 /** /p/:id, and /a/:id for anyone who can't edit: the artifact with as little around it as possible. */
 export function PublicView({ id, preloaded, bare }: { id: string; preloaded?: Ready; bare?: boolean }) {
@@ -89,7 +89,7 @@ function Viewer({ load, signedIn, bare }: { load: Ready; signedIn: boolean; bare
         )}
       </div>
       {asks.element}
-      <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} id={artifact.id} version={load.version.n} />
+      <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} id={artifact.id} version={load.version?.n} />
     </div>
   );
 }
