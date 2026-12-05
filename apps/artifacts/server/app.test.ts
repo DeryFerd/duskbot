@@ -40,7 +40,7 @@ describe("artifact ids", () => {
 describe("shell headers", () => {
   it("frames only the user-content origin, allows no inline script and is never framed", () => {
     expect(shellCsp({ publicUrl: "https://artifacts.dusk.bot", usercontentOrigin: "https://usercontent.dusk.bot" })).toBe(
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://dusk.bot; font-src 'self'; "
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://dusk.bot https://lh3.googleusercontent.com; font-src 'self'; "
       + "connect-src 'self' wss://artifacts.dusk.bot; frame-src https://usercontent.dusk.bot; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; "
       + "form-action 'self' https://dusk.bot; frame-ancestors 'none'; upgrade-insecure-requests");
   });
@@ -480,23 +480,65 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
   });
 
   it("signs in through the account service's one-time code and the state cookie", async () => {
+    const id = newArtifactId();
     const browser = client(f);
-    const start = await browser.call("GET", "/auth/sign-in?next=/a/abc");
+    const start = await browser.call("GET", `/auth/sign-in?next=/a/${id}`);
     expect(start.status).toBe(302);
     const location = new URL(String(start.headers.location));
     expect(location.origin + location.pathname).toBe("http://account.localhost:1/v1/artifacts/handoff");
+    expect(location.searchParams.get("next")).toBe(`/a/${id}`);
     f.codes.set("c".repeat(43), { id: "acct_web", email: "web@qa.dusk.test", name: "Web", createdAt: Date.now() - 3 * DAY, plan: "free" });
     const wrong = client(f);
-    expect((await wrong.call("GET", `/auth/callback?code=${"c".repeat(43)}&state=${location.searchParams.get("state")}`)).headers.location).toBe("/?signin=failed");
+    expect((await wrong.call("GET", `/auth/callback?code=${"c".repeat(43)}&state=${location.searchParams.get("state")}`)).headers.location).toBe("/auth/error?reason=expired");
     const back = await browser.call("GET", `/auth/callback?code=${"c".repeat(43)}&state=${location.searchParams.get("state")}`);
-    expect(back.headers.location).toBe("/a/abc");
+    expect(back.headers.location).toBe(`/a/${id}`);
     const me = await browser.call("GET", "/v1/me");
     expect(me.body).toMatchObject({ account: { id: "acct_web", email: "web@qa.dusk.test" }, shareGate: null });
     expect(me.body.csrf).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    // the session is checked against the account service again after 10 minutes; a deleted account ends it
-    f.accounts.set("acct_web", null);
+    // a deleted account ends it through the account service's deletion notice, never through a re-check's 404
     f.clock.now += 11 * 60_000;
+    expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
+    expect((await client(f).call("POST", "/v1/internal/accounts/acct_web/deleted", { headers: { authorization: `Bearer ${"i".repeat(40)}` }, origin: null })).status).toBe(200);
     expect((await browser.call("GET", "/v1/me")).body.account).toBeNull();
+  });
+
+  it("sends every failed sign-in to the web app's notice with a reason it reads and the artifact it was going to", async () => {
+    const id = newArtifactId();
+    const notice = (reason: string) => `/auth/error?reason=${reason}&next=%2Fa%2F${id}`;
+    const begin = async (browser: ReturnType<typeof client>) => new URL(String((await browser.call("GET", `/auth/sign-in?next=/a/${id}`)).headers.location)).searchParams.get("state")!;
+
+    const used = client(f);
+    const usedState = await begin(used);
+    expect((await used.call("GET", `/auth/callback?code=${"u".repeat(43)}&state=${usedState}`)).headers.location).toBe(notice("expired"));
+
+    const otherTab = client(f);
+    await begin(otherTab);
+    expect((await otherTab.call("GET", `/auth/callback?code=${"u".repeat(43)}&state=${"x".repeat(32)}`)).headers.location).toBe(notice("state"));
+
+    const down = client(f);
+    const downState = await begin(down);
+    f.accountsDown.value = true;
+    expect((await down.call("GET", `/auth/callback?code=${"u".repeat(43)}&state=${downState}`)).headers.location).toBe(notice("unavailable"));
+    f.accountsDown.value = false;
+
+    const busy = client(f);
+    const headers = { "x-forwarded-for": "203.0.113.9" };
+    let last;
+    for (let i = 0; i <= 30; i++) last = await busy.call("GET", `/auth/sign-in?next=/a/${id}`, { headers });
+    expect(last!.status).toBe(302);
+    expect(last!.headers.location).toBe(notice("rate_limited"));
+
+    // a next that is not the list or an artifact is dropped, never echoed
+    expect((await client(f).call("GET", `/auth/callback?code=${"u".repeat(43)}&state=${"x".repeat(32)}&next=https://evil.test`)).headers.location).toBe("/auth/error?reason=expired");
+  });
+
+  it("answers a sign-in with the web app's notice when this server has no account service", async () => {
+    const bare = await startFixture({ env: { DUSK_ARTIFACTS_ACCOUNT_URL: "" } });
+    try {
+      const answer = await client(bare).call("GET", "/auth/sign-in?next=/trash");
+      expect(answer.status).toBe(302);
+      expect(answer.headers.location).toBe("/auth/error?reason=unavailable");
+    } finally { await bare.close(); }
   });
 
   it("ends an artifacts session at its re-check once the dusk bot sign-in it came from signed out, and only that one", async () => {
@@ -529,6 +571,9 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
     f.accountsDown.value = false;
     f.accounts.set("acct_web", { id: "acct_web", email: "web@qa.dusk.test", name: "Renamed", createdAt: 0, plan: "paid" });
+    // a failed re-check holds off the next one for a minute
+    expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ name: "Web" });
+    f.clock.now += 60_000;
     expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ name: "Renamed", plan: "paid" });
   });
 

@@ -17,6 +17,7 @@ import { closeMessageDb,
   logNotification,
   openRescueMessages,
   latestSaidByBot,
+  latestSaidByPerson,
   markNotificationLogRead,
   markThreadNotificationLogRead,
   readMessageText,
@@ -261,6 +262,23 @@ describe("message-db", () => {
     ]);
     expect(latestSaidByBot(["dm", "room"], "me", now - 48 * hour, 1).map((row) => row.threadId)).toEqual(["dm"]);
     expect(latestSaidByBot([], "me", 0)).toEqual([]);
+  });
+
+  it("latestSaidByPerson: one line per thread, the person's own typed words only, inside the window", () => {
+    const now = Date.UTC(2026, 8, 16, 12);
+    const hour = 3_600_000;
+    insertMessage("p-dm", msg("p1", "the cap is ₹42,000", { role: "user", at: now - 2 * hour }));
+    insertMessage("p-dm", msg("p2", "Noted.", { role: "bot", at: now - hour }));
+    insertMessage("p-handoff", { ...msg("p3", "Planner asks: total the invoices", { role: "user", at: now - hour }), peerAsk: { id: "x", name: "Planner" } } as never);
+    insertMessage("p-api", { ...msg("p4", "from the API", { role: "user", at: now - hour }), via: "api" } as never);
+    insertMessage("p-room", msg("p5", "Team decision: Goa", { role: "user", at: now - 3 * hour }));
+    insertMessage("p-stale", msg("p6", "old news", { role: "user", at: now - 72 * hour }));
+
+    expect(latestSaidByPerson(["p-dm", "p-handoff", "p-api", "p-room", "p-stale"], now - 48 * hour)).toEqual([
+      { threadId: "p-dm", messageId: "p1", at: now - 2 * hour, head: "the cap is ₹42,000" },
+      { threadId: "p-room", messageId: "p5", at: now - 3 * hour, head: "Team decision: Goa" },
+    ]);
+    expect(latestSaidByPerson([], 0)).toEqual([]);
   });
 
   it("recall names the bot behind a line another bot delivered with ask_bot", () => {

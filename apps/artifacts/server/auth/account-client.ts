@@ -11,8 +11,10 @@ export interface AccountClient {
   /** a one-time handoff code for the account it was minted for, with the state it was minted for; null when the code is
    * unknown, used, expired or was minted for another state */
   redeem(code: string, state: string): Promise<AccountProfile | null>;
-  /** null when the account no longer exists; with `session`, `signedOut` says whether that web sign-in has ended */
-  account(id: string, session?: string): Promise<AccountProfile | null>;
+  /** with `session`, `signedOut` says whether that web sign-in has ended. Throws when the account service cannot say,
+   * including its 404, which it also answers while its artifacts link is off: a deleted account is learned only from its
+   * deletion notice (`ARTIFACT_ROUTES.internalDeleted`), never inferred here. */
+  account(id: string, session?: string): Promise<AccountProfile>;
   /** the account an address belongs to, or null when it has none */
   findByEmail(email: string): Promise<AccountProfile | null>;
   /** the dusk bot sign-up invite: "user" when the address has an account by now, "limited" when it had its invites today */
@@ -42,9 +44,11 @@ export function createAccountClient(options: { accountUrl: string; secret: strin
         body: init.body ? JSON.stringify(init.body) : undefined, signal: AbortSignal.timeout(options.timeoutMs ?? 8_000), redirect: "error" });
     } catch (error) { throw new AccountServiceError(`account service unreachable (${(error as Error).name})`); }
   }
+  /** null only on a 400 or 410, the account service's own "no" (a bad, used or expired code); a 404 means the route is
+   * not served there (its artifacts link is off), never "no account" */
   async function call(path: string, init: { method: string; body?: unknown }) {
     const res = await request(path, init);
-    if (res.status === 404 || res.status === 400 || res.status === 410) return null;
+    if (res.status === 400 || res.status === 410) return null;
     if (!res.ok) throw new AccountServiceError(`account service answered ${res.status}`);
     const profile = parseProfile(await res.json().catch(() => null));
     if (!profile) throw new AccountServiceError("account service answered an unreadable account");
@@ -60,7 +64,11 @@ export function createAccountClient(options: { accountUrl: string; secret: strin
   }
   return {
     redeem: (code, state) => call(ARTIFACT_ACCOUNT_ROUTES.redeem, { method: "POST", body: { code, state } }),
-    account: (id, session) => call(`/v1/internal/artifacts/accounts/${encodeURIComponent(id)}${session ? `?session=${encodeURIComponent(session)}` : ""}`, { method: "GET" }),
+    async account(id, session) {
+      const profile = await call(`/v1/internal/artifacts/accounts/${encodeURIComponent(id)}${session ? `?session=${encodeURIComponent(session)}` : ""}`, { method: "GET" });
+      if (!profile) throw new AccountServiceError("account service refused an account re-check");
+      return profile;
+    },
     async findByEmail(email) {
       const answer = await status(ARTIFACT_ACCOUNT_ROUTES.lookup, { email });
       if (answer.status === "not_a_user") return null;

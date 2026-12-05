@@ -6,6 +6,7 @@ import { createFsObjectStore, createS3ObjectStore } from "../../dashboard/server
 import { mailerFromEnv } from "../../dashboard/server/auth/mail.ts";
 import { gracefulStop, listenWhenFree } from "../../dashboard/server/serve.ts";
 import { createArtifactsApp, type ArtifactsApp } from "./app.ts";
+import { OBJECT_MAX_BYTES } from "./artifacts/service.ts";
 import { createAccountClient } from "./auth/account-client.ts";
 import { configFromEnv } from "./config.ts";
 import { createMemoryRepo } from "./db/memory.ts";
@@ -24,7 +25,7 @@ const log = (line: string) => console.warn(line);
 if (!config.mongo && !config.dev) throw new Error("MONGODB_URI is required off loopback (docs/mongodb.md).");
 const repo = config.mongo ? await openMongoRepo(config.mongo) : createMemoryRepo();
 console.log(`artifacts: store ${config.mongo ? `mongodb (${config.mongo.db})` : "memory (development)"}`);
-const objects = config.store.kind === "s3" ? createS3ObjectStore(config.store) : createFsObjectStore(config.store.dir);
+const objects = config.store.kind === "s3" ? createS3ObjectStore({ ...config.store, maxBytes: OBJECT_MAX_BYTES }) : createFsObjectStore(config.store.dir);
 console.log(`artifacts: objects ${config.store.kind}`);
 const accounts = config.accountUrl && config.internalSecret ? createAccountClient({ accountUrl: config.accountUrl, secret: config.internalSecret }) : null;
 if (!accounts) console.log("artifacts: no account service; sign-in is off");

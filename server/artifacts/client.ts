@@ -99,7 +99,7 @@ export function createArtifactsClient(options: { access: () => ArtifactsAccess |
       minted = null;
       return fail(desktop ? "sign_in" : "unavailable", desktop ? ENDED : UNAVAILABLE);
     }
-    if (status === 402) return fail("limit", said(body, "This account's artifacts are used up."));
+    if (status === 402 || body.error === "quota_exceeded") return fail("limit", `${said(body, "This account's artifacts are used up.")} Nothing was saved. Tell the person; trying again won't help until they make room.`);
     if (status === 404 || status === 410) return fail("gone", said(body, "There is no such artifact, or it was moved to the trash."));
     if (status === 409) return fail("conflict", said(body, "Someone saved a newer version first."), Number.isSafeInteger(body.head) ? { head: Number(body.head) } : {});
     if (status === 429) return fail("rate_limited", said(body, "You've written a lot of artifacts this hour. Try again in a few minutes."));

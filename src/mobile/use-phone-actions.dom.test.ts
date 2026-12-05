@@ -19,14 +19,26 @@ let root: Root;
 let host: HTMLDivElement;
 let fire: (action: { actionId: string; inputValue?: string; data: Record<string, unknown> }) => void;
 
+// Node 25+ defines its own localStorage global, undefined without --localstorage-file, which hides happy-dom's
+function memoryStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() { return items.size; },
+    clear: () => items.clear(),
+    getItem: key => items.get(key) ?? null,
+    key: index => [...items.keys()][index] ?? null,
+    removeItem: key => { items.delete(key); },
+    setItem: (key, value) => { items.set(key, String(value)); },
+  };
+}
 beforeEach(() => {
   sessionStorage.clear();
-  localStorage.clear();
+  vi.stubGlobal("localStorage", memoryStorage());
   host = document.createElement("div");
   root = createRoot(host);
   fire = () => {};
 });
-afterEach(() => { act(() => root.unmount()); });
+afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals(); });
 
 function mount(place: string, initial: AppState = state) {
   const dispatch = vi.fn<(action: Action) => void>();

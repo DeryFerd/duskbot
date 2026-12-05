@@ -118,8 +118,8 @@ export interface ArtifactsRepo {
   getVersion(artifactId: string, n: number): Promise<VersionRecord | null>;
   latestVersion(artifactId: string, atMost: number): Promise<VersionRecord | null>;
   listVersions(artifactId: string, query: { before?: number; limit: number }): Promise<VersionRecord[]>;
-  /** unnamed versions beyond the newest `keep` */
-  versionsBeyond(artifactId: string, keep: number, limit: number): Promise<VersionRecord[]>;
+  /** unnamed versions beyond the newest `keep`, never one numbered in `spare` */
+  versionsBeyond(artifactId: string, keep: number, limit: number, spare?: number[]): Promise<VersionRecord[]>;
   deleteVersions(ids: string[]): Promise<void>;
   versionsOf(artifactId: string): Promise<VersionRecord[]>;
 
@@ -157,5 +157,7 @@ export interface ArtifactsRepo {
   /** true the first time a visitor is seen on a day */
   markView(artifactId: string, day: string, visitorHash: string, expiresAt: Date): Promise<boolean>;
   deleteDocState(artifactId: string): Promise<void>;
+  /** rejects when the database does not answer */
+  ping(): Promise<void>;
   close(): Promise<void>;
 }

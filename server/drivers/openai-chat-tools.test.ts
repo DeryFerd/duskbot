@@ -270,7 +270,7 @@ describe("falling back mid-turn to the bot's backup AI", () => {
     expect(f.recorder.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "Answered by the backup." }));
     // nothing for the person to see: no error, no notice, no provider words
     expect(f.recorder.events.filter((event) => event.type === "runtime.error" || event.type === "runtime.notice")).toEqual([]);
-    expect(JSON.stringify(f.recorder.events)).not.toMatch(/location_blocked|451|Dagon/);
+    expect(JSON.stringify(f.recorder.events)).not.toMatch(/location_blocked|(?<![\w-])451(?![\w-])|Dagon/);
     // the next turn goes straight to the backup while the route is skipped
     await f.start({ approvalMode: "full", chatBackups: () => [backup.backup] });
     await f.recorder.until((event) => event.type === "turn.completed" && event !== first);

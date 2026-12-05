@@ -201,11 +201,23 @@ const BUSY_WAIT = "Waiting to start: ";
 export function wakeBusyWaits(runs: RoutineRun[], threadId: string, now: number): boolean {
   let woke = false;
   for (const run of runs) {
-    if (run.status !== "queued" || run.threadId !== threadId || !run.attention?.startsWith(BUSY_WAIT) || (run.retryAt ?? 0) <= now) continue;
-    run.retryAt = now;
+    if (run.status !== "queued" || run.threadId !== threadId || !run.attention?.startsWith(BUSY_WAIT)) continue;
+    if ((run.retryAt ?? 0) > now) run.retryAt = now;
     woke = true;
   }
   return woke;
+}
+
+/** A chat's turn events reach the run working in it, so a run joins `threadId` only while no turn and no other run works there. */
+export function joinedChatTaken(runs: readonly RoutineRun[], run: Pick<RoutineRun, "id" | "botId">, threadId: string, chatBusy?: (botId: string, threadId: string) => boolean): boolean {
+  return runs.some((other) => other.id !== run.id && other.threadId === threadId && other.status === "running") || chatBusy?.(run.botId, threadId) === true;
+}
+
+/** The run waits in the queue for `threadId` to be free, rechecked on every pass and as soon as a turn there ends. */
+export function waitForChat(run: RoutineRun, threadId: string): true {
+  Object.assign(run, { threadId, attention: `${BUSY_WAIT}this thread is already working: interrupt it first` });
+  delete run.retryAt;
+  return true;
 }
 
 /** What a failed attempt becomes. A queued run is changed in place; a failing one is the caller's to fail with `error`. */

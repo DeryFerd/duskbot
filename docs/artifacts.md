@@ -122,6 +122,12 @@ DRY_RUN=1 deploy/artifacts/deploy.sh production    # build and check the env fil
 - Preview today: `~/.config/duskbot/artifacts-preview.env` and `usercontent-preview.env` (0600), passed as `ENV_FILE`
   and `USERCONTENT_ENV_FILE`, because the main checkout's `deploy/env.mjs` still refuses `[artifacts]`. The preview
   account service's three names are in dusk.env's `[preview]` section (`DUSK_ARTIFACTS_URL_PREVIEW` and so on).
+- Production's first deploy: `~/.config/duskbot/artifacts-production.env` and `usercontent-production.env` (0600, the
+  same way), with the bot-token key `art-2026-12` in `~/.config/duskbot/keys`. They still lack `MONGODB_URI` and the
+  `DUSK_ARTIFACTS_S3_*` endpoint and key pair (first-time setup steps 1 and 2). The account service's three names wait
+  in `artifacts-account-production.env` and go into its production env only after both hosts answer.
+- The artifacts app's env must set `DUSK_TRUST_PROXY=1` (`check-env.mjs` refuses it otherwise), or every visitor
+  shares nginx's address and the per-IP limits become one limit for everyone.
 - Env: the `[artifacts]` section of `~/.config/duskbot/dusk.env`, names in `deploy/artifacts/production.env.example`.
   A name ending `_PREVIEW` or `_PRODUCTION` goes to that stage only, and a leading `ARTIFACTS_` is dropped, so
   `ARTIFACTS_MONGODB_URI_PREVIEW` reaches preview as `MONGODB_URI`. An older `deploy/env.mjs` refuses a dusk.env with
@@ -188,7 +194,8 @@ Two facts decide the production steps:
 
 The order for each host (usercontent first):
 
-1. A record `<host>` to 169.58.211.160, DNS only.
+1. A record `<host>` to 169.58.211.160, DNS only. `artifacts.dusk.bot` has its record (made 2026-12-05) and is left
+   proxied, so the edge Worker answers its 404 until the deploy: switch it to DNS only just before step 2.
 2. `deploy/artifacts/deploy.sh production usercontent` (then `artifacts`); the deploy log says "certificate issued".
 3. Add the Worker route `<host>/*` with no Worker, so the edge Worker never takes the host.
 4. Switch the record to proxied; the origin now has a valid certificate for the zone's Full (strict) or Full mode.
@@ -202,7 +209,7 @@ On preview after every deploy (and the same on production, plus a rollback drill
 `DUSK_ARTIFACTS_PUBLIC_VIEWING=0`):
 
 1. `deploy ls` shows both apps running, `deploy logs dusk-artifacts-preview` shows the start of this deploy, and
-   `curl -s https://dusk-artifacts-preview.apps.siddz.com/v1/health` answers 200.
+   `curl -s https://dusk-artifacts-preview.apps.siddz.com/v1/health` answers 200 (503 while MongoDB does not answer a ping within 2 s).
 2. Headers: `curl -sI https://dusk-artifacts-preview.apps.siddz.com/` has the shell CSP with `frame-ancestors 'none'`,
    `Cross-Origin-Opener-Policy: same-origin` and `X-Frame-Options: DENY`; `curl -sI
    https://dusk-usercontent-preview.apps.siddz.com/shim/v1` has `default-src 'none'`, `webrtc 'block'`, `frame-ancestors` equal

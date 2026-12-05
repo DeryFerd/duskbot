@@ -1,17 +1,26 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
+import { ARTIFACT_ID } from "../../../../shared/artifacts.ts";
 import { readCookie } from "./session.ts";
 
 const STATE = /^[A-Za-z0-9_-]{32}$/;
 const STATE_MAX_AGE_S = 600;
 
-/** A path on this site to land on after sign-in; anything else (another host, a scheme, `//x`, `/\x`) is the home page. */
+/** Where to land after sign-in: the list, or one artifact (the account service refuses any other `next`). */
 export function safeNext(value: unknown): string {
-  if (typeof value !== "string" || value.length > 512 || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
-  // oxlint-disable-next-line no-control-regex -- control characters are what this refuses
-  if (/[\x00-\x1f\x7f\\]/.test(value)) return "/";
-  try { if (new URL(value, "https://x.invalid").origin !== "https://x.invalid") return "/"; } catch { return "/"; }
-  return value;
+  if (typeof value !== "string") return "/";
+  const match = /^\/[ap]\/([^/]+)$/.exec(value);
+  return match && ARTIFACT_ID.test(match[1]!) ? value : "/";
+}
+
+export type SignInFailure = "expired" | "state" | "failed" | "unavailable" | "rate_limited";
+
+/** The web app's sign-in notice, which reads `reason`; `next` is kept so a retry can land where the person was going. */
+export function signInErrorUrl(reason: SignInFailure, next: string): string {
+  const query = new URLSearchParams({ reason });
+  const safe = safeNext(next);
+  if (safe !== "/") query.set("next", safe);
+  return `/auth/error?${query.toString()}`;
 }
 
 /**
@@ -28,19 +37,18 @@ export function startHandoff(input: { next: unknown; accountUrl: string; stateCo
   return { location: location.href, cookie };
 }
 
-export type HandoffCheck = { ok: true; code: string; state: string; next: string } | { ok: false; reason: "no_state" | "state_mismatch" | "no_code" };
+export type HandoffCheck = { ok: true; code: string; state: string; next: string } | { ok: false; reason: "no_state" | "state_mismatch" | "no_code"; next: string };
 
 /** Step three: the callback's state must be the one this browser was given. */
 export function checkCallback(req: IncomingMessage, query: URLSearchParams, stateCookie: string): HandoffCheck {
   const cookie = readCookie(req, stateCookie);
   const [saved, nextB64] = (cookie ?? "").split(".");
-  if (!saved || !STATE.test(saved)) return { ok: false, reason: "no_state" };
+  const next = safeNext(Buffer.from(nextB64 ?? "", "base64url").toString("utf8"));
+  if (!saved || !STATE.test(saved)) return { ok: false, reason: "no_state", next };
   const sent = query.get("state") ?? "";
-  if (sent.length !== saved.length || !timingSafeEqual(Buffer.from(sent), Buffer.from(saved))) return { ok: false, reason: "state_mismatch" };
+  if (sent.length !== saved.length || !timingSafeEqual(Buffer.from(sent), Buffer.from(saved))) return { ok: false, reason: "state_mismatch", next };
   const code = query.get("code") ?? "";
-  if (!/^[A-Za-z0-9_-]{16,128}$/.test(code)) return { ok: false, reason: "no_code" };
-  let next = "/";
-  try { next = safeNext(Buffer.from(nextB64 ?? "", "base64url").toString("utf8")); } catch { next = "/"; }
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(code)) return { ok: false, reason: "no_code", next };
   return { ok: true, code, state: saved, next };
 }
 

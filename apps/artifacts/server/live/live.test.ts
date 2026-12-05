@@ -8,7 +8,8 @@ import * as Y from "yjs";
 import type { Role } from "../../../../shared/artifacts.ts";
 import { docText, markdownToDoc } from "../../../../shared/artifacts-doc-markdown.ts";
 import { DOC_FRAGMENT, DOC_IMAGE_MAX_BYTES, docSchema } from "../../../../shared/artifacts-doc-schema.ts";
-import { createLive, PRESENCE_MAX_CLIENTS, type Live } from "./hocuspocus.ts";
+import { ARTIFACT_LIMITS } from "../../../../shared/artifacts.ts";
+import { createLive, LIVE_MAX_MESSAGE_BYTES, LIVE_ROOM_FULL_REASON, PRESENCE_MAX_CLIENTS, type Live } from "./hocuspocus.ts";
 import { docJson, memoryDocRepo, memoryVersionSink } from "./persistence.ts";
 import type { LiveGrant, LiveNote } from "./types.ts";
 
@@ -30,7 +31,7 @@ afterEach(async () => {
   for (const fn of cleanups.splice(0).reverse()) await fn();
 });
 
-async function start(over: Partial<Pick<Fixture, "repo" | "sink" | "tokens" | "roles">> & { maxDocBytes?: number; snapshotEveryMs?: number } = {}): Promise<Fixture> {
+async function start(over: Partial<Pick<Fixture, "repo" | "sink" | "tokens" | "roles">> & { maxDocBytes?: number; snapshotEveryMs?: number; roomPeers?: number } = {}): Promise<Fixture> {
   const repo = over.repo ?? memoryDocRepo();
   const sink = over.sink ?? memoryVersionSink();
   const tokens = over.tokens ?? new Map<string, LiveGrant>();
@@ -42,6 +43,7 @@ async function start(over: Partial<Pick<Fixture, "repo" | "sink" | "tokens" | "r
     repo,
     sink,
     maxDocBytes: over.maxDocBytes,
+    roomPeers: over.roomPeers,
     snapshotEveryMs: over.snapshotEveryMs,
     debounceMs: 30,
     maxDebounceMs: 100,
@@ -310,6 +312,35 @@ describe("live documents", () => {
     const late = connect(fx, grant(fx, "tl", "acc_l", "editor"));
     await until(() => late.notes.some((n) => n.t === "full" && n.full), 3000, "late joiner told");
   });
+
+  it("a full room turns away another reader with room-full, never the owner or an editor", async () => {
+    const fx = await start({ roomPeers: 2 });
+    const readers = [connect(fx, grant(fx, "r1", null, "viewer")), connect(fx, grant(fx, "r2", null, "viewer"))];
+    await until(() => readers.every((r) => r.provider.isSynced), 3000, "readers synced");
+    const late = connect(fx, grant(fx, "r3", "acc_late", "viewer"));
+    await until(() => late.failed.length > 0, 3000, "late reader refused");
+    expect(late.failed).toEqual([LIVE_ROOM_FULL_REASON]);
+    const owner = connect(fx, grant(fx, "to", "acc_o", "owner"));
+    const editor = connect(fx, grant(fx, "te", "acc_e", "editor"));
+    await until(() => owner.provider.isSynced && editor.provider.isSynced, 3000, "owner and editor let in");
+    expect([owner.failed, editor.failed]).toEqual([[], []]);
+    const denied = connect(fx, "nope");
+    await until(() => denied.failed.length > 0, 3000, "bad token refused");
+    expect(denied.failed).toEqual(["permission-denied"]);
+  });
+
+  it("takes a single update bigger than a few pasted images without closing the socket", async () => {
+    expect(LIVE_MAX_MESSAGE_BYTES).toBeGreaterThan(ARTIFACT_LIMITS.docStateBytes);
+    const fx = await start();
+    const a = connect(fx, grant(fx, "ta", "acc_a", "owner"));
+    await until(() => a.provider.isSynced);
+    seed(a.doc, "start");
+    const big = "x".repeat(5 * 1024 * 1024);
+    paragraphText(a.doc, 0).insert(5, big);
+    const stored = () => { const server = fx.live.hocuspocus.documents.get(`doc:${ID}`); return server ? text(server).length : 0; };
+    await until(() => stored() === 5 + big.length, 10_000, "big update stored");
+    expect(a.socket.status).toBe("connected");
+  }, 20_000);
 
   it("closeArtifact drops connections and a revoked person cannot come back", async () => {
     const fx = await start();

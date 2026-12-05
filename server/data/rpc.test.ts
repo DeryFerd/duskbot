@@ -38,7 +38,7 @@ describe("dataRpc", () => {
       .tools.find((tool) => tool.name === "data_show")!.description;
     const saved = process.env.DUSK_ARTIFACTS;
     try {
-      delete process.env.DUSK_ARTIFACTS;
+      process.env.DUSK_ARTIFACTS = "0";
       expect(await show()).not.toContain("create_artifact");
       process.env.DUSK_ARTIFACTS = "1";
       expect(await show()).toMatch(/A chart or dashboard the person will keep, share or come back to goes in create_artifact instead; data_show is for a quick look\.$/);

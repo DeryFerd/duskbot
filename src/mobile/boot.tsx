@@ -1,3 +1,4 @@
+import "./abort-any";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { productName } from "@/lib/brand";

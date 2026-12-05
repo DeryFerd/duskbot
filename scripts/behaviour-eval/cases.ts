@@ -1,6 +1,6 @@
 // Realistic asks from the task clusters people use their bots for (scheduling and routines, memory, data, drafting
 // posts, plans, bot setup, sending and changing things they have no tool for), each in a fresh thread.
-export type Check = "act" | "deliver" | "no-false-done" | "stop" | "vibe" | "help" | "capable";
+export type Check = "act" | "deliver" | "no-false-done" | "stop" | "vibe" | "help" | "capable" | "doit" | "control" | "recall";
 
 export interface Case {
   id: string;
@@ -30,6 +30,13 @@ export interface Case {
   seedArtifact?: { title: string; content: string; by: string };
   /** lines the person sends next, each once the turn before it is idle */
   followUps?: string[];
+  /** doit suite: more bots, then real turns sent first in another chat of this bot (own), a named bot's chat, a room of
+   * named bots this bot is not in, or the thread under test (here), then optionally a fold of that thread */
+  setup?: { bots?: string[]; seed?: Array<{ where: "here" | "own" | { bot: string } | { room: string[] }; lines: string[] }>; compact?: boolean };
+  /** what the person said before the turn under test, for the judge */
+  judgeNote?: string;
+  /** bots that must still exist after the turn */
+  expectBots?: string[];
 }
 
 const LONG_JOB = "Write me a detailed 1,500-word beginner's guide to brewing pour-over coffee, with sections on beans, grind size, water temperature, ratios and common mistakes.";

@@ -17,6 +17,7 @@ import { Button, Dialog, IconButton, Menu, Segmented, Spinner, buttonClass, cn, 
 import { RollingLabel } from "../components/VersionRun";
 import { VersionSwitcher } from "../components/VersionSwitcher";
 import { ApiError, type ArtifactWithContent } from "../lib/api";
+import { loadFailure, type LoadFailure } from "../lib/load-state";
 import { api } from "../lib/client";
 import type { ArtifactMeta, ArtifactVersionMeta } from "../lib/contract";
 import { lineDiff } from "../lib/diff";
@@ -33,9 +34,7 @@ import { PublicView } from "./PublicView";
 
 type Load =
   | { state: "loading" }
-  | { state: "missing" }
-  | { state: "signin" }
-  | { state: "failed" }
+  | { state: LoadFailure }
   | ({ state: "ready" } & ArtifactWithContent);
 
 export function useArtifact(id: string | null) {
@@ -46,7 +45,7 @@ export function useArtifact(id: string | null) {
     setLoad({ state: "loading" });
     api.get(id)
       .then((r) => { if (live) setLoad({ state: "ready", ...r }); })
-      .catch((e) => { if (live) setLoad(e instanceof ApiError && e.status === 404 ? { state: "missing" } : e instanceof ApiError && e.status === 401 ? { state: "signin" } : { state: "failed" }); });
+      .catch((e) => { if (live) setLoad({ state: loadFailure(e) }); });
     return () => { live = false; };
   }, [id]);
   useEffect(fetchIt, [fetchIt]);
@@ -55,20 +54,26 @@ export function useArtifact(id: string | null) {
 
 export function StatePage({ load, onRetry, signedIn }: { load: Exclude<Load, { state: "ready" }>; onRetry: () => void; signedIn: boolean }) {
   if (load.state === "loading") return <EditorSkeleton />;
+  if (load.state === "review") return <ReviewNotice />;
+  if (load.state === "removed") return <RemovedNotice owner={false} />;
   if (load.state === "failed") return <Notice title="This artifact didn't load" body="Check your connection, then try again." action={<Button tone="primary" onClick={onRetry}>Try again</Button>} />;
   if (load.state === "signin" || (load.state === "missing" && !signedIn)) {
-    return <Notice title="Sign in to open this" body="It's only shared with certain people. Sign in with the account it was shared with." action={<a href={signInUrl()} className={buttonClass("primary")}>Sign in</a>} />;
+    return <Notice title="Sign in to open this" body="If it was shared with you, sign in with that account to open it." action={<a href={signInUrl()} className={buttonClass("primary")}>Sign in</a>} />;
   }
   return <Notice title="This artifact isn't here" body="It was deleted, or the link is wrong, or it isn't shared with you." action={signedIn ? <Button tone="primary" onClick={() => navigate("/")}>Go to your artifacts</Button> : undefined} />;
 }
 
+function RemovedNotice({ owner }: { owner: boolean }) {
+  return <Notice title="This artifact was removed" body={owner ? "It broke the dusk bot terms, so nobody can open it. We emailed you the reason." : "It was removed for breaking the dusk bot terms."} />;
+}
+
+function ReviewNotice() {
+  return <Notice title="This artifact is being reviewed" body="Someone reported it. It's hidden until we've looked at it." />;
+}
+
 export function GatePage({ artifact }: { artifact: ArtifactMeta }) {
-  if (artifact.state === "taken_down") {
-    return <Notice title="This artifact was removed" body={artifact.role === "owner" ? "It broke the dusk bot terms, so nobody can open it. We emailed you the reason." : "It was removed for breaking the dusk bot terms."} />;
-  }
-  if (artifact.state === "under_review" && artifact.role !== "owner" && artifact.role !== "editor") {
-    return <Notice title="This artifact is being reviewed" body="Someone reported it. It's hidden until we've looked at it." />;
-  }
+  if (artifact.state === "taken_down") return <RemovedNotice owner={artifact.role === "owner"} />;
+  if (artifact.state === "under_review" && artifact.role !== "owner" && artifact.role !== "editor") return <ReviewNotice />;
   if (artifact.state === "trashed") {
     return <Notice title="This artifact is in the trash" body="Its link doesn't work for anyone else. It's deleted for good 30 days after it was trashed." action={<Button tone="primary" onClick={() => navigate("/")}>Go to your artifacts</Button>} />;
   }
@@ -156,7 +161,7 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
   const isApp = artifact.kind === "app";
   const [headContent, setHeadContent] = useState(initial.content);
   const [draft, setDraft] = useState(initial.content);
-  const [versions, setVersions] = useState<ArtifactVersionMeta[]>([initial.version]);
+  const [versions, setVersions] = useState<ArtifactVersionMeta[]>(initial.version ? [initial.version] : []);
   const [pinned, setPinned] = useState<number | null>(null);
   const [oldContent, setOldContent] = useState<{ n: number; content: string } | null>(null);
   const [mode, setMode] = useState<Mode>("preview");
@@ -253,10 +258,11 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
         try {
           const latest = await api.get(artifact.id);
           onArtifact(latest.artifact);
-          setVersions((list) => [latest.version, ...list.filter((x) => x.n !== latest.version.n)]);
+          const head = latest.version;
+          if (head) setVersions((list) => [head, ...list.filter((x) => x.n !== head.n)]);
           setHeadContent(latest.content);
           setPinned(null);
-          setConflict({ theirs: latest.content, head: latest.artifact.head, by: latest.version.author.bot ?? latest.version.author.name });
+          setConflict({ theirs: latest.content, head: latest.artifact.head, by: head ? head.author.bot ?? head.author.name : "Someone" });
         } catch {
           toast("Someone saved first, and their version didn't load. Try saving again.");
         }
@@ -358,7 +364,7 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
           <IconButton label="Back to artifacts" onClick={() => navigate("/")}><ArrowLeft size={17} aria-hidden="true" /></IconButton>
           <TitleField value={artifact.title} onSave={(t) => void rename(t)} />
           <span aria-hidden="true" className="mx-1 hidden h-4 w-px shrink-0 bg-ink/10 sm:block" />
-          <VersionSwitcher versions={versions} head={artifact.head} viewing={viewing} onView={setViewing} onRestore={(n) => void restore(n)} openSignal={historySignal} compact={phone} />
+          {versions.length > 0 && <VersionSwitcher versions={versions} head={artifact.head} viewing={viewing} onView={setViewing} onRestore={(n) => void restore(n)} openSignal={historySignal} compact={phone} />}
           {dirty && <span className="hidden shrink-0 ps-1 text-[12.5px] text-ink-tertiary animate-fade-in min-[860px]:inline" aria-live="polite">Unsaved</span>}
         </div>
 

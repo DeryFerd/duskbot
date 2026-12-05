@@ -25,7 +25,7 @@ sha=$(gh release view "$TAG" --repo "$SOURCE" --json targetCommitish --jq .targe
 sha=$(gh api "repos/$SOURCE/commits/$sha" --jq .sha)
 run=$(gh run list --repo "$SOURCE" --workflow release.yml --json databaseId,headSha,conclusion --limit 50 \
   --jq "[.[] | select(.headSha == \"$sha\" and .conclusion == \"success\")][0].databaseId")
-[ -n "$run" ] && [ "$run" != null ] || { echo "no successful Release run for $sha" >&2; exit 1; }
+[ "${DUSK_MANIFEST_FROM_RELEASE:-0}" = 1 ] || { [ -n "$run" ] && [ "$run" != null ]; } || { echo "no successful Release run for $sha" >&2; exit 1; }
 if [ "${DUSK_MANIFEST_FROM_RELEASE:-0}" = 1 ]; then
   # a mac build signed on this Mac (scripts/release-mac-local.sh) replaced the run's installers: the release's own
   # SHA256SUMS and latest.json (scripts/release-assets.ts, signed with the release key) vouch for them instead
@@ -63,7 +63,8 @@ mkdir -p "$SITE/public/landing/releases/$VERSION"
 cp "$work/site/latest.json" "$SITE/public/landing/releases/latest.json"
 cp "$work/site/SHA256SUMS" "$SITE/public/landing/releases/$VERSION/SHA256SUMS"
 (cd "$SITE" && ./deploy.sh landing)
-curl -fsS "https://dusk.bot/releases/latest.json" | grep -q "\"version\": \"$VERSION\"" && echo "dusk.bot announces $VERSION"
+curl -fsS "https://dusk.bot/releases/latest.json" | grep -q "\"version\": \"$VERSION\"" || { echo "dusk.bot does not announce $VERSION after the deploy" >&2; exit 1; }
+echo "dusk.bot announces $VERSION"
 
 # dusk.bot keeps its own copy of the installers and update zips (the apps fall back to it when GitHub fails)
 "$(dirname "$0")/mirror-release.sh" "$TAG"

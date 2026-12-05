@@ -2,6 +2,85 @@
   "v": 1,
   "releases": [
     {
+      "version": "0.2.43",
+      "date": "2026-12-05",
+      "title": "Routines that run cleanly, bots that just do it",
+      "items": [
+        {
+          "text": "Routines that come due together in one chat each run once, one after another, with their own result.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "check"
+        },
+        {
+          "text": "A message you send while a routine is running gets its own reply right after, instead of taking over the routine's turn.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "chat"
+        },
+        {
+          "text": "Run now starts one run, however many times you click it, and a routine a bot deletes shows Undo.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "check"
+        },
+        {
+          "text": "After reading a page, bots go ahead with settings, routines and choices you left to them instead of asking you to send go. They still stop before spending, deleting for good or messaging other people.",
+          "area": "all",
+          "kind": "better",
+          "icon": "bolt"
+        },
+        {
+          "text": "Bots keep your corrections, open steps and questions through a compact, and a new chat knows what you said to your other bots and rooms lately.",
+          "area": "all",
+          "kind": "better",
+          "icon": "spark"
+        },
+        {
+          "text": "A skill a bot writes after reading a page, an email or another bot waits for your OK.",
+          "area": "all",
+          "kind": "better",
+          "icon": "key"
+        },
+        {
+          "text": "Antigravity bots no longer fail every other turn on a retired Gemini model.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "check"
+        },
+        {
+          "text": "A bot with many tool servers on still answers, using the ones that fit.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "check"
+        },
+        {
+          "text": "Context size is read from LiteLLM and other OpenAI-compatible servers, so long chats compact in time.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "spark"
+        },
+        {
+          "text": "Quitting the Mac app right after closing its window no longer hangs.",
+          "area": "desktop",
+          "kind": "fixed",
+          "icon": "check"
+        },
+        {
+          "text": "Older Android phones can pair, and iPhone notifications show the bot's reply again.",
+          "area": "mobile",
+          "kind": "fixed",
+          "icon": "check"
+        },
+        {
+          "text": "Connected apps show apps you connected on another device, and connectors keep working on My Cloud after you sign in again on desktop.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "check"
+        }
+      ]
+    },
+    {
       "version": "0.2.42",
       "date": "2026-12-04",
       "title": "One main chat and smarter routines",

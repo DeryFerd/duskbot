@@ -15,6 +15,8 @@ import { SignedOut } from "./routes/SignedOut";
 const AUTH_REASONS: Record<string, string> = {
   expired: "The sign-in link was used or ran out. Start again and it takes a few seconds.",
   state: "The sign-in started in another tab or browser. Start again from here.",
+  unavailable: "dusk bot couldn't finish the sign-in just now. Try again in a minute.",
+  rate_limited: "There were too many sign-in attempts from here. Wait a few minutes, then try again.",
 };
 
 export function App() {
@@ -33,7 +35,7 @@ export function App() {
       <Notice
         title="Sign-in didn't finish"
         body={AUTH_REASONS[page.reason ?? ""] ?? "Something interrupted the sign-in. Start again and it takes a few seconds."}
-        action={<a href={signInUrl("/")} className={buttonClass("primary")}>Sign in again</a>}
+        action={<a href={signInUrl(page.next)} className={buttonClass("primary")}>Sign in again</a>}
       />
     );
   } else if (page.name === "missing") {

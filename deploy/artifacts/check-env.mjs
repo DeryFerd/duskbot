@@ -61,6 +61,7 @@ export function problems(app, stage, env, artifactsHost, usercontentHost) {
     need("DUSK_ARTIFACTS_DATA");
     need("DUSK_ARTIFACTS_ACCOUNT_URL");
     need("DUSK_ARTIFACTS_VERIFY_KEYS");
+    if (env.DUSK_TRUST_PROXY !== "1") out.push("DUSK_TRUST_PROXY is not 1: behind nginx every visitor would share one address for per-IP limits");
     for (const name of ["DUSK_ARTIFACTS_INTERNAL_SECRET", "DUSK_ARTIFACTS_SECRET"]) if (need(name) && env[name].trim().length < 32) out.push(`${name} is shorter than 32 characters`);
     if (stage === "production") {
       if (env.DUSK_ARTIFACTS_STORE !== "s3") out.push("DUSK_ARTIFACTS_STORE is not s3: production blobs live in R2");
