@@ -69,7 +69,7 @@ export async function startFixture(options: { repo?: ArtifactsRepo; objects?: Ob
   const signedOut = new Set<string>();
   const invites: Fixture["invites"] = [];
   const client: AccountClient = {
-    async redeem(code) { const found = codes.get(code) ?? null; codes.delete(code); return found; },
+    async redeem(code) { if (accountsDown.value) throw new Error("account service unreachable"); const found = codes.get(code) ?? null; codes.delete(code); return found; },
     async account(id, session) {
       if (accountsDown.value) throw new Error("account service unreachable");
       const found = accounts.get(id) ?? null;

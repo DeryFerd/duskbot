@@ -3,7 +3,7 @@ import type { IncomingMessage } from "node:http";
 import { describe, expect, it } from "vitest";
 import { botKeys } from "../test-harness.ts";
 import { createAccountClient } from "./account-client.ts";
-import { checkCallback, safeNext, startHandoff } from "./handoff.ts";
+import { checkCallback, safeNext, signInErrorUrl, startHandoff } from "./handoff.ts";
 import { createLiveTokens } from "./live-token.ts";
 import { parseVerifyKeys, verifyBotToken } from "./tokens.ts";
 
@@ -65,28 +65,37 @@ describe("bot tokens", () => {
 const fakeReq = (cookie?: string) => ({ headers: cookie ? { cookie } : {} }) as IncomingMessage;
 
 describe("sign-in handoff", () => {
-  it("keeps only same-site paths as the place to land", () => {
-    expect(safeNext("/a/abc")).toBe("/a/abc");
-    for (const bad of ["https://evil.test/", "//evil.test", "/\\evil.test", "javascript:alert(1)", "a/b", "/x\ny", 5, null]) expect(safeNext(bad)).toBe("/");
+  it("lands only on the list or one artifact", () => {
+    const id = "a" + "b".repeat(21);
+    expect(safeNext(`/a/${id}`)).toBe(`/a/${id}`);
+    expect(safeNext(`/p/${id}`)).toBe(`/p/${id}`);
+    for (const bad of ["https://evil.test/", "//evil.test", "/\\evil.test", "javascript:alert(1)", "a/b", "/x\ny", 5, null, "/a/abc", "/trash", "/shared",
+      `/a/${id}/x`, `/a/${id}\n`, `/x/${id}`, `//a/${id}`]) expect(safeNext(bad)).toBe("/");
+  });
+  it("points a failed sign-in at the web app's notice with a reason and only a safe next", () => {
+    const id = "a" + "b".repeat(21);
+    expect(signInErrorUrl("expired", `/a/${id}`)).toBe(`/auth/error?reason=expired&next=%2Fa%2F${id}`);
+    expect(signInErrorUrl("unavailable", "/")).toBe("/auth/error?reason=unavailable");
+    expect(signInErrorUrl("rate_limited", "https://evil.test/")).toBe("/auth/error?reason=rate_limited");
   });
   it("sends the browser to the account service with a state bound to a cookie", () => {
-    const { location, cookie } = startHandoff({ next: "/a/x", accountUrl: "https://dusk.bot", stateCookie: "__Host-dusk_art_state", secure: true });
+    const { location, cookie } = startHandoff({ next: "/a/abbbbbbbbbbbbbbbbbbbbb", accountUrl: "https://dusk.bot", stateCookie: "__Host-dusk_art_state", secure: true });
     const url = new URL(location);
     expect(url.origin + url.pathname).toBe("https://dusk.bot/v1/artifacts/handoff");
-    expect(url.searchParams.get("next")).toBe("/a/x");
+    expect(url.searchParams.get("next")).toBe("/a/abbbbbbbbbbbbbbbbbbbbb");
     expect(cookie).toMatch(/^__Host-dusk_art_state=[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/);
     const state = url.searchParams.get("state")!;
     const value = cookie.split(";")[0]!.split("=")[1]!;
     const ok = checkCallback(fakeReq(`__Host-dusk_art_state=${value}`), new URLSearchParams({ state, code: "c".repeat(43) }), "__Host-dusk_art_state");
-    expect(ok).toEqual({ ok: true, code: "c".repeat(43), state, next: "/a/x" });
+    expect(ok).toEqual({ ok: true, code: "c".repeat(43), state, next: "/a/abbbbbbbbbbbbbbbbbbbbb" });
   });
   it("refuses a callback whose state does not match this browser, or that has no state cookie or code", () => {
     const { location, cookie } = startHandoff({ next: "/", accountUrl: "https://dusk.bot", stateCookie: "s", secure: false });
     const state = new URL(location).searchParams.get("state")!;
     const value = cookie.split(";")[0]!.slice(2);
-    expect(checkCallback(fakeReq(`s=${value}`), new URLSearchParams({ state: "x".repeat(32), code: "c".repeat(43) }), "s")).toEqual({ ok: false, reason: "state_mismatch" });
-    expect(checkCallback(fakeReq(), new URLSearchParams({ state, code: "c".repeat(43) }), "s")).toEqual({ ok: false, reason: "no_state" });
-    expect(checkCallback(fakeReq(`s=${value}`), new URLSearchParams({ state }), "s")).toEqual({ ok: false, reason: "no_code" });
+    expect(checkCallback(fakeReq(`s=${value}`), new URLSearchParams({ state: "x".repeat(32), code: "c".repeat(43) }), "s")).toEqual({ ok: false, reason: "state_mismatch", next: "/" });
+    expect(checkCallback(fakeReq(), new URLSearchParams({ state, code: "c".repeat(43) }), "s")).toEqual({ ok: false, reason: "no_state", next: "/" });
+    expect(checkCallback(fakeReq(`s=${value}`), new URLSearchParams({ state }), "s")).toEqual({ ok: false, reason: "no_code", next: "/" });
     expect(checkCallback(fakeReq(`s=${value}`), new URLSearchParams({ state, code: "c".repeat(43) }), "s")).toEqual({ ok: true, code: "c".repeat(43), state, next: "/" });
   });
 
