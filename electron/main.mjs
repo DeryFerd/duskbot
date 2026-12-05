@@ -3746,7 +3746,7 @@ app.on("before-quit", (e) => {
   orgLibrary?.close();
   managedDesktop?.close();
   usageNotes.close(); experienceRelay.close(); void productEvents.close();
-  accountEnroll.close(); serverEnroll?.close(); accountRing.close(); cloudAccount?.close(); oneHome.close(); ownHome?.close(); void vpsLink.close(); twoPlaces?.close(); homeWindow.close();
+  accountEnroll.close(); serverEnroll?.close(); accountRing.close(); cloudAccount?.close(); oneHome.close(); ownHome?.close(); twoPlaces?.close(); homeWindow.close();
   companyBackupController?.abort();
   cloudSync.close();
   if (cuaCleanedUp) return;
@@ -3764,6 +3764,8 @@ app.on("before-quit", (e) => {
     Promise.all([
       stopCua().catch(() => {}),
       stopDesktopCompanion({ remember: false }).catch(() => {}),
+      // webrtc peers must be closed before node tears down, or its finalizer hangs the exit
+      vpsLink.close().catch(() => {}),
     ]),
     new Promise((resolve) => setTimeout(resolve, CUA_STOP_TIMEOUT_MS).unref()),
   ]);
