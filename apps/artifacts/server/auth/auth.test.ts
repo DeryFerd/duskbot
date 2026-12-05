@@ -2,8 +2,10 @@ import { generateKeyPairSync } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { describe, expect, it } from "vitest";
 import { botKeys } from "../test-harness.ts";
-import { createAccountClient } from "./account-client.ts";
+import { AccountServiceError, createAccountClient, type AccountClient, type AccountProfile } from "./account-client.ts";
+import { createMemoryRepo } from "../db/memory.ts";
 import { checkCallback, safeNext, signInErrorUrl, startHandoff } from "./handoff.ts";
+import { createSessions, RECHECK_HOLD_MS } from "./session.ts";
 import { createLiveTokens } from "./live-token.ts";
 import { parseVerifyKeys, verifyBotToken } from "./tokens.ts";
 
@@ -108,6 +110,72 @@ describe("sign-in handoff", () => {
     const accounts = createAccountClient({ accountUrl: "https://account.test", secret: "i".repeat(40), fetch });
     expect(await accounts.redeem("c".repeat(43), "s".repeat(32))).toMatchObject({ id: "acct_1" });
     expect(sent).toEqual([{ code: "c".repeat(43), state: "s".repeat(32) }]);
+  });
+});
+
+describe("account client", () => {
+  const answering = (status: number, body: unknown) => createAccountClient({ accountUrl: "https://account.test", secret: "i".repeat(40),
+    fetch: (async () => new Response(JSON.stringify(body), { status })) as typeof globalThis.fetch });
+
+  it("never reads the account service's 404 as a deleted account, since it also answers it while its artifacts link is off", async () => {
+    await expect(answering(404, { error: "not_found" }).account("acct_1")).rejects.toThrow(AccountServiceError);
+    await expect(answering(404, { error: "not_found" }).redeem("c".repeat(43), "s".repeat(32))).rejects.toThrow(AccountServiceError);
+    await expect(answering(503, { error: "unavailable" }).account("acct_1")).rejects.toThrow(AccountServiceError);
+  });
+
+  it("reads a used or expired code as no account, and a live account with its sign-out state", async () => {
+    expect(await answering(410, { error: "expired" }).redeem("c".repeat(43), "s".repeat(32))).toBeNull();
+    expect(await answering(200, { account: { id: "acct_1", email: "a@qa.dusk.test", createdAt: 0, signedOut: true } }).account("acct_1", "ses_1"))
+      .toMatchObject({ id: "acct_1", signedOut: true });
+  });
+});
+
+describe("session re-check", () => {
+  const profile: AccountProfile = { id: "acct_1", email: "a@qa.dusk.test", name: "A", createdAt: 0, plan: "free" };
+  async function signedIn(account: AccountClient["account"]) {
+    const clock = { now: 1_000_000_000 };
+    const accounts = { account, redeem: async () => null, findByEmail: async () => null, sendInvite: async () => "sent" as const };
+    const sessions = createSessions({ repo: createMemoryRepo(), secret: "s".repeat(40), secure: false, accounts, now: () => clock.now });
+    const res = { getHeader: () => undefined, setHeader(_: string, value: string[]) { this.cookie = value[0]!.split(";")[0]!; }, cookie: "" };
+    await sessions.create(res as never, profile);
+    const req = { headers: { cookie: res.cookie } } as IncomingMessage;
+    return { clock, read: () => sessions.read(req) };
+  }
+
+  it("keeps the session when the account service hangs, asks it once for concurrent requests, then holds off for a minute", async () => {
+    let calls = 0;
+    let release: (error: Error) => void = () => {};
+    const hanging = () => { calls++; return new Promise<AccountProfile>((_, reject) => { release = reject; }); };
+    const { clock, read } = await signedIn(hanging);
+    clock.now += 11 * 60_000;
+    const waiting = [read(), read(), read()];
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls).toBe(1);
+    release(new AccountServiceError("account service unreachable (TimeoutError)"));
+    for (const found of await Promise.all(waiting)) expect(found?.account._id).toBe("acct_1");
+    expect((await read())?.account._id).toBe("acct_1");
+    clock.now += RECHECK_HOLD_MS - 1;
+    expect((await read())?.account._id).toBe("acct_1");
+    expect(calls).toBe(1);
+    clock.now += 1;
+    const again = read();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls).toBe(2);
+    release(new AccountServiceError("account service unreachable (TimeoutError)"));
+    expect((await again)?.account._id).toBe("acct_1");
+  });
+
+  it("still ends a session the account service says was signed out, right after a failed check's hold", async () => {
+    let answer: () => Promise<AccountProfile> = async () => { throw new AccountServiceError("account service answered 404"); };
+    const { clock, read } = await signedIn(() => answer());
+    clock.now += 11 * 60_000;
+    expect((await read())?.account._id).toBe("acct_1");
+    answer = async () => ({ ...profile, signedOut: true });
+    expect((await read())?.account._id).toBe("acct_1");
+    clock.now += RECHECK_HOLD_MS;
+    expect(await read()).toBeNull();
+    answer = async () => profile;
+    expect(await read()).toBeNull();
   });
 });
 

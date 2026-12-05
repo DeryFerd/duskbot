@@ -495,9 +495,10 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     const me = await browser.call("GET", "/v1/me");
     expect(me.body).toMatchObject({ account: { id: "acct_web", email: "web@qa.dusk.test" }, shareGate: null });
     expect(me.body.csrf).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    // the session is checked against the account service again after 10 minutes; a deleted account ends it
-    f.accounts.set("acct_web", null);
+    // a deleted account ends it through the account service's deletion notice, never through a re-check's 404
     f.clock.now += 11 * 60_000;
+    expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
+    expect((await client(f).call("POST", "/v1/internal/accounts/acct_web/deleted", { headers: { authorization: `Bearer ${"i".repeat(40)}` }, origin: null })).status).toBe(200);
     expect((await browser.call("GET", "/v1/me")).body.account).toBeNull();
   });
 
@@ -570,6 +571,9 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ id: "acct_web" });
     f.accountsDown.value = false;
     f.accounts.set("acct_web", { id: "acct_web", email: "web@qa.dusk.test", name: "Renamed", createdAt: 0, plan: "paid" });
+    // a failed re-check holds off the next one for a minute
+    expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ name: "Web" });
+    f.clock.now += 60_000;
     expect((await browser.call("GET", "/v1/me")).body.account).toMatchObject({ name: "Renamed", plan: "paid" });
   });
 

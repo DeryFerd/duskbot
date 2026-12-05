@@ -72,8 +72,9 @@ export async function startFixture(options: { repo?: ArtifactsRepo; objects?: Ob
     async redeem(code) { if (accountsDown.value) throw new Error("account service unreachable"); const found = codes.get(code) ?? null; codes.delete(code); return found; },
     async account(id, session) {
       if (accountsDown.value) throw new Error("account service unreachable");
-      const found = accounts.get(id) ?? null;
-      return found && session && signedOut.has(session) ? { ...found, signedOut: true } : found;
+      const found = accounts.get(id);
+      if (!found) throw new Error("account service answered 404");
+      return session && signedOut.has(session) ? { ...found, signedOut: true } : found;
     },
     async findByEmail(email) { if (accountsDown.value) throw new Error("account service unreachable"); return [...accounts.values()].find(item => item?.email === email) ?? null; },
     async sendInvite(input) {
