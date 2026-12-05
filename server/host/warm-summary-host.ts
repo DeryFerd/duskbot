@@ -93,13 +93,18 @@ export function openPlanSteps(messages: readonly Message[]): string[] {
   return [];
 }
 
-/** What the summary must keep: questions still waiting, open plan steps and the person's own words for what is current. */
-export function summaryInstructions(messages: readonly Message[]): string {
-  const open = messages.filter((m) => m.kind === "options" && m.card?.requestType === "question" && !m.card.answered &&
+/** Questions still waiting for the person and the open steps of the newest plan, as a summary must keep them. */
+export function openWork(messages: readonly Message[]): { questions: string[]; steps: string[] } {
+  const questions = messages.filter((m) => m.kind === "options" && m.card?.requestType === "question" && !m.card.answered &&
     !m.card.dismissed && !m.card.expired && !m.card.stopped)
     .map((m) => [m.card!.title, m.card!.subtitle].filter((part) => part?.trim()).join(": ").replace(/\s+/g, " ").trim().slice(0, 300))
     .filter(Boolean).slice(-5);
-  const steps = openPlanSteps(messages).slice(0, 6).map((step) => step.slice(0, 100));
+  return { questions, steps: openPlanSteps(messages).slice(0, 6).map((step) => step.slice(0, 100)) };
+}
+
+/** What the summary must keep: questions still waiting, open plan steps and the person's own words for what is current. */
+export function summaryInstructions(messages: readonly Message[]): string {
+  const { questions: open, steps } = openWork(messages);
   return [
     "Keep the person's latest requests, corrections and decisions in their own words, and every question still waiting for an answer, theirs and yours.",
     "Say which work is finished, with what it produced and where, and which is still open, including anything you promised the person.",
