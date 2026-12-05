@@ -2226,6 +2226,54 @@ describe("RoutineManager", () => {
     expect(runs.find((run) => run.id === first.id)?.output).toBeUndefined();
   });
 
+  it("runs routines that share one chat one at a time, each with its own instructions and its own result", async () => {
+    const h = harness();
+    let live = false;
+    h.options.joinConversation = () => "starred";
+    h.options.chatBusy = () => live;
+    h.options.startTurn = async (botId, threadId, prompt) => {
+      if (live) throw Object.assign(new Error("this thread is already working: interrupt it first"), { status: 409, code: "thread_busy" });
+      live = true;
+      h.started.push({ botId, threadId, prompt });
+    };
+    const names = ["Inbox sweep", "Stock check", "Sales digest"];
+    const runs = names.map((name) => h.manager.runNow(h.manager.create({ name, prompt: `Do the ${name}.`, botId: "maus-1", schedule: { type: "daily", time: "09:00", weekdays: [1] } }).id)!);
+    const base = { eventId: "e", provider: "fake", threadId: "starred", createdAt: new Date().toISOString() };
+    for (const [index, name] of names.entries()) {
+      await h.manager.tick();
+      expect(h.started).toHaveLength(index + 1);
+      expect(h.started[index]!.prompt).toContain(`Do the ${name}.`);
+      expect(h.manager.listRuns().filter((run) => run.status === "running").map((run) => run.routineName)).toEqual([name]);
+      h.manager.handleRuntimeEvent({ ...base, type: "item.completed", itemType: "assistant_text", text: `${name}: done.` });
+      live = false;
+      h.manager.handleRuntimeEvent({ ...base, type: "turn.completed", ok: true });
+      h.manager.threadFreed("starred");
+    }
+    await h.manager.tick();
+    expect(h.started).toHaveLength(names.length);
+    for (const [index, name] of names.entries()) {
+      expect(h.manager.listRuns().find((run) => run.id === runs[index]!.id)).toMatchObject({ status: "completed", output: `${name}: done.` });
+    }
+  });
+
+  it("fails a run whose start in a shared chat was refused, not the run waiting there", async () => {
+    const h = harness();
+    h.options.hasPendingDelegations = () => true;
+    h.options.joinConversation = () => "chat-1";
+    const make = (name: string) => h.manager.create({ name, prompt: name, botId: "maus-1", schedule: { type: "daily", time: "09:00", weekdays: [1] } });
+    const first = h.manager.runNow(make("Inbox review").id)!;
+    await h.manager.tick();
+    h.manager.handleRuntimeEvent({ eventId: "e", provider: "fake", threadId: "chat-1", createdAt: new Date().toISOString(), type: "turn.completed", ok: true });
+    expect(h.manager.listRuns().find((run) => run.id === first.id)?.status).toBe("waiting");
+    h.options.startTurn = async () => { throw Object.assign(new Error("the AI refused the request"), { status: 400 }); };
+    const second = h.manager.runNow(make("Month-end totals").id)!;
+    await h.manager.tick();
+    const runs = h.manager.listRuns();
+    expect(runs.find((run) => run.id === first.id)).toMatchObject({ status: "waiting" });
+    expect(runs.find((run) => run.id === second.id)?.status).not.toBe("running");
+    expect(runs.find((run) => run.id === second.id)?.error).toContain("refused");
+  });
+
   it("catches up at most the latest interval occurrence without a backlog", async () => {
     const h = harness();
     const anchorAt = new Date(2026, 7, 17, 8, 5).getTime();

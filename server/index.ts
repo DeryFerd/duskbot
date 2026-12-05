@@ -9930,7 +9930,7 @@ const runHealth = startRunHealth({ dataDir: DATA_DIR, turns: () => liveTurnByThr
   routineChat: (routine, threadId) => readableRoutineChat(routineChatGate, routine, threadId) ? store.messagesFor(threadId) : null, joinConversation: (run) => {
     if (limitResetRoutineOf(routines, run.routineId)) { const source = run.target === "bot" ? routineSourceOwner(run) : null; return source && !source.group && source.bot.id === run.botId ? source.threadId : null; }
     return automationDestinations.runChat(run) ?? null;
-  },
+  }, chatBusy: (botId, threadId) => threadBusy(botId, threadId) || hasQueuedSteeredMessages(botId, threadId),
   createGoalTask: (groupId, title) => store.createGroupTask(groupId, title, false),
   isResultsThread: (botId, threadId) => {
     const bot = store.bot(botId);
