@@ -35,7 +35,7 @@ export function serviceWord(name) {
 
 const PROBLEM = /\b(error|fatal|abort(ed)?|panic|exception|assert(ion)?|segmentation|terminat(e|ing)|mutex|out of memory|oom)\b/i;
 // the header Node prints for an uncaught throw or rejection: TypeError, RangeError, DataDirLeaseError, with or without a
-// [code]; the words above miss them, so a server that threw while starting read as a bare "exit 1" (#521)
+// [code]; the words above miss them
 const THROWN = /^\s*(?:Uncaught\s+)?[A-Z][\w$]*(?:Error|Exception)(?:\s*\[[\w-]+\])?:/;
 // the server's own lines when it cannot open its port, after which it exits 1
 const NO_LISTEN = /\b(?:cannot|failed to) listen\b|\bE(?:ADDRINUSE|ACCES)\b/;
