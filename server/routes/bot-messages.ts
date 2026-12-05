@@ -63,6 +63,8 @@ export interface BotMessageRouteDeps {
   /** A bot whose AI is gone from here moves to its backup first, so an edit goes out as a send does. */
   moveOffGoneModel?(botId: string, threadId: string): void;
   routines(): RoutineManager | null;
+  /** A routine's or an outside event's turn runs in this thread: nothing queued is steered into it. */
+  automationTurn?(threadId: string): boolean;
   handoffs: Pick<Handoffs, "current" | "steered">;
   /** The turn running in a thread now, as its runtime events name it. */
   liveTurn(threadId: string): string | undefined;
@@ -421,6 +423,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         carriesImages: !steerInput || steerInput.images.length > 0,
         engineCanSteerImages: Boolean(steerInput) && engineSteersImages(instance),
         engineCanSteer,
+        automationTurn: deps.automationTurn?.(bot.threadId),
       });
       if (steerAdmission.action === "queue" && steerAdmission.blockedBy) {
         restoreHeldSteeredQueue(held);
