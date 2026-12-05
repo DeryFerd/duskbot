@@ -10,6 +10,7 @@ import { ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED } from "./routine-exe
 import { ranApart, runWorksInChat } from "./routine-run-definition.ts";
 import { schedulerDueOf } from "./routine-due.ts";
 import { QUESTION_WAIT_MS } from "./routine-waits.ts";
+import { runNowOnce } from "./routine-run-now.ts";
 import {
   nextOccurrence,
   RoutineManager,
@@ -192,7 +193,7 @@ describe("bounded scheduled overlap and run health", () => {
     const routine = h.manager.create({ ...input(), overlap: "queue" });
     h.setNow(start + 5 * 60_000); await h.manager.tick();
     const scheduled = h.manager.listRuns()[0]!;
-    expect(h.manager.runNowOnce(routine.id)?.id).toBe(scheduled.id); await h.manager.tick();
+    expect(runNowOnce(h.manager, routine.id)?.id).toBe(scheduled.id); await h.manager.tick();
     expect(h.started).toHaveLength(1);
     expect(h.manager.listRuns().map(run => run.triggerSource)).toEqual(["schedule"]);
   });
@@ -200,21 +201,21 @@ describe("bounded scheduled overlap and run health", () => {
   it("starts one run for three quick Run now presses, and a new one once it ends", async () => {
     const h = harness(start);
     const routine = h.manager.create({ ...input(), enabled: false });
-    const presses = [h.manager.runNowOnce(routine.id), h.manager.runNowOnce(routine.id), h.manager.runNowOnce(routine.id)];
+    const presses = [runNowOnce(h.manager, routine.id), runNowOnce(h.manager, routine.id), runNowOnce(h.manager, routine.id)];
     await h.manager.tick();
     expect(new Set(presses.map(run => run?.id)).size).toBe(1);
     expect(h.manager.listRuns()).toHaveLength(1);
     expect(h.started).toHaveLength(1);
-    expect(h.manager.runNowOnce(routine.id)?.id).toBe(presses[0]!.id);
-    const test = h.manager.runNowOnce(routine.id, true);
+    expect(runNowOnce(h.manager, routine.id)?.id).toBe(presses[0]!.id);
+    const test = runNowOnce(h.manager, routine.id, true);
     expect(test?.id).not.toBe(presses[0]!.id);
-    expect(h.manager.runNowOnce(routine.id, true)?.id).toBe(test!.id);
+    expect(runNowOnce(h.manager, routine.id, true)?.id).toBe(test!.id);
     finish(h, "thread-1", true);
     expect(h.manager.listRuns().find(run => run.id === presses[0]!.id)).toMatchObject({ status: "completed" });
     await h.manager.cancelRun(test!.id);
-    expect(h.manager.runNowOnce(routine.id)?.id).not.toBe(presses[0]!.id);
+    expect(runNowOnce(h.manager, routine.id)?.id).not.toBe(presses[0]!.id);
     expect(h.manager.listRuns().filter(run => !run.dryRun)).toHaveLength(2);
-    expect(h.manager.runNowOnce("no-such-routine")).toBeNull();
+    expect(runNowOnce(h.manager, "no-such-routine")).toBeNull();
   });
 
   it("rolls the skip counter and scheduler cursor back together on a failed write", async () => {

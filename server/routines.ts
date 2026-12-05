@@ -715,14 +715,6 @@ export class RoutineManager {
     if (changed) this.saveLater();
   }
 
-  /** A person's Run now: the run of this routine already queued or working answers it, so presses never stack runs. */
-  runNowOnce(id: string, dryRun = false): RoutineRun | null {
-    const now = this.now();
-    const underway = this.runs.find((run) => run.routineId === id && ["queued", "running", "waiting"].includes(run.status) &&
-      Boolean(run.dryRun) === dryRun && !(run.againOf && (run.retryAt ?? 0) > now));
-    return underway ? cloneRun(underway) : this.runNow(id, undefined, dryRun);
-  }
-
   runNow(id: string, request?: RoutineRequestCommitFor<"run_now">, dryRun = false): RoutineRun | null {
     if (this.closing) return null;
     if (request) {
