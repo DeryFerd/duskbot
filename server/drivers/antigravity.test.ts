@@ -10,6 +10,7 @@ import { DATA_DIR, ensureDirs } from "../config.ts";
 import { boxEnvironment } from "../bot-box/env.ts";
 import { TurnNotStartedError, type ProviderInstance } from "../contracts.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
+import { writeStartupModelCache } from "../startup-model-catalog.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import * as procs from "../procs.ts";
 import * as envPath from "../env-path.ts";
@@ -1450,6 +1451,67 @@ describe("Antigravity driver over shared ACP", () => {
     const prompts = readFileSync(`${dump}.prompts.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(prompts.map((prompt) => prompt.model)).toEqual(["gemini-4-hydrogen", "gemini-4-hydrogen"]);
   });
+
+  // Prod 2026-12-04: bots saved on Gemini 3.8 Flash still failed every other turn with -32602 on 0.2.40+. When Google's
+  // list could not be read at start, the list saved before the retirement still names the model, so a chat's second turn
+  // on its live process asked for it again (or a new process was told to start on it).
+  for (const [label, checkedAt] of [["an unconfirmed saved list", 0], ["a list read before the retirement", Date.UTC(2026, 10, 20)]] as const) {
+    it(`never asks Antigravity for a retired model on any turn of a chat, with ${label}`, async () => {
+      ensureDirs();
+      const fake = fakeRuntime();
+      const dump = join(fake.directory, "dump.json");
+      const instanceId = `antigravity-retired-saved-${checkedAt ? "read" : "unconfirmed"}`;
+      writeStartupModelCache(instanceId, {
+        default: "gemini-3.8-flash",
+        options: [{ id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" }, { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" }],
+      }, { checkedAt });
+      instance = await AntigravityDriver.create({
+        instanceId,
+        displayName: "Antigravity",
+        environment: {
+          FAKE_ACP_AUTH_METHOD: "oauth-personal",
+          FAKE_ACP_MODELS: "gemini-4-hydrogen",
+          FAKE_ACP_RETIRED_MODELS: "gemini-3.8-flash",
+          FAKE_ACP_MODES: "default,accept-edits,plan",
+          FAKE_ACP_DUMP: dump,
+        },
+        enabled: true,
+        config: { cli: fake.executable, fullAuto: false },
+      });
+      // signed in only after start-up, so the saved list was never read again
+      await instance.startupModelRefresh;
+      const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
+      mkdirSync(tokenDirectory, { recursive: true });
+      writeFileSync(join(tokenDirectory, "antigravity-oauth-token"), JSON.stringify({ token: { access_token: "ok" } }), { mode: 0o600 });
+      recorder = recordEvents(instance.adapter);
+      const run = async (model: string, resumeCursor?: string) => {
+        const { turnId } = await instance!.adapter.sendTurn({
+          threadId: "thread-retired-saved", text: "hello", approvalMode: "ask", model, cwd: fake.directory, ...(resumeCursor ? { resumeCursor } : {}),
+        });
+        const done = await recorder!.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+        const events = recorder!.events.filter((event) => event.turnId === turnId);
+        expect(events.filter((event) => event.type === "runtime.error")).toEqual([]);
+        expect(done).toMatchObject({ ok: true });
+        return events;
+      };
+      // the chat's first turn starts a process, the next two reuse it, the last resumes the chat in a new one
+      const first = await run("gemini-3.8-flash");
+      expect(first.find((event) => event.type === "runtime.notice")).toMatchObject({ message: expect.stringContaining("gemini-3.8-flash") });
+      // a list Google's runtime could not confirm never names the new session's model
+      expect(JSON.parse(readFileSync(dump, "utf8")).env.AGY_ACP_DEFAULT_MODEL).toBeUndefined();
+      await run("gemini-3.8-flash");
+      await run("gemini-3.8-flash-medium");
+      await instance.adapter.stopAll();
+      const sessionId = (first.find((event) => event.type === "session.started") as { sessionId?: string } | undefined)?.sessionId;
+      expect(sessionId).toBeTruthy();
+      await run("gemini-3.8-flash", sessionId);
+      const configCalls = existsSync(`${dump}.config.json`) ? JSON.parse(readFileSync(`${dump}.config.json`, "utf8")) : [];
+      expect(configCalls.map((call: any) => call.params.value)).not.toContain("gemini-3.8-flash");
+      const prompts = readFileSync(`${dump}.prompts.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+      expect(prompts.map((prompt) => prompt.model)).toEqual(Array(4).fill("gemini-4-hydrogen"));
+      expect(JSON.parse(readFileSync(dump, "utf8")).env.AGY_ACP_DEFAULT_MODEL).toBeUndefined();
+    });
+  }
 
   // The bot box keeps an allow-list of names; Antigravity CLI 1.5.13-1.5.15 reads SSH_CONNECTION to keep its sign-in in a file.
   it("lets a boxed Antigravity turn read SSH_CONNECTION, so a keyring-less server keeps the sign-in", async () => {
