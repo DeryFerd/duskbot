@@ -27,6 +27,7 @@ export const LIVE_REFUSALS: Record<string, LiveDenial> = {
   "permission-denied": "access",
   forbidden: "access",
   "unknown document": "access",
+  "room-full": "busy",
   room_full: "busy",
   full: "busy",
 };

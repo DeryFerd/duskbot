@@ -13,7 +13,9 @@ describe("routes", () => {
     expect(parse("/")).toEqual({ name: "list" });
     expect(parse("/a/aabcdefghij0123456789k")).toEqual({ name: "artifact", id: "aabcdefghij0123456789k" });
     expect(parse("/p/aabcdefghij0123456789k/")).toEqual({ name: "bare", id: "aabcdefghij0123456789k" });
-    expect(parse("/auth/error", "?reason=expired")).toEqual({ name: "auth", reason: "expired" });
+    expect(parse("/auth/error", "?reason=expired")).toEqual({ name: "auth", reason: "expired", next: "/" });
+    expect(parse("/auth/error", "?reason=unavailable&next=%2Fa%2Fa123456789012345678901")).toEqual({ name: "auth", reason: "unavailable", next: "/a/a123456789012345678901" });
+    expect(parse("/auth/error", "?reason=expired&next=https%3A%2F%2Fevil.example")).toEqual({ name: "auth", reason: "expired", next: "/" });
     expect(parse("/a/not-an-id")).toEqual({ name: "missing" });
     expect(parse("/a/A0000000000000000000000")).toEqual({ name: "missing" });
   });
@@ -103,6 +105,7 @@ describe("the live token", () => {
     expect(liveDenial("permission-denied")).toBe("access");
     expect(liveDenial("forbidden")).toBe("access");
     expect(liveDenial("room_full")).toBe("busy");
+    expect(liveDenial("room-full")).toBe("busy");
     expect(liveDenial("something new")).toBe("busy");
     expect(liveDenial("toString")).toBe("busy");
   });
