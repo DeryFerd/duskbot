@@ -9,8 +9,12 @@ import { createDocStore } from "./doc-store.ts";
 import { artifactOf, LivePersistence } from "./persistence.ts";
 import type { DocStore, DocVersionSink, LiveDocRepo, LiveGrant, LiveNote, LivePeer } from "./types.ts";
 
-/** One byte above this on a single socket message closes it; a whole document is never sent in one update this big. */
-export const LIVE_MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
+/** One byte above this on a single socket message closes it. A single update may carry up to a whole document (a paste
+ * of several images, a reconnect sending offline work), so it must pass one; the document size cap is the real limit. */
+export const LIVE_MAX_MESSAGE_BYTES = ARTIFACT_LIMITS.docStateBytes + 64 * 1024;
+/** The `onAuthenticationFailed` reason a reader gets when a room already holds `roomPeers` connections; any other
+ * refusal is Hocuspocus's "permission-denied". */
+export const LIVE_ROOM_FULL_REASON = "room-full";
 export const PRESENCE_MAX_BYTES = 2048;
 /** Security: the presence entries one connection may hold; an editor has one, so a socket cannot flood a room with fake carets */
 export const PRESENCE_MAX_CLIENTS = 4;
@@ -33,6 +37,7 @@ export interface LiveOptions {
   repo: LiveDocRepo;
   sink: DocVersionSink;
   maxDocBytes?: number;
+  roomPeers?: number;
   snapshotEveryMs?: number;
   debounceMs?: number;
   maxDebounceMs?: number;
@@ -57,6 +62,11 @@ export interface Live {
 
 const WRITE_ROLES: ReadonlySet<Role> = new Set(["editor", "owner"]);
 
+class RoomFull extends Error {
+  readonly reason = LIVE_ROOM_FULL_REASON;
+  constructor() { super("room full"); }
+}
+
 /** The documents on one socket whose grant is signed in: the only ones that may see collaborators' names. */
 const namedDocs = new WeakMap<Request, Set<string>>();
 
@@ -77,6 +87,7 @@ function send(connection: Connection, note: LiveNote): void {
 
 export function createLive(opts: LiveOptions): Live {
   const log = opts.log ?? ((msg, detail) => console.warn(`[artifacts-live] ${msg}`, detail ?? ""));
+  const roomPeers = opts.roomPeers ?? ARTIFACT_LIMITS.roomPeers;
   const persistence = new LivePersistence({ repo: opts.repo, sink: opts.sink, maxBytes: opts.maxDocBytes, snapshotEveryMs: opts.snapshotEveryMs });
 
   const guard: Extension = {
@@ -89,9 +100,10 @@ export function createLive(opts: LiveOptions): Live {
       if (!grant || grant.artifactId !== target.id) throw new Error("forbidden");
       const role = opts.currentRole ? await opts.currentRole(grant) : grant.role;
       if (role === "none") throw new Error("forbidden");
-      const open = instance.documents.get(documentName);
-      if (open && open.getConnectionsCount() >= ARTIFACT_LIMITS.roomPeers) throw new Error("full");
       const writable = WRITE_ROLES.has(role);
+      // owners and editors are invited people, so they are never turned away by link readers filling the room
+      const open = instance.documents.get(documentName);
+      if (!writable && open && open.getConnectionsCount() >= roomPeers) throw new RoomFull();
       connectionConfig.readOnly = !writable || persistence.isFull(documentName);
       const context: LiveContext = { grant: { ...grant, role }, user: peerFor(grant, socketId), writable, clients: new Set() };
       const named = namedDocs.get(request);
