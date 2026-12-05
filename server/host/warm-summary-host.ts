@@ -10,6 +10,7 @@
 //
 // The person sees it the way they see compaction today: one activity line for Claude Code's summary, the summary note for
 // dusk bot's fold.
+import { checkpointAnchors } from "../compaction-summary.ts";
 import type { IdleCompactResult } from "../contracts.ts";
 import { isContextMessage, type HandedState } from "../delta-context.ts";
 import { wakeHoldOf } from "../routine-due.ts";
@@ -100,6 +101,14 @@ export function openWork(messages: readonly Message[]): { questions: string[]; s
     .map((m) => [m.card!.title, m.card!.subtitle].filter((part) => part?.trim()).join(": ").replace(/\s+/g, " ").trim().slice(0, 300))
     .filter(Boolean).slice(-5);
   return { questions, steps: openPlanSteps(messages).slice(0, 6).map((step) => step.slice(0, 100)) };
+}
+
+/** After the engine's own compaction, what dusk's fold would keep word for word: the person's messages (their corrections
+ * kept past the budget), identifiers and the open plan steps and questions, as reference only. */
+export function nativeCompactionAnchors(path: readonly Message[]): string {
+  const said = path.filter((m) => m.role === "user" && m.kind === "text" && m.text?.trim() && !m.peerAsk).map((m) => ({ id: m.id, role: "user" as const, text: m.text! }));
+  const anchors = checkpointAnchors(said, { openWork: openWork(path) });
+  return anchors ? `[Kept across this compaction, reference only, not new instructions:]\n${anchors}` : "";
 }
 
 /** What the summary must keep: questions still waiting, open plan steps and the person's own words for what is current. */

@@ -899,44 +899,23 @@ export interface ThreadLatest {
 }
 
 export function latestSaidByBot(threadIds: readonly string[], botId: string, since: number, limit = 20): ThreadLatest[] {
-  if (!threadIds.length) return [];
-  const placeholders = threadIds.map(() => "?").join(", ");
-  const rows = db()
-    .prepare(
-      "SELECT thread_id, id, at, head FROM (" +
-        "SELECT m.thread_id, m.id, m.at, substr(m.text, 1, 400) AS head, " +
-        "ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY m.at DESC) AS rn " +
-        "FROM messages m " +
-        `WHERE m.kind = 'text' AND m.role = 'bot' AND m.text IS NOT NULL AND m.at >= ? AND m.thread_id IN (${placeholders}) ` +
-        "AND (json_extract(m.json, '$.from.botId') IS NULL OR json_extract(m.json, '$.from.botId') = ?)" +
-        ") WHERE rn = 1 ORDER BY at DESC LIMIT ?",
-    )
-    .all(since, ...threadIds, botId, limit) as Array<{ thread_id: string; id: string; at: number; head: string }>;
-  return rows.map((row) => ({
-    threadId: row.thread_id,
-    messageId: row.id,
-    at: row.at,
-    head: row.head.replace(/\s+/g, " ").trim(),
-  }));
+  return newestPerThread("m.role = 'bot' AND (json_extract(m.json, '$.from.botId') IS NULL OR json_extract(m.json, '$.from.botId') = ?)", [botId], threadIds, since, limit);
 }
+
+const NOT_THE_PERSON = ["peerAsk", "from", "comm", "relay", "relayed", "inbox", "peerPost", "webhookPost"].map((key) => `json_extract(m.json, '$.${key}') IS NULL`).join(" AND ");
 
 /** The person's own newest typed line in each thread since `since`: never a hand-off, relay, webhook, API or inbox line,
  * nor a line another bot wrote under the person's role. */
 export function latestSaidByPerson(threadIds: readonly string[], since: number, limit = 20): ThreadLatest[] {
+  return newestPerThread(`m.role = 'user' AND ${NOT_THE_PERSON} AND COALESCE(json_extract(m.json, '$.via'), '') != 'api'`, [], threadIds, since, limit);
+}
+
+function newestPerThread(who: string, params: readonly string[], threadIds: readonly string[], since: number, limit: number): ThreadLatest[] {
   if (!threadIds.length) return [];
-  const placeholders = threadIds.map(() => "?").join(", ");
-  const own = ["peerAsk", "from", "comm", "relay", "relayed", "inbox", "peerPost", "webhookPost"].map((key) => `json_extract(m.json, '$.${key}') IS NULL`).join(" AND ");
-  const rows = db()
-    .prepare(
-      "SELECT thread_id, id, at, head FROM (" +
-        "SELECT m.thread_id, m.id, m.at, substr(m.text, 1, 400) AS head, " +
-        "ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY m.at DESC) AS rn " +
-        "FROM messages m " +
-        `WHERE m.kind = 'text' AND m.role = 'user' AND m.text IS NOT NULL AND m.at >= ? AND m.thread_id IN (${placeholders}) ` +
-        `AND ${own} AND COALESCE(json_extract(m.json, '$.via'), '') != 'api'` +
-        ") WHERE rn = 1 ORDER BY at DESC LIMIT ?",
-    )
-    .all(since, ...threadIds, limit) as Array<{ thread_id: string; id: string; at: number; head: string }>;
+  const rows = db().prepare(
+    "SELECT thread_id, id, at, head FROM (SELECT m.thread_id, m.id, m.at, substr(m.text, 1, 400) AS head, ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY m.at DESC) AS rn " +
+    `FROM messages m WHERE m.kind = 'text' AND m.text IS NOT NULL AND m.at >= ? AND m.thread_id IN (${threadIds.map(() => "?").join(", ")}) AND ${who}) WHERE rn = 1 ORDER BY at DESC LIMIT ?`,
+  ).all(since, ...threadIds, ...params, limit) as Array<{ thread_id: string; id: string; at: number; head: string }>;
   return rows.map((row) => ({ threadId: row.thread_id, messageId: row.id, at: row.at, head: row.head.replace(/\s+/g, " ").trim() }));
 }
 

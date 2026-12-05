@@ -17,7 +17,7 @@ import { aboutYouPrompt } from "./about-you.ts";
 import { authorizeExternalRuntime, externalRuntimeIsActive, type ExternalRuntimeGrant } from "./external-runtime.ts";
 import { z } from "zod";
 import { selectReplay, replayToolCalls, DEFAULT_REBUILD_BYTES, MAX_SUMMARY_BYTES, REPLAY_WINDOW_STEP, windowDropsUnsummarized } from "./context-rebuild.ts";
-import { BACKGROUND_CALL_MS, checkpointAnchors, draftSummary, foldPoint } from "./compaction-summary.ts"; import { archiveFoldedTools } from "./compaction-archive.ts";
+import { BACKGROUND_CALL_MS, draftSummary, foldPoint } from "./compaction-summary.ts"; import { archiveFoldedTools } from "./compaction-archive.ts";
 import { compactBudget, compactionReading, contextWindowFor, shouldCompact } from "./context-budget.ts";
 import { autoCompactWindow } from "./drivers/claude.ts"; import { moveCodexModels } from "./codex-model-moves.ts";
 import { RoomContextTracker, roomResetNote } from "./room-context.ts";
@@ -673,7 +673,7 @@ import { createThreadRoutes } from "./routes/threads.ts";
 import { createWebhookRoutes } from "./routes/webhooks.ts";
 import { withBrowserFallback, withScopeHint } from "./connector-scope-hint.ts";
 import { connectorRequestItems } from "./connector-request-items.ts";
-import { onThreadSeen, personAsks as personAskAt, sawThread } from "./thread-presence.ts"; import { createWarmSummaryHost, HARNESS_IDLE_FRACTION, openWork } from "./host/warm-summary-host.ts"; import { chatAppCompact, createAwayCompaction, createNewChat } from "./host/chat-commands-host.ts";
+import { onThreadSeen, personAsks as personAskAt, sawThread } from "./thread-presence.ts"; import { createWarmSummaryHost, HARNESS_IDLE_FRACTION, nativeCompactionAnchors, openWork } from "./host/warm-summary-host.ts"; import { chatAppCompact, createAwayCompaction, createNewChat } from "./host/chat-commands-host.ts";
 
 let recheckRemoteViewers = () => {};
 const PORT = harnessPort(), WEBHOOK_PORT = Number(process.env.DUSK_WEBHOOK_PORT || PORT + 1);
@@ -1135,9 +1135,7 @@ function recentWorkFilter(threadId: string): { include?: (threadId: string) => b
 }
 
 /** A direct turn the person started in their own chat, where session_search may read other bots' chats (cross-bot-read.ts). */
-function readsTeammates(bot: BotRecord, threadId: string, depth: number): boolean {
-  return bot.readsOtherChats !== false && !CLOUD_TEAM && depth === 0 && !isUnattended(bot.id, threadId) && !outsideDrivenThread(threadId) && !cloudGuestDriven(threadId) && !botApiThread(threadId);
-}
+const readsTeammates = (bot: BotRecord, threadId: string, depth: number) => bot.readsOtherChats !== false && !CLOUD_TEAM && depth === 0 && !isUnattended(bot.id, threadId) && !outsideDrivenThread(threadId) && !cloudGuestDriven(threadId) && !botApiThread(threadId);
 
 function recentWorkSources(bot: BotRecord) {
   return {
@@ -5747,13 +5745,6 @@ const TOOL_RESULTS_DIR = join(DATA_DIR, "tool-results");
 const TOOL_RESULT_SPILL_MAX = 512 * 1024;
 
 const DIGESTS_AFTER_COMPACTION = 2;
-/** After the engine's own compaction, what dusk's fold would keep word for word: the person's messages (their corrections
- * first past the budget), identifiers and the open plan steps and questions, as reference only. */
-function nativeCompactionAnchors(path: readonly Message[]): string {
-  const said = path.filter((m) => m.role === "user" && m.kind === "text" && m.text?.trim() && !m.peerAsk).map((m) => ({ id: m.id, role: "user" as const, text: m.text! }));
-  const anchors = checkpointAnchors(said, { openWork: openWork(path) });
-  return anchors ? `[Kept across this compaction, reference only, not new instructions:]\n${anchors}` : "";
-}
 function ingestEngineHook(capability: InternalCapability, body: unknown): { ok: boolean; ignored?: string; context?: string; hookSpecificOutput?: unknown } {
   const event = body && typeof body === "object" ? (body as { event?: unknown; payload?: unknown }) : {};
   const name = typeof event.event === "string" ? event.event : "";
