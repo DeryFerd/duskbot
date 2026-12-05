@@ -301,13 +301,17 @@ export function createArtifactService(options: ServiceOptions) {
   }
   const docKeys = (prefix: string) => [`${prefix}/pm.json`, `${prefix}/doc.md`, `${prefix}/ydoc.bin`];
 
-  async function prune(record: ArtifactRecord) {
-    const old = await repo.versionsBeyond(record._id, ARTIFACT_LIMITS.versionsKept, 50);
+  async function prune(id: string) {
+    // read fresh: a share pinned after this save's claim must keep its version too
+    const record = await repo.getArtifact(id);
+    if (!record) return;
+    const pinned = record.share.pinnedVersion;
+    const old = await repo.versionsBeyond(id, ARTIFACT_LIMITS.versionsKept, 50, pinned === null ? [] : [pinned]);
     if (!old.length) return;
     const keys = old.flatMap(version => record.kind === "doc" ? docKeys(version.contentKey) : [version.contentKey]);
     await objects.delete(keys);
     await repo.deleteVersions(old.map(version => version._id));
-    await repo.addBytes(record._id, -old.reduce((sum, version) => sum + version.bytes, 0));
+    await repo.addBytes(id, -old.reduce((sum, version) => sum + version.bytes, 0));
   }
 
   /**
@@ -350,7 +354,7 @@ export function createArtifactService(options: ServiceOptions) {
     }
     await repo.addBytes(record._id, stored.bytes);
     await repo.incUsage(input.actor.accountId, day(now()), "versions");
-    await prune(claimed).catch(error => log(`versions: pruning ${record._id} failed (${(error as Error).message})`));
+    await prune(record._id).catch(error => log(`versions: pruning ${record._id} failed (${(error as Error).message})`));
     return { record: { ...claimed, bytes: claimed.bytes + stored.bytes }, version };
   }
 
