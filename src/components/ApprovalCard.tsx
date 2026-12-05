@@ -378,7 +378,8 @@ function AppliedChangeLine({
       })
       .finally(() => setSharing(false));
   };
-  const canUndo = Boolean(skill?.learnedBy === "review" && !undone && threadId && card.requestId && appliedChange(card, "")?.canUndo);
+  const undoable = skill?.learnedBy === "review" || card.routineRequest?.operation.action === "delete";
+  const canUndo = Boolean(undoable && !undone && threadId && card.requestId && appliedChange(card, "")?.canUndo);
   const undo = () => {
     if (!threadId || !card.requestId || undoing) return;
     setUndoing(true);
