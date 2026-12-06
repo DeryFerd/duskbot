@@ -414,3 +414,27 @@ describe("OpenCode's free models", () => {
     });
   });
 });
+
+describe("an AI connected here before", () => {
+  const antigravity = (snapshot: InstanceInfo["snapshot"]) => engine("antigravity", "antigravityAgent", "Antigravity", "subscription", [], { snapshot, authentication: { method: "browser" } });
+  const states: Array<[string, InstanceInfo["snapshot"]]> = [
+    ["signed out", { state: "available", authenticated: false }],
+    ["not answering", { state: "unavailable", reason: "Antigravity isn't answering." }],
+  ];
+
+  it.each(states)("keeps its place when %s, says it is disconnected, and leaves Not connected", (_, snapshot) => {
+    const listed = [claude(), antigravity(snapshot), codex];
+    const built = menu(listed, { connectedBefore: new Set(["antigravity"]) });
+    expect(built.groups.map((group) => group.instance.instanceId)).toEqual(["claude", "antigravity", "codex"]);
+    expect(built.groups[1]!.body).toEqual({ kind: "disconnected" });
+    expect(built.connect).toEqual([]);
+    expect(notConnectedRows(listed, built.connect, built.groups).map((row) => row.key)).not.toContain("antigravity");
+  });
+
+  it("stays under Not connected when it was never connected on this device", () => {
+    const listed = [claude(), antigravity({ state: "available", authenticated: false })];
+    const built = menu(listed);
+    expect(built.groups.map((group) => group.instance.instanceId)).toEqual(["claude"]);
+    expect(notConnectedRows(listed, built.connect, built.groups).map((row) => [row.key, row.state])).toContainEqual(["antigravity", "signIn"]);
+  });
+});

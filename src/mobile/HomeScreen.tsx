@@ -18,7 +18,7 @@ import { departmentNames, moveBotsToSection, useMayMoveBots } from "@/components
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { stateForBot } from "@/lib/mascot";
-import { useWakingLine } from "@/lib/app-loading";
+import { useSavedListWaking, useWakingLine } from "@/lib/app-loading";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { threadRefUrl } from "@/lib/thread-refs";
@@ -179,6 +179,7 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
   useListFlip(listRef, `${pinned.length}|${folders.map((folder) => `${folder.name}:${folding.collapsed(folder.name) ? "-" : folder.entries.map((entry) => entry.id).join(",")}`).join("|")}|${loose.map((entry) => entry.id).join(",")}`);
   // the loader hops away as the chats arrive under it; it never comes back once gone
   const shown = dataShown(state);
+  const waking = useSavedListWaking(state.source === "saved");
   const [listIn, setListIn] = useState(shown);
   const [loaderGone, setLoaderGone] = useState(shown);
   const sawLoader = useRef(!shown);
@@ -350,7 +351,8 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
             : <span className="text-[14px] font-semibold">{you?.initials ?? <UserRound size={19} />}</span>}
         </RoundButton>
         <div className="flex min-w-0 flex-1 items-center">
-          {backgroundSyncing(state) && <Loader2 size={14} data-home-syncing className="shrink-0 animate-spin text-ink-tertiary motion-reduce:animate-none" aria-label={t("sidebar.syncing")} />}
+          {backgroundSyncing(state) && <Loader2 size={14} data-home-syncing className="shrink-0 animate-spin text-ink-tertiary motion-reduce:animate-none" aria-label={waking ? undefined : t("sidebar.syncing")} aria-hidden={waking || undefined} />}
+          {waking && <span role="status" data-home-waking="" className="ms-1.5 min-w-0 truncate text-[13px] leading-[18px] text-ink-tertiary">{t("app.loading.waking")}</span>}
         </div>
         <ConnectionPill notice={live.notice} trying={live.trying} onRetry={live.retry} testId="mobile-connection-status" />
         <RoundButton floating glass data-home-glass="search" label={t("mobile.home.search")} onClick={() => onOpenSheet({ kind: "search" })} className="pointer-events-auto"><Search size={19} strokeWidth={1.9} /></RoundButton>

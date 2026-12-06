@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch 
 import { motion, type MotionStyle, AnimatePresence } from "motion/react";
 import { createPortal } from "react-dom";
 import { Bot as BotIcon, Check, ClipboardCopy, Crown, FolderPlus, Library, Loader2, MoreHorizontal, Pencil, Phone, Pin, Plus, TextQuote, Trash2, Users, X } from "../icons";
+import { useSavedListWaking } from "@/lib/app-loading";
 import { api, backgroundSyncing, useStore, formatTime, visibleMessages, openBot, openThread, type Action, type AppState, type Bot, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { SidebarWorkingStep, SidebarWorkingWord, useWorkingLabel } from "./SidebarWorkingStep";
 import { awayFromMainThread, openBotRow } from "@/state/thread-navigation";
@@ -747,6 +748,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
   collapseToIcons?: boolean;
 }) {
   const { state, dispatch } = useStore();
+  const waking = useSavedListWaking(state.source === "saved");
   const cloudOwner = useCloudOwner(state.config?.cloudHome === true);
   const remoteClient = window.duskDesktop?.remoteClient?.active === true;
   const { capabilities } = useDesktopCapabilities();
@@ -1110,7 +1112,8 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
           <div aria-hidden="true" data-traffic-light-space className={density === "icons" ? "h-5 w-full" : "w-[72px] shrink-0 md:w-[calc(72px_-_var(--rail-beside,0px))]"} />
         ) : null}
         {density !== "icons" && <div data-sidebar-top-slot className="flex min-w-0 flex-1 items-center justify-end pe-1.5">
-          {backgroundSyncing(state) && <Loader2 size={12} data-sidebar-syncing className="shrink-0 animate-spin text-ink-tertiary motion-reduce:animate-none" aria-label={t("sidebar.syncing")} />}
+          {waking && <span role="status" data-sidebar-waking="" className="me-1.5 min-w-0 truncate text-[12px] leading-4 text-ink-tertiary">{t("app.loading.waking")}</span>}
+          {backgroundSyncing(state) && <Loader2 size={12} data-sidebar-syncing className="shrink-0 animate-spin text-ink-tertiary motion-reduce:animate-none" aria-label={waking ? undefined : t("sidebar.syncing")} aria-hidden={waking || undefined} />}
         </div>}
         {!rail && <div
           data-sidebar-top-buttons
