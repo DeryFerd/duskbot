@@ -82,7 +82,7 @@ const HOME_PAGE = ["home", "appUpdate", "onChatLink", "onPackageInstall", "expor
 /** Any place the person chose, open as this window's server (home too): its calls listen through this computer's speech
  * and speech services, its Settings shows this app's own update beside the server's, and its Vault copies items to the
  * person's other places. */
-const PLACE_PAGE = ["appUpdate", "vaultCopy", "callActive", "speechStart", "speechStop", "speechFinish", "onSpeechTranscript", "onSpeechEnd", "onSpeechLevel", "voiceInput"];
+const PLACE_PAGE = ["appUpdate", "vaultCopy", "callActive", "speechStart", "speechStop", "speechFinish", "onSpeechTranscript", "onSpeechEnd", "onSpeechLevel", "voiceInput", "spellingKnows"];
 function homePage() {
   try { return ipcRenderer.sendSync("home:page") === true; } catch { return false; }
 }
@@ -358,6 +358,11 @@ const bridge = {
     input: () => Promise.reject(new Error("android device view was removed")),
   },
   speechStart: (options) => ipcRenderer.invoke("speech:start", options),
+  /** Whether this computer's spelling dictionary knows a word (lowercase); null where it cannot tell. */
+  spellingKnows: (word) => {
+    if (typeof word !== "string" || !word || word.length > 64) return null;
+    try { return !webFrame.isWordMisspelled(word); } catch { return null; }
+  },
   speechStop: () => ipcRenderer.invoke("speech:stop"),
   speechFinish: () => ipcRenderer.invoke("speech:finish"),
   onSpeechTranscript: (cb) => {

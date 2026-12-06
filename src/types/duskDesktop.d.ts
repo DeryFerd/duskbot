@@ -44,6 +44,8 @@ const __APP_VERSION__: string;
     /** OpenAI-compatible: the service's address, such as https://example.com/v1. */
     baseUrl?: string;
     whisperCpp?: { binary: string; model: string };
+    /** Names to listen for, for the services that take hints. */
+    vocabulary?: string[];
   }
   interface VoiceInputBridge {
     keys: {
@@ -432,7 +434,9 @@ const __APP_VERSION__: string;
       screenFrame(): Promise<string | null>;
       /** Start native dictation. Call mode supplies endpointMs so silence
        * finalizes a turn; composer dictation omits it and remains manual. */
-      speechStart(options?: { endpointMs?: number; locale?: string }): Promise<void>;
+      speechStart(options?: { endpointMs?: number; locale?: string; vocabulary?: string[] }): Promise<void>;
+      /** Whether this computer's spelling dictionary knows a lowercase word; null where it cannot tell. */
+      spellingKnows?(word: string): boolean | null;
       speechStop(): Promise<void>;
       /** Finish capture and emit the recognizer's final transcript. */
       speechFinish?(): Promise<void>;

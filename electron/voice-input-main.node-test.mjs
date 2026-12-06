@@ -103,6 +103,7 @@ test("start options are checked field by field", () => {
     { provider: "groq", language: "en-US", model: "whisper-large-v3", realtime: false, baseUrl: undefined, whisperCpp: undefined });
   assert.deepEqual(sessionOptions({ provider: "sarvam", language: "hi-IN", model: "saaras:v4" }),
     { provider: "sarvam", language: "hi-IN", model: "saaras:v4", realtime: false, baseUrl: undefined, whisperCpp: undefined });
+  assert.deepEqual(sessionOptions({ provider: "openai", vocabulary: ["Juno", 5, "x".repeat(41), "dusk bot"] }).vocabulary, ["Juno", "dusk bot"]);
   for (const bad of [null, "groq", { provider: "nope" }, { provider: "groq", language: "en US; rm" }, { provider: "groq", model: "a b" },
     { provider: "groq", model: "m".repeat(101) }, { provider: "groq", language: 5 }, { provider: "openai-compatible", baseUrl: {} }]) {
     assert.throws(() => sessionOptions(bad));

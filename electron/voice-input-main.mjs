@@ -8,7 +8,7 @@ import { access, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { homedir as nodeHomedir, tmpdir as nodeTmpdir } from "node:os";
 import path from "node:path";
 import { VOICE_PROVIDERS, VOICE_PROVIDER_INFO, isVoiceProvider, voiceProviderModel } from "./voice-catalog.mjs";
-import { VoiceProviderError, createPieceSession, transcribeClip } from "./voice-providers.mjs";
+import { VoiceProviderError, createPieceSession, transcribeClip, vocabularyList } from "./voice-providers.mjs";
 
 export const VOICE_KEYS_CREDENTIAL_KEY = "voiceInputKeys";
 const KEY_MAX = 4_096;
@@ -74,7 +74,8 @@ export function sessionOptions(options) {
     const modelFile = text(options.whisperCpp?.model, 2_000);
     whisperCpp = { binary: binary ?? "", model: modelFile ?? "" };
   }
-  return { provider, language, model, realtime: options.realtime === true, baseUrl, whisperCpp };
+  const vocabulary = vocabularyList(options.vocabulary);
+  return { provider, language, model, realtime: options.realtime === true, baseUrl, whisperCpp, ...(vocabulary.length ? { vocabulary } : {}) };
 }
 
 /** The bytes of one audio message, or null when it is not 16-bit PCM. */
@@ -492,7 +493,7 @@ export function installVoiceInput({
     };
     const model = voiceProviderModel(options.provider, options.model);
     const pieces = () => createPieceSession({
-      transcribe: (wav, signal) => transcribeClip({ provider: options.provider, wav, key, model, language: options.language, baseUrl: options.baseUrl, signal, fetch }),
+      transcribe: (wav, signal) => transcribeClip({ provider: options.provider, wav, key, model, language: options.language, vocabulary: options.vocabulary, baseUrl: options.baseUrl, signal, fetch }),
       onText, onError,
     });
     if (options.provider === "elevenlabs" && options.realtime) {
