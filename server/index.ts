@@ -33,7 +33,7 @@ import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
 import { ERROR_DUMP_REFUSAL, sendsErrorDump, withoutEchoedPrompt } from "../shared/failed-turn.ts"; import { failedTurnRow } from "./failed-turn-row.ts"; import { hasHiddenCharacters } from "../shared/hidden-characters.ts";
 import { plainComputerFailure } from "../shared/computer-unreachable.ts";
 import { routinePromptName, routineStartMark, routineStartOf } from "../shared/routine-run.ts";
-import { assistantTranscript, errorTranscript } from "../shared/client-cancel.ts"; import { PersonStops, stoppedTurnRow } from "./person-stops.ts"; import { LiveTurns } from "./live-turns.ts"; import { askedElsewhereAt, personClock, previousPersonMessageAt, withoutStaleGreeting } from "./turn-gap.ts";
+import { assistantTranscript, errorTranscript } from "../shared/client-cancel.ts"; import { PersonStops, stoppedTurnRow } from "./person-stops.ts"; import { LiveTurns } from "./live-turns.ts"; import { askedElsewhereAt, personClock, previousPersonMessageAt, withoutStaleGreetingIn } from "./turn-gap.ts";
 import { phonePairingLink } from "../shared/pairing-link.ts"; import { personTagNames, withoutPersonTags } from "../shared/person-mention.ts";
 import { canWorkOnCloud, type CloudEngine } from "../shared/cloud-computer.ts";
 import {
@@ -7203,15 +7203,6 @@ bus.subscribe((event: RuntimeEvent) => {
     const row = stoppedTurnRow(store.messagesFor(event.threadId), turnId, byPerson);
     if (row) pushMessage(row);
   };
-  // only a reply to the person's own message: a routine's morning brief may greet
-  const withoutStaleGreetingFor = (threadId: string, reply: string) => {
-    const owner = bot ? directRequestOwners.get(threadId) : undefined;
-    if (!owner?.messageId || owner.automation) return reply;
-    const path = store.activePath(threadId);
-    const asked = path.find((message) => message.id === owner.messageId);
-    if (!asked || asked.role !== "user") return reply;
-    return withoutStaleGreeting(reply, { previousAt: previousPersonMessageAt(path, asked.id), now: asked.at, personText: asked.text });
-  };
   const pushAssistantText = (text: string, turnId: string | undefined) => {
     const spoken = assistantTranscript(text);
     if (spoken.kind === "stopped") {
@@ -7222,7 +7213,7 @@ bus.subscribe((event: RuntimeEvent) => {
     if (bot && streamedReplies.passes(event.threadId, spoken.text)) return;
     const voiced = cleanBotVoice(streamedReplies.stripTrailingPass(event.threadId, spoken.text), (speaker ?? bot)?.name); if (voiced.taggedLine && turnId && group && !personTaggedTurns.has(`${event.threadId}:${turnId}`)) personTaggedTurns.set(`${event.threadId}:${turnId}`, voiced.taggedLine);
     // while a human-check card waits, it is the only ask: lines that only say it again never reach the chat
-    const shown = withoutStaleGreetingFor(event.threadId, pendingCheckCard(store.activePath(event.threadId), speaker?.botId ?? bot?.id) ? withoutCheckAsk(voiced.text) : voiced.text);
+    const owner = bot ? directRequestOwners.get(event.threadId) : undefined; const shown = withoutStaleGreetingIn(store.activePath(event.threadId), owner?.automation ? undefined : owner?.messageId, pendingCheckCard(store.activePath(event.threadId), speaker?.botId ?? bot?.id) ? withoutCheckAsk(voiced.text) : voiced.text);
     if (!shown.trim()) return;
     streamedReplies.spoke(event.threadId);
     for (const bubble of replyBubbles(shown)) if (!repeatedBubble(store.activePath(event.threadId), bubble, Date.now(), speaker?.botId ?? bot?.id, turnId)) pushMessage({ role: "bot", kind: "text", text: bubble, turnId });

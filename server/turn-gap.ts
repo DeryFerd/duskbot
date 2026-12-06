@@ -50,6 +50,14 @@ export function withoutStaleGreeting(text: string, input: { previousAt: number |
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
+/** `reply` to the person's message `requestId` in `path`; a turn that answers no message of theirs (a routine's morning
+ * brief) keeps its greeting. */
+export function withoutStaleGreetingIn(path: ReadonlyArray<Pick<WireMessage, "id" | "role" | "kind" | "at" | "text">>, requestId: string | undefined, reply: string): string {
+  const asked = requestId ? path.find((message) => message.id === requestId) : undefined;
+  if (!asked || asked.role !== "user") return reply;
+  return withoutStaleGreeting(reply, { previousAt: previousPersonMessageAt(path, asked.id), now: asked.at, personText: asked.text });
+}
+
 /** When the person last wrote to this bot in any of its other conversations, or null. */
 export function askedElsewhereAt(tasks: ReadonlyArray<{ threadId: string; askedAt?: number }> | undefined, threadId: string): number | null {
   let latest: number | null = null;
