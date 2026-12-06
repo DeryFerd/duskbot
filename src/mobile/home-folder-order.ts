@@ -25,10 +25,11 @@ export function reorderedFolders(simple: readonly string[], names: readonly stri
   return mergeSectionOrder([...simple], [...SIMPLE_FIRST_SECTION_IDS, ...names.map(userSectionId), ...SIMPLE_LAST_SECTION_IDS]);
 }
 
-/** Where a lifted folder lands: before the first other folder whose middle is below the lifted one's middle. */
-export function folderSlot(middles: readonly number[], lifted: number): number {
-  const at = middles.findIndex((middle) => lifted < middle);
-  return at < 0 ? middles.length : at;
+/** Where a lifted folder lands among the others (in order, `above` for those that were above it): it passes one going
+ * up when its top edge crosses that folder's middle, and one going down when its bottom edge does, so a tall folder
+ * moves past a short one as readily as the other way round. */
+export function folderSlot(others: readonly { middle: number; above: boolean }[], top: number, bottom: number): number {
+  return others.filter((other) => other.above ? other.middle <= top : other.middle < bottom).length;
 }
 
 /** A list moved: `from` taken out and put at `to` (an index among the others). */

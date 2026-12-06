@@ -21,10 +21,15 @@ describe("the phone's folder order, shared with the desktop's sidebar", () => {
     expect(orderedFolders(["Research", "Ops", "Writing"], { order: [], simple: saved })).toEqual(["Writing", "Research", "Ops"]);
   });
 
-  it("lands a lifted folder before the first folder whose middle it has not passed", () => {
-    expect(folderSlot([100, 300], 50)).toBe(0);
-    expect(folderSlot([100, 300], 200)).toBe(1);
-    expect(folderSlot([100, 300], 400)).toBe(2);
+  it("passes a folder going up when its top crosses that folder's middle, and going down when its bottom does", () => {
+    const above = [{ middle: 100, above: true }, { middle: 300, above: true }];
+    expect(folderSlot(above, 500, 900)).toBe(2);
+    expect(folderSlot(above, 290, 690)).toBe(1);
+    expect(folderSlot(above, 90, 490)).toBe(0);
+    const below = [{ middle: 600, above: false }, { middle: 800, above: false }];
+    expect(folderSlot(below, 100, 590)).toBe(0);
+    expect(folderSlot(below, 120, 610)).toBe(1);
+    expect(folderSlot(below, 400, 810)).toBe(2);
     expect(moveTo(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
     expect(moveTo(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
   });

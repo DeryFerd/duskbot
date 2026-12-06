@@ -44,7 +44,7 @@ export function useFolderDrag({ enabled, names, onOrder }: { enabled: boolean; n
 
   const track = (s: Session) => {
     const top = contentY(s, s.clientY) - s.grab;
-    const slot = folderSlot(s.others.map((other) => other.top + other.height / 2), top + s.height / 2);
+    const slot = folderSlot(s.others.map((other) => ({ middle: other.top + other.height / 2, above: other.index < s.from })), top, top + s.height);
     if (slot !== s.slot) { s.slot = slot; haptic("pick"); paint(s); }
     return top;
   };
