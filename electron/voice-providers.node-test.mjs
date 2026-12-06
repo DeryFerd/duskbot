@@ -97,7 +97,7 @@ test("Deepgram: raw WAV to listen with Token auth, the model and language or det
   assert.equal(new URL(calls[1].url).searchParams.get("detect_language"), "true");
 });
 
-test("names to listen for: OpenAI-style services get them as the prompt, Deepgram Nova-3 as key terms, Nova-2 none", async () => {
+test("names to listen for: OpenAI-style services get them as the prompt, Deepgram none (its key terms are billed extra)", async () => {
   const vocabulary = ["Juno", "dusk bot", "GitHub", "Juno", "bad\nname", "x".repeat(41)];
   assert.deepEqual(vocabularyList(vocabulary), ["Juno", "dusk bot", "GitHub", "bad name"]);
   assert.deepEqual(vocabularyList(["aaaa", "bbbb", "cccc"], 12), ["aaaa", "bbbb"]);
@@ -112,10 +112,7 @@ test("names to listen for: OpenAI-style services get them as the prompt, Deepgra
 
   const nova3 = fakeFetch([ok({ results: { channels: [{ alternatives: [{ transcript: "hi" }] }] } })]);
   await transcribeClip({ provider: "deepgram", wav, key: "dg", vocabulary, fetch: nova3.fetch });
-  assert.deepEqual(new URL(nova3.calls[0].url).searchParams.getAll("keyterm"), ["Juno", "dusk bot", "GitHub", "bad name"]);
-  const nova2 = fakeFetch([ok({ results: { channels: [{ alternatives: [{ transcript: "hi" }] }] } })]);
-  await transcribeClip({ provider: "deepgram", wav, key: "dg", model: "nova-2", vocabulary, fetch: nova2.fetch });
-  assert.deepEqual(new URL(nova2.calls[0].url).searchParams.getAll("keyterm"), []);
+  assert.deepEqual(new URL(nova3.calls[0].url).searchParams.getAll("keyterm"), []);
 });
 
 test("AssemblyAI: upload, create, poll until completed", async () => {

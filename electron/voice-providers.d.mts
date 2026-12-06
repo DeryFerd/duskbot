@@ -12,7 +12,7 @@ export interface ClipRequest {
   language?: string;
   /** OpenAI-compatible only. */
   baseUrl?: string;
-  /** Names to listen for: OpenAI-style services get them as the prompt, Deepgram Nova-3 as key terms. */
+  /** Names to listen for: OpenAI-style services get them as the prompt (Deepgram's key terms are a paid add-on, so they are not sent). */
   vocabulary?: readonly string[];
   signal?: AbortSignal;
   fetch?: typeof globalThis.fetch;

@@ -256,8 +256,6 @@ export async function transcribeClip(request) {
     const tag = typeof request.language === "string" ? request.language.trim() : "";
     if (/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(tag)) query.set("language", tag);
     else query.set("detect_language", "true");
-    // keyterm prompting is a Nova-3 feature; older models refuse the parameter
-    if (model.startsWith("nova-3")) for (const term of vocabularyList(request.vocabulary, 400)) query.append("keyterm", term);
     url = `https://api.deepgram.com/v1/listen?${query}`;
     init = { method: "POST", headers: { authorization: `Token ${key}`, "content-type": "audio/wav" }, body: wav };
   } else if (provider === "sarvam") {
