@@ -49,6 +49,20 @@ export function installServerSessions({ app, defaultSession, serverPort, ownerTo
   });
 }
 
+/** The window's own server refused it: hand that server this launch's key again, so a key lost on the way stops
+ * locking the person out of their own computer. Answers null when the window's page is not this computer's server. */
+export function installOwnerResync({ ipcMain, localOnly, requireMainWindowSender, remote, ready, resync, log }) {
+  ipcMain.handle("desktop:owner-resync", localOnly("desktop:owner-resync", (event) => {
+    requireMainWindowSender(event);
+    if (remote()) return null;
+    const proc = ready();
+    if (!proc) return false;
+    resync(proc);
+    log("desktop window was refused by its own server; sent the desktop key again");
+    return true;
+  }));
+}
+
 const ownPorts = new Set();
 let reportTo = null;
 

@@ -444,6 +444,8 @@ const bridge = {
     request: (kind) => ipcRenderer.invoke("mac-permissions:request", String(kind)),
   },
   relaunch: () => ipcRenderer.invoke("desktop:relaunch"),
+  /** Only this computer's own page: asks main to hand its server the desktop key again after the server refused the window. */
+  ownerResync: isLocalPage ? () => ipcRenderer.invoke("desktop:owner-resync") : undefined,
 
   openInstallTerminal: (command) => ipcRenderer.invoke("engine:open-terminal", command),
   copyText: (text) => ipcRenderer.invoke("clipboard:write-text", text),

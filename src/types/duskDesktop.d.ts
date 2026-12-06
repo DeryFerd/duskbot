@@ -475,6 +475,8 @@ const __APP_VERSION__: string;
       macPermissions?: import("../lib/mac-permissions").MacPermissionsBridge;
       /** Relaunch the local desktop app through its normal shutdown cleanup. */
       relaunch?(): Promise<boolean>;
+      /** This computer's own page only: hands the local server the desktop key again; false while the server is not ready, null when this window's page is not this computer's own server. */
+      ownerResync?(): Promise<boolean | null>;
       /** Copies an engine install command and opens a blank terminal. False
        * when no terminal could be launched; the clipboard still has it. */
       openInstallTerminal?(command: string): Promise<boolean>;

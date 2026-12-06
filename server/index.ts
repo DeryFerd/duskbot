@@ -564,7 +564,7 @@ import {
   resolveRequestAuth, resolveHttpRequestAuth, answerMobilePreflight, setPublicOriginSource,
   parseCookies,
   serializeSessionCookie,
-  sessionCookieName, ownerOrAdmin,
+  sessionCookieName, ownerOrAdmin, noteDesktopWindowRefusal,
 } from "./request-auth.ts";
 import { cookieMaxAgeSeconds, formatPairingCode, SessionRegistry, type Scope, type SessionRecord } from "./sessions.ts";
 import { ThreadStarters } from "./thread-starters.ts";
@@ -13981,7 +13981,7 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
     if (method === "GET" && path === "/api/health" && !gate.auth) {
       return json(res, 200, { app: "duskbot" });
     }
-    if (!gate.auth) return json(res, gate.status, { error: gate.error });
+    if (!gate.auth) { noteDesktopWindowRefusal(req, path, gate.error, desktopMutationToken); return json(res, gate.status, { error: gate.error }); }
     if (cloudPower && gate.auth.kind === "session") cloudPower.request(path, req.headers, res); // someone using a Cloud home keeps it awake
     const auth = gate.auth;
     // A member reaches a restricted bot, its threads, rooms, routines and files exactly as an id that does not exist.
