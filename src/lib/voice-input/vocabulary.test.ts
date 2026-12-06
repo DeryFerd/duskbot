@@ -22,6 +22,8 @@ describe("mendTranscript", () => {
     expect(mendTranscript("move the figma review", terms, known)).toBe("move the Figma review");
     expect(mendTranscript("ask juno's opinion", terms)).toBe("ask Juno's opinion");
     expect(mendTranscript("we launch on product hunt", terms)).toBe("we launch on Product Hunt");
+    expect(mendTranscript("summarized my github pull requests", terms)).toBe("summarized my GitHub pull requests");
+    expect(mendTranscript("the ember glowed", voiceVocabulary({ bots: [{ name: "Ember" }] }).map((term) => ({ ...term, own: false })), known)).toBe("the ember glowed");
   });
 
   it("mends a near miss only where the dictionary says it is not a word", () => {

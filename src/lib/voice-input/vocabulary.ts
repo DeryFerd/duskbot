@@ -113,7 +113,7 @@ export function mendTranscript(text: string, terms: readonly VocabTerm[], known?
           if (heard === target.term.text) break;
           // a lone everyday word only changes case for the person's own names: "ember" stays fire for everyone else
           const lone = size === 1 && target.parts === 1;
-          if (lone && !target.term.own && knownWord(heard) !== false) continue;
+          if (lone && !target.term.own && knownWord(heard) === true) continue;
           hit = { size, text: target.term.text };
           break;
         }

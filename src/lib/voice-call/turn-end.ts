@@ -12,7 +12,7 @@ const CLOSERS = `["'”’)\\]]*`;
 const ASKED = new RegExp(`[?!？！]${CLOSERS}$`, "u");
 const SENTENCE = new RegExp(`(?<!\\.)[.。]${CLOSERS}$`, "u");
 // a sentence that announces more is coming: "Here's the plan." "I have three ideas." "I want to workshop an idea."
-const ANNOUNCES = /(?:^|[.?!]\s+)(?:(?:ok(?:ay)?|so|right|alright)[,\s]+)*(?:here'?s (?:the|my|what|an?|how)\b|i(?:'ve| have| got) (?:an?|two|three|four|five|some|a few|\d+) (?:ideas?|thoughts?|things?|questions?|options?)\b|i want(?: you)? to (?:workshop|brainstorm|think through|talk (?:through|about)|run (?:something|an idea|this))\b|let me (?:think|explain)\b|(?:the|my) (?:idea|plan|thinking|question) is\b)[^.?!:]{0,40}[.:]$/iu;
+const ANNOUNCES = /(?:^|[.?!]\s+)(?:(?:ok(?:ay)?|so|right|alright)[,\s]+)*(?:here'?s (?:the|my|what|an?|how)\b|i(?:'ve| have| got) (?:an?|two|three|four|five|some|a few|\d+) (?:ideas?|thoughts?|things?|questions?|options?)\b|i(?: want(?: you)? to| wanna|'d like to) (?:workshop|brainstorm|think through|talk (?:through|about)|run (?:something|an? idea|this))\b|let me (?:think|explain)\b|(?:the|my) (?:idea|plan|thinking|question) is\b)[^.?!:]{0,40}[.:]?$/iu;
 
 export function turnQuietMs(said: string): number {
   const text = said.trim();

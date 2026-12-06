@@ -25,6 +25,8 @@ describe("turnQuietMs", () => {
 
   it("waits longest after a sentence that announces more is coming", () => {
     expect(turnQuietMs("I want to workshop an idea.")).toBe(TURN_QUIET_MS.unfinished);
+    expect(turnQuietMs("I want to workshop an idea")).toBe(TURN_QUIET_MS.unfinished);
+    expect(turnQuietMs("I wanna brainstorm something.")).toBe(TURN_QUIET_MS.unfinished);
     expect(turnQuietMs("Okay, so here's the plan.")).toBe(TURN_QUIET_MS.unfinished);
     expect(turnQuietMs("I have three ideas.")).toBe(TURN_QUIET_MS.unfinished);
     expect(turnQuietMs("The thing I keep coming back to is this:")).toBe(TURN_QUIET_MS.unfinished);
