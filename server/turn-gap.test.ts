@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MID_CHAT_NOTE } from "./turn-clock.ts";
-import { askedElsewhereAt, gapWords, GREETING_GAP_MS, greetingFits, personClock, previousPersonMessageAt, QUIET_GAP_MS, quietGapNote } from "./turn-gap.ts";
+import { askedElsewhereAt, gapWords, GREETING_GAP_MS, greetingFits, personClock, previousPersonMessageAt, QUIET_GAP_MS, quietGapNote, withoutStaleGreeting } from "./turn-gap.ts";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -80,5 +80,29 @@ describe("personClock", () => {
     expect(greetingFits(null, now)).toBe(true);
     expect(greetingFits(now - GREETING_GAP_MS + 1, now)).toBe(false);
     expect(greetingFits(now - GREETING_GAP_MS, now)).toBe(true);
+  });
+});
+
+describe("withoutStaleGreeting", () => {
+  const now = 10 * DAY;
+  const recent = { previousAt: now - 20 * 60_000, now };
+  it("drops a time-of-day greeting from a reply mid-conversation", () => {
+    expect(withoutStaleGreeting("Good morning! The cheapest fare is on Friday.", recent)).toBe("The cheapest fare is on Friday.");
+    expect(withoutStaleGreeting("Good evening, Sid. here's the list:\n- one", recent)).toBe("Here's the list:\n- one");
+    expect(withoutStaleGreeting("Good afternoon everyone, done.", recent)).toBe("Done.");
+    expect(withoutStaleGreeting("Morning, the build passed.", recent)).toBe("The build passed.");
+  });
+
+  it("keeps it on a new chat, after a long gap, when they greeted first, or when it is the whole reply", () => {
+    expect(withoutStaleGreeting("Good morning! Here's today.", { previousAt: null, now })).toBe("Good morning! Here's today.");
+    expect(withoutStaleGreeting("Good morning! Here's today.", { previousAt: now - GREETING_GAP_MS, now })).toBe("Good morning! Here's today.");
+    expect(withoutStaleGreeting("Good morning! Here's today.", { ...recent, personText: "good morning, what's on today" })).toBe("Good morning! Here's today.");
+    expect(withoutStaleGreeting("Good morning!", recent)).toBe("Good morning!");
+  });
+
+  it("leaves other openings and a goodnight alone", () => {
+    for (const text of ["Good news, it shipped.", "Good night, talk tomorrow.", "Morning flights are cheaper.", "Evening plans: dinner at 8."]) {
+      expect(withoutStaleGreeting(text, recent)).toBe(text);
+    }
   });
 });
