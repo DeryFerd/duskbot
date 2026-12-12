@@ -10,8 +10,9 @@ import { CopyGlyph } from "../MessageActions";
 import { MentionCardButton } from "../MentionCardButton";
 import { useRefsOffered } from "@/lib/mention-refs";
 import { VersionRun } from "./VersionRun";
-import { mayOpenByItself, panelBridge, panelFits, useArtifactPanel } from "./panel-state";
-import { artifactMetaParts, openArtifactFromChat, peekLines, safeArtifactUrl, shareLabel, type ChatArtifactCard, type ShareLevel } from "./artifact-data";
+import { noteArtifactLanded } from "./artifact-live";
+import { mayAutoOpen, useArtifactPanel } from "./panel-state";
+import { artifactMetaParts, noteArtifactCard, openArtifactFromChat, peekLines, safeArtifactUrl, shareLabel, type ChatArtifactCard, type ShareLevel } from "./artifact-data";
 
 /** A card drawn this soon after its message was written just arrived; one read back from history did not. */
 const ARRIVAL_MS = 10_000;
@@ -72,12 +73,14 @@ export function ArtifactCard({ message, threadId, botId }: { message: Message; t
   const from = { ...(owner ? { botId: owner } : {}), ...(threadId ? { threadId } : {}) };
   // a new artifact from the bot opens beside the chat by itself, unless the person closed the panel in this conversation
   useEffect(() => {
-    if (!card || !arrived || openedByItself.has(message.id) || !panelBridge() || !panelFits() || !mayOpenByItself(threadId)) return;
+    if (card && arrived) noteArtifactLanded({ card, messageId: message.id, ...from });
+    if (!card || !arrived || openedByItself.has(message.id) || !mayAutoOpen(threadId, message.at, card.id)) return;
     openedByItself.add(message.id);
     void openArtifactFromChat(card, from);
   }, []);
   if (!card) return null;
   const url = safeArtifactUrl(card.url);
+  noteArtifactCard(card, from);
   const viewing = panel?.id === card.id && panel.version === card.version;
   return (
     <div data-artifact-arrived={arrived ? "" : undefined} className="@container relative w-full max-w-md">
@@ -102,6 +105,7 @@ export function ArtifactCard({ message, threadId, botId }: { message: Message; t
               ))}</span>
               <ShareChip level={card.share} />
             </span>
+            {card.note && <span dir="auto" data-artifact-note="" className="mt-0.5 line-clamp-1 text-[12px] leading-[18px] text-ink-secondary">{card.note}</span>}
           </span>
           <span data-artifact-open={viewing ? "viewing" : "open"} className={cn("mt-1 inline-grid h-7 shrink-0 items-center rounded-full px-3 text-[13px] font-medium leading-5 transition-[background-color,color] duration-(--dusk-duration-normal) ease-(--dusk-ease-out)", viewing ? "bg-accent/[0.12] text-accent-text" : "bg-ink/[0.07] text-ink group-hover:bg-ink/[0.11]")}>
             <span aria-hidden="true" className="invisible col-start-1 row-start-1">{t("artifacts.viewing")}</span>
