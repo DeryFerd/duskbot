@@ -5,6 +5,7 @@ import { filterCustomModels, partitionCustomModels, suggestedModels } from "./cu
 import { inAiOrder } from "./ai-order";
 import { isCustomOnly, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail } from "./engine-rail";
 import { freeFallback } from "../../shared/ai-ranking";
+import type { ModelsProblem } from "../../shared/models-problem";
 import { engineReady } from "@/components/EngineLibrary";
 import { aiTiles, type AiTileId } from "@/components/onboarding/funnel";
 import { connectsInApp, type ConnectInstance } from "@/components/onboarding/connect-flow";
@@ -46,7 +47,8 @@ export type MenuGroupBody =
   | { kind: "signIn" }
   /** connected here before, signed out or not answering now: it keeps its place, with Reconnect */
   | { kind: "disconnected" }
-  | { kind: "empty"; loading: boolean; failed?: boolean }
+  /** problem: why its model list didn't load, with the one line that says what to do */
+  | { kind: "empty"; loading: boolean; failed?: boolean; problem?: { kind: ModelsProblem; line: string } }
   | {
     kind: "models";
     rows: MenuModelRow[];
@@ -120,6 +122,8 @@ export interface SimpleMenuInput {
   order?: readonly string[];
   /** The AIs this device has seen connected (instance ids). */
   connectedBefore?: ReadonlySet<string>;
+  /** The bots run in the person's dusk cloud, not on this computer. */
+  cloudHome?: boolean;
 }
 
 export const RECENT_SHOWN = 3;
@@ -191,6 +195,12 @@ export function answeringModelName(instances: readonly InstanceInfo[], selection
   return unansweredReason(instances, selection) ?? modelName(instance, selection.model, selection.variant);
 }
 
+/** What a provider whose model list didn't load needs, in one plain line. */
+export function modelsProblemLine(problem: ModelsProblem, name: string, cloudHome: boolean): string {
+  if (problem === "region") return t(cloudHome ? "model.simple.problem.regionCloud" : "model.simple.problem.region", { name });
+  return t(problem === "auth" ? "model.simple.problem.auth" : "model.simple.problem.unreachable", { name });
+}
+
 export function repeatedModelLabels(options: readonly ModelOption[]): Set<string> {
   const seen = new Set<string>();
   const repeated = new Set<string>();
@@ -259,8 +269,21 @@ function modelRow(instance: InstanceInfo, provider: string, all: readonly ModelC
   };
 }
 
+/** A provider the app found by itself that signs in to an account another listed one already uses (Codex on this
+ * computer and the ChatGPT plan sign-in, both on one ChatGPT subscription) would list the same models twice. */
+export function withoutFoundTwins(listed: readonly InstanceInfo[], keep: string): InstanceInfo[] {
+  const email = (instance: InstanceInfo) => instance.snapshot.account?.email?.trim().toLowerCase() || null;
+  return listed.filter((instance) => {
+    const family = signInFamily(instance);
+    if (!instance.found || !family || instance.instanceId === keep) return true;
+    return !listed.some((other) => other !== instance && !other.found && signInFamily(other) === family &&
+      (email(other) === null || email(instance) === null || email(other) === email(instance)));
+  });
+}
+
 export function simpleModelMenu(input: SimpleMenuInput): SimpleMenu {
-  const { listed, selection, bot, expanded, probing } = input;
+  const { selection, bot, expanded, probing } = input;
+  const listed = withoutFoundTwins(input.listed, selection.instanceId);
   const starred = input.starred ?? [];
   const models = new Map(listed.map((instance) => [instance.instanceId, listedModels(instance)]));
   const total = listed.filter((instance) => !instance.policy && !needsCli(instance))
@@ -275,7 +298,11 @@ export function simpleModelMenu(input: SimpleMenuInput): SimpleMenu {
     if (instance.policy) return query ? null : { kind: "policy", organization: instance.policy.organizationName, ...(instance.policy.team ? { team: true } : {}) };
     if (needsCli(instance)) return query ? null : { kind: "setUp" };
     const { signedOut, own, all } = models.get(instance.instanceId)!;
-    if (all.length === 0) return query ? null : signedOut ? { kind: "signIn" } : { kind: "empty", loading: input.refreshing === instance.instanceId, ...(input.refreshFailed === instance.instanceId ? { failed: true } : {}) };
+    if (all.length === 0) return query ? null : signedOut ? { kind: "signIn" } : {
+      kind: "empty", loading: input.refreshing === instance.instanceId,
+      ...(input.refreshFailed === instance.instanceId ? { failed: true } : {}),
+      ...(instance.modelsProblem ? { problem: { kind: instance.modelsProblem, line: modelsProblemLine(instance.modelsProblem, provider, input.cloudHome === true) } } : {}),
+    };
     const currentSelection = instance.instanceId === selection.instanceId ? selection : undefined;
     const botSelection = bot.follows === false && bot.selection.instanceId === instance.instanceId ? bot.selection : undefined;
     const row = (option: ModelChoice) => modelRow(instance, provider, all, option, selection, starred);
