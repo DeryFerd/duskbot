@@ -104,6 +104,8 @@ it("reads a live backup of the volume and removes it from the machine once read;
   const stream = await provider.snapshotTar(snap!.id, INSTABOX_IMAGE.homeVolume);
   const chunks: Uint8Array[] = [];
   for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) chunks.push(chunk);
+  // its size is the tar's, known before a byte of it is read
+  expect(snap!.bytes).toBe(Buffer.concat(chunks).length);
   const names = tarEntries(Buffer.concat(chunks)).map(e => e.name);
   expect(names).toEqual(expect.arrayContaining(["data/.omb-cloud-home.json", "data/.openmausbot/bots.json"]));
   await new Promise(r => setTimeout(r, 50));
