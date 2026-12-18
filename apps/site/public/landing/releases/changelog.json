@@ -2,6 +2,41 @@
   "v": 1,
   "releases": [
     {
+      "version": "0.2.48",
+      "date": "2026-12-18",
+      "title": "Fairer free trials and a webhook fix",
+      "items": [
+        {
+          "text": "Free trials of dusk cloud need a debit or credit card, and each card gets one free trial. A prepaid card can still buy a plan.",
+          "area": "all",
+          "kind": "better",
+          "icon": "key",
+          "pr": 686
+        },
+        {
+          "text": "Team plans start paid, with no free trial.",
+          "area": "all",
+          "kind": "better",
+          "icon": "cloud",
+          "pr": 686
+        },
+        {
+          "text": "Upgrading to another plan during a free trial ends the trial and starts the paid plan right away.",
+          "area": "all",
+          "kind": "better",
+          "icon": "cloud",
+          "pr": 686
+        },
+        {
+          "text": "A webhook can only start a routine you can see.",
+          "area": "all",
+          "kind": "fixed",
+          "icon": "check",
+          "pr": 680
+        }
+      ]
+    },
+    {
       "version": "0.2.47",
       "date": "2026-12-18",
       "title": "Artifacts on your own server, servers that update themselves, and fixes",
