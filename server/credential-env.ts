@@ -77,8 +77,8 @@ export const DANGEROUS_ENV_KEYS = [
 
 export function stripDangerousEnv(env: Record<string, string | undefined>): void {
   for (const key of Object.keys(env)) {
-    const upper = key.toUpperCase() as typeof DANGEROUS_ENV_KEYS[number];
-    if (DANGEROUS_ENV_KEYS.includes(key) || DANGEROUS_ENV_KEYS.includes(upper)) delete env[key];
+    const upper = key.toUpperCase();
+    if (DANGEROUS_ENV_KEYS.includes(key as typeof DANGEROUS_ENV_KEYS[number]) || DANGEROUS_ENV_KEYS.includes(upper as typeof DANGEROUS_ENV_KEYS[number])) delete env[key];
   }
 }
 
