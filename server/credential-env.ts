@@ -77,9 +77,16 @@ export const DANGEROUS_ENV_KEYS = [
 
 export function stripDangerousEnv(env: Record<string, string | undefined>): void {
   for (const key of Object.keys(env)) {
-    const upper = key.toUpperCase();
+    const upper = key.toUpperCase() as typeof DANGEROUS_ENV_KEYS[number];
     if (DANGEROUS_ENV_KEYS.includes(key) || DANGEROUS_ENV_KEYS.includes(upper)) delete env[key];
   }
+}
+
+const DANGEROUS_ENV_PREFIXES = ["ANTHROPIC_", "OPENAI_", "GROQ_", "MISTRAL_", "COHERE_", "GOOGLE_", "XAI_", "DUSK_"];
+
+export function isDangerousEnvironmentKey(key: string): boolean {
+  if (DANGEROUS_ENV_KEYS.includes(key)) return true;
+  return DANGEROUS_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
 /** Env a provider CLI may read as its billing identity; a foreign key must never move a subscription CLI onto API billing. */
