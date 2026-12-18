@@ -105,6 +105,16 @@ export function isDangerousEnvironmentKey(key: string): boolean {
   return DANGEROUS_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
+<<<<<<< Updated upstream
+=======
+export function stripDangerousEnv(env: Record<string, string | undefined>): void {
+  for (const key of Object.keys(env)) {
+    const upper = key.toUpperCase() as typeof DANGEROUS_ENV_KEYS[number];
+    if (DANGEROUS_ENV_KEYS.includes(key) || DANGEROUS_ENV_KEYS.includes(upper)) delete env[key];
+  }
+}
+
+>>>>>>> Stashed changes
 /** Provider keys OpenCode reads from its environment (with ANTHROPIC_API_KEY set it lists Anthropic's models). */
 export const OPENCODE_PROVIDER_ENV = [
   "CLINE_API_KEY",
