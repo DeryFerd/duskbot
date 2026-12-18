@@ -44,7 +44,8 @@ export interface MachineProvider extends CloudProvider {
   origin(serverId: string): Promise<string>;
   run(serverId: string, command: string, timeoutSeconds?: number): Promise<MachineCommandResult>;
   lease(serverId: string, ttlSeconds: number | null): Promise<void>;
-  latestSnapshot(serverId: string): Promise<{ id: string; at: number } | null>;
+  /** `bytes`: the size of the tar the read will stream, when the provider knows it */
+  latestSnapshot(serverId: string): Promise<{ id: string; at: number; bytes?: number | null } | null>;
   snapshotTar(snapshotId: string, path: string): Promise<ReadableStream<Uint8Array>>;
   /** a file onto the machine: bytes in memory, or a stream of a known length (a restore's tar, a piece at a time) */
   upload(serverId: string, path: string, body: Uint8Array | UploadStream): Promise<void>;

@@ -427,10 +427,10 @@ export function createInstaboxProvider(options: InstaboxProviderOptions): Machin
     async latestSnapshot(serverId) {
       const m = await get(serverId);
       if (!m || !awake(m)) return null;
-      const made = await exec(serverId, SNAPSHOT_COMMAND, 600);
-      if (made.exitCode !== 0 || !/^snapshot \d+/m.test(made.stdout)) throw new RetryableCloudError("InstaBox live snapshot failed.");
+      const made = await exec(serverId, SNAPSHOT_COMMAND, 600), size = /^snapshot (\d+)/m.exec(made.stdout);
+      if (made.exitCode !== 0 || !size) throw new RetryableCloudError("InstaBox live snapshot failed.");
       const at = Date.now();
-      return { id: `live-${serverId.slice(2)}-${at}`, at };
+      return { id: `live-${serverId.slice(2)}-${at}`, at, bytes: Number(size[1]) };
     },
     async snapshotTar(snapshotId, path) {
       const live = LIVE_SNAPSHOT.exec(snapshotId);

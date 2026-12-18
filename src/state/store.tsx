@@ -7,6 +7,7 @@ import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
 import { cloudWakingLoad, WAKING_LOAD_MS } from "./waking-load"; import { onDeviceBack } from "./device-back";
 import { awayFromChat, chatInFront, noteChatInFront } from "@/lib/chat-in-front";
 import { api, ApiError, snapshotArrays } from "./api";
+import { nudgeModelLists } from "@/lib/model-lists-fresh";
 import { QueuedBehindError, sendOutbox } from "./send-outbox"; import { inThreadOrder } from "./send-order";
 import { chatSnapshotPath, MESSAGE_PAGE_SIZE } from "./boot-reads";
 import { bootPart, loadSnapshotBoundary, normalizeSnapshotFailure, readFirstChat, type SyncPart, type SyncState } from "./startup-reads";
@@ -441,7 +442,7 @@ export type { BrowserEngineSummary, BrowserProfile, ConfigStatus, ManagedPolicyS
 // A section left out here is wiped from state.config whenever a config frame lands.
 export type ConfigStatusFrame = Pick<
   ConfigStatus,
-  "configFile" | "xai" | "mistral" | "cerebras" | "groq" | "greenference" | "meta" | "deepseek" | "xResearch" | "treg" | "anthropic" | "openai" | "openrouter" | "openaiCompat" | "composio" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "localVm" | "opencodeGo" | "tts" | "decider" | "helpers" | "imageGen" | "live" | "savedKeys" | "profile" | "language" | "talkingStyle" | "computerName" | "newBots" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "managedPolicy" | "cloudHome" | "team" | "workspaceBanner"
+  "configFile" | "xai" | "mistral" | "cerebras" | "groq" | "greenference" | "meta" | "deepseek" | "xResearch" | "treg" | "anthropic" | "openai" | "openrouter" | "openaiCompat" | "composio" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "localVm" | "opencodeGo" | "tts" | "decider" | "helpers" | "imageGen" | "live" | "savedKeys" | "profile" | "language" | "talkingStyle" | "spokenProgress" | "voiceInput" | "computerName" | "newBots" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "managedPolicy" | "cloudHome" | "team" | "workspaceBanner"
 >;
 
 export function configStatusFromFrame(frame: ConfigStatusFrame): ConfigStatus {
@@ -471,7 +472,7 @@ export function configStatusFromFrame(frame: ConfigStatusFrame): ConfigStatus {
     live: frame.live, savedKeys: frame.savedKeys,
     profile: frame.profile,
     language: frame.language,
-    talkingStyle: frame.talkingStyle, computerName: frame.computerName, newBots: frame.newBots,
+    talkingStyle: frame.talkingStyle, spokenProgress: frame.spokenProgress, voiceInput: frame.voiceInput, computerName: frame.computerName, newBots: frame.newBots,
     features: frame.features,
     onboarding: frame.onboarding,
     browserEngine: frame.browserEngine,
@@ -484,7 +485,7 @@ export function configStatusFromFrame(frame: ConfigStatusFrame): ConfigStatus {
 export type { EngineInstall } from "./engine-install";
 
 export type { InstanceInfo } from "./instance-info";
-import type { InstanceInfo } from "./instance-info"; import { noteHostVoice } from "@/lib/local-voice";
+import type { InstanceInfo } from "./instance-info"; import { noteHostVoice } from "@/lib/local-voice"; import { noteServerVoiceInput } from "@/lib/voice-input/sync";
 
 export type AppSettingsSection =
   | "general"
@@ -2093,7 +2094,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [[preread, transcriptCache]] = useState(() => { const read = takeSavedStart(shelfScope); return [read, createTranscriptCache(read?.shelf ?? indexedDbShelf(globalThis.indexedDB, shelfScope), { opensOn: (saved) => savedSelection(saved, readLastConversation()), started: read?.started })] as const; });
   const [state, rawDispatch] = useReducer(reducer, initialState, (first) => withSavedStart(withLastBotSection(first), preread?.value, reducer));
   const stateRef = useRef(state), selectionRevision = useRef(0);
-  stateRef.current = state; const hostTts = state.config?.tts; useEffect(() => noteHostVoice(hostTts), [hostTts]);
+  stateRef.current = state; const hostTts = state.config?.tts; useEffect(() => noteHostVoice(hostTts), [hostTts]); const sharedVoiceInput = state.config?.voiceInput; useEffect(() => noteServerVoiceInput(sharedVoiceInput), [sharedVoiceInput]);
   const invalidateTranscripts = useSelectedTranscript(state, rawDispatch, MESSAGE_PAGE_SIZE, transcriptCache);
   useTranscriptCache(state, rawDispatch, transcriptCache);
   const clearChatError = useCallback(() => {
@@ -3400,7 +3401,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const now = Date.now();
       if (now - lastFocusProbe.current < 30_000) return; // a status read can run engine CLIs, and a Keychain prompt refocuses the window
       lastFocusProbe.current = now;
-      void refreshInstances({ cached: true });
+      void refreshInstances({ cached: true }); nudgeModelLists();
     };
     window.addEventListener("focus", onFocus);
     const onVisible = () => { if (document.visibilityState === "visible") onFocus(); };
