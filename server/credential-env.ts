@@ -85,7 +85,7 @@ export function stripDangerousEnv(env: Record<string, string | undefined>): void
 const DANGEROUS_ENV_PREFIXES = ["ANTHROPIC_", "OPENAI_", "GROQ_", "MISTRAL_", "COHERE_", "GOOGLE_", "XAI_", "DUSK_"];
 
 export function isDangerousEnvironmentKey(key: string): boolean {
-  if (DANGEROUS_ENV_KEYS.includes(key)) return true;
+  if (DANGEROUS_ENV_KEYS.includes(key as typeof DANGEROUS_ENV_KEYS[number])) return true;
   return DANGEROUS_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
