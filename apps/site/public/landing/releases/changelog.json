@@ -189,7 +189,7 @@
           "pr": 660
         },
         {
-          "text": "A webhook can only be changed by someone who can see its bot or room.",
+          "text": "A webhook can only be made, moved or changed by someone who can see its bot or room.",
           "area": "server",
           "kind": "fixed",
           "icon": "key",
